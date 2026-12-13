@@ -99,6 +99,9 @@ src/util.c \
 src/game.c \
 src/flappy.c \
 src/pong.c \
+src/mandel.c \
+src/fire.c \
+src/demos.c \
 
 # Aux buttons (KEY3/KEY4) only exist on 4-key hardware
 ifeq ($(KEY_COUNT), 4)

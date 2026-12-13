@@ -15,6 +15,9 @@
 #include "game.h"
 #include "flappy.h"
 #include "pong.h"
+#include "mandel.h"
+#include "fire.h"
+#include "demos.h"
 
 #include "power.h"
 #include "data.h"
@@ -44,12 +47,13 @@ enum MODES {
 };
 
 static int menu_cursor=0;
-#define MENU_ITEMS_COUNT 6
+#define MENU_ITEMS_COUNT 7
 static const char *menu_labels[] = {
 	"ANIMATION",
 	"BT-PAIRING",
 	"CLOCK MODE",
 	"GAMES",
+	"DEMOS",
 	"SECURITY",
 	"OFF"
 };
@@ -57,8 +61,9 @@ static const char *menu_labels[] = {
 #define MENU_IDX_BLE       1
 #define MENU_IDX_CLOCK     2
 #define MENU_IDX_GAMES     3
-#define MENU_IDX_SECURITY  4
-#define MENU_IDX_OFF       5
+#define MENU_IDX_DEMOS     4
+#define MENU_IDX_SECURITY  5
+#define MENU_IDX_OFF       6
 
 #define ANI_BASE_SPEED_T      (200000) // uS
 #define ANI_MARQUE_SPEED_T    (100000) // uS
@@ -184,6 +189,7 @@ static void enter_clock_submenu();
 static void disp_stopwatch();
 void return_to_menu();
 static void enter_games_submenu(void);
+static void enter_demos_submenu(void);
 static void enter_security_submenu();
 static void bt_pairing_bypass();
 
@@ -449,6 +455,7 @@ uint8_t streaming_setting(uint8_t *params, uint16_t len)
 {
 	if (params[0] == 0x00) { // enter streaming mode
 		stop_all_animation();
+		demos_stop();
 		streaming_enabled = 1;
 		grey_active = 0;
 	} else if (params[0] == 0x01) { // return to normal mode
@@ -688,6 +695,9 @@ static void menu_select(){
             break;
         case MENU_IDX_GAMES:
             enter_games_submenu();
+            break;
+        case MENU_IDX_DEMOS:
+            enter_demos_submenu();
             break;
         case MENU_IDX_SECURITY:
             enter_security_submenu();
@@ -932,9 +942,77 @@ static void enter_games_submenu(void)
     disp_games_submenu();
 }
 
+/* Demos submenu: grey-level visuals, each runs until a button is pressed */
+static const struct {
+    const char *label;
+    int demo;			/* enum demo_id */
+} demos_menu[] = {
+    { "TEXT",      DEMO_TEXT },
+    { "MANDEL",    DEMO_MANDEL },
+    { "FIRE",      DEMO_FIRE },
+    { "PLASMA",    DEMO_PLASMA },
+    { "STARFIELD", DEMO_STARS },
+    { "LISSAJOUS", DEMO_LISSA },
+    { "AURORA",    DEMO_AURORA },
+    { "LIFE",      DEMO_LIFE },
+    { "MATRIX",    DEMO_MATRIX },
+    { "LAVA LAMP", DEMO_LAVA },
+};
+#define DEMOS_MENU_COUNT (sizeof(demos_menu) / sizeof(demos_menu[0]))
+static int demos_submenu_sel = 0;
+
+static void disp_demos_submenu(void)
+{
+    fb_clear();
+    int item0 = (demos_submenu_sel / 2) * 2;
+    int item1 = item0 + 1;
+
+    if (demos_submenu_sel == item0)
+        fb_putchar_small('>', 0, 0);
+    fb_puts_small((char *)demos_menu[item0].label,
+                  strlen(demos_menu[item0].label), 4, 0);
+    if (item1 < (int)DEMOS_MENU_COUNT) {
+        if (demos_submenu_sel == item1)
+            fb_putchar_small('>', 0, 6);
+        fb_puts_small((char *)demos_menu[item1].label,
+                      strlen(demos_menu[item1].label), 4, 6);
+    }
+}
+
+static void demos_submenu_nav(void)
+{
+    demos_submenu_sel = (demos_submenu_sel + 1) % DEMOS_MENU_COUNT;
+    disp_demos_submenu();
+}
+
+static void demos_submenu_select(void)
+{
+    mode = GAME;
+    stop_all_animation();
+    demos_start(demos_menu[demos_submenu_sel].demo);
+}
+
+static void enter_demos_submenu(void)
+{
+    demos_submenu_sel = 0;
+    stop_all_animation();
+
+    btn_onOnePress(KEY1, demos_submenu_nav);
+    btn_onOnePress(KEY2, demos_submenu_nav);
+#if HW_KEY_COUNT == 4
+    auxbtn_onOnePress(KEY3, demos_submenu_select);
+    auxbtn_onOnePress(KEY4, return_to_menu);
+#else
+    btn_onLongPress(KEY1, demos_submenu_select);
+    btn_onLongPress(KEY2, return_to_menu);
+#endif
+
+    disp_demos_submenu();
+}
+
 void return_to_menu()
 {
-    grey_active = 0;
+    demos_stop();
     stop_all_animation();
     tmos_stop_task(common_taskid, CLOCK_TICK);
     tmos_stop_task(common_taskid, STOPWATCH_TICK);
@@ -1027,7 +1105,7 @@ static void disp_charging()
 static void low_batt_off()
 {
 	streaming_enabled = 0;
-	grey_active = 0;
+	demos_stop();
 	stop_all_animation();
 	fb_clear();
 	disp_bat_stt(-1, 15, 2);	/* 13x7 icon, centred */
@@ -1042,7 +1120,7 @@ static void low_batt_off()
 static void combo_off()
 {
 	streaming_enabled = 0;
-	grey_active = 0;
+	demos_stop();
 	stop_all_animation();
 	fb_clear();
 	mode = POWER_OFF;
@@ -1264,6 +1342,7 @@ int main()
 	game_init();
 	flappy_init();
 	pong_init();
+	demos_init();
 	stop_all_animation();
 
 	/* Boot straight into the text slots instead of the menu (KEY2 long
