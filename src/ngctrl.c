@@ -406,6 +406,7 @@ const uint8_t (*cmd_lut[])(uint8_t *val, uint16_t len) = {
 	save_cfg,
 	load_fallback_cfg,
 	misc,
+	stream_grey,	/* 0x09 */
 };
 
 #define CMD_LUT_LEN (sizeof(cmd_lut) / sizeof(cmd_lut[0]))
@@ -421,7 +422,7 @@ const uint8_t (*cmd_lut[])(uint8_t *val, uint16_t len) = {
  * full 44x11 frame is 88 -- so reassemble before handing it to ng_parse().
  */
 #define NG_USB_HDR_LEN  4
-#define NG_USB_BUF_SIZE 320
+#define NG_USB_BUF_SIZE 400	/* a grey frame is 1 + 352 bytes */
 
 static uint8_t  ng_usb_buf[NG_USB_BUF_SIZE];
 static uint16_t ng_usb_expect;

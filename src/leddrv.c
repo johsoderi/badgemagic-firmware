@@ -31,6 +31,7 @@ static struct pinbanks {
 } g_PinBanks;
 
 
+__HIGH_CODE
 static void gpio_pin_set(const pindesc_t *desc, tristate_t state)
 {
 	switch(state) {
@@ -47,6 +48,7 @@ static void gpio_pin_set(const pindesc_t *desc, tristate_t state)
 	}
 }
 
+__HIGH_CODE
 static void gpio_bank_tristate(pinbank_t *bank)
 {
 	volatile uint32_t *out = (volatile uint32_t *)(bank->base + GPIO_OUT);
@@ -67,6 +69,7 @@ static void gpio_bank_tristate(pinbank_t *bank)
 	*dir = (bank->dir_val & ~bankpins_mask);
 }
 
+__HIGH_CODE
 static void gpio_bank_apply(pinbank_t *bank)
 {
 	volatile uint32_t *out = (volatile uint32_t *)(bank->base + GPIO_OUT);
@@ -153,6 +156,7 @@ void leds_resume()
 	leds_paused = 0;
 }
 
+__HIGH_CODE
 void leds_releaseall() {
 	for (int i=0; i<LED_PINCOUNT; i++)
 		gpio_pin_set(led_pins + i, FLOATING);
@@ -161,6 +165,7 @@ void leds_releaseall() {
 }
 
 //applies the calculated output and direction states to both banks
+__HIGH_CODE
 static inline void led_apply_bank_states(uint32_t out_A, uint32_t dir_A, uint32_t out_B, uint32_t dir_B)
 {
 	gpio_bank_tristate(&g_PinBanks.A);
@@ -178,6 +183,7 @@ static inline void led_apply_bank_states(uint32_t out_A, uint32_t dir_A, uint32_
 	gpio_bank_apply(&g_PinBanks.B);
 }
 
+__HIGH_CODE
 static void led_write2dcol_raw(int dcol, uint32_t val)
 {
 	int on_count;
@@ -213,6 +219,7 @@ static void led_write2dcol_raw(int dcol, uint32_t val)
 	led_apply_bank_states(out_A, dir_A, out_B, dir_B);
 }
 
+__HIGH_CODE
 static uint32_t combine_cols(uint16_t col1_val, uint16_t col2_val)
 {
 	uint32_t dval = 0;
@@ -229,6 +236,7 @@ static uint32_t combine_cols(uint16_t col1_val, uint16_t col2_val)
 	return dval;
 }
 
+__HIGH_CODE
 void led_write2dcol(int dcol, uint16_t col1_val, uint16_t col2_val)
 {
 	// first leds in first two columns are switched

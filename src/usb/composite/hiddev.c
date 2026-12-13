@@ -53,7 +53,7 @@ static USB_ENDP_DESCR write_ep_desc = {
 	.bEndpointAddress = EP_NUM, /* IN endpoint */
 	.bmAttributes = 0x03, /* exchange data over Interrupt */
 	.wMaxPacketSize = MAX_PACKET_SIZE, /* bytes */
-	.bInterval = 8 /* polling interval */
+	.bInterval = 1 /* ms; 8 capped the host at 125 reports/s */
 };
 
 static const uint8_t report_desc[] = {

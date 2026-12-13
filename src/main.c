@@ -123,6 +123,41 @@ volatile uint16_t fb[LED_COLS] = {0};
 static volatile uint16_t fb_show[LED_COLS];
 volatile int fb_lock;
 
+/* Greyscale streaming (16 levels).
+ * Each double column already owns 4 timer ticks per frame. In grey mode those
+ * 4 ticks get binary-weighted lengths 1:2:4:8 (same total, so the panel still
+ * refreshes at ~91 Hz) and tick p shows bit plane p of the picture:
+ * fb_grey[p][col] holds bit p of every pixel in that column (bit 0 = top row).
+ * A pixel of level L (0..15) is therefore lit for L/15 of its slot. */
+#define GREY_UNIT	((4 * LED_TICK) / 15)
+/* Writing R32_TMR0_CNT_END inside the ISR sets the length of the period that
+ * has just started, not the next one: measured on a B1144C_240525 badge, where
+ * the "next period" assumption turned a 16-step gradient into two 8-step
+ * ramps (planes 0-2 got weights 2,4,8 and plane 3 got 1). */
+#ifndef GREY_CNT_END_IMMEDIATE
+#define GREY_CNT_END_IMMEDIATE 1
+#endif
+volatile uint16_t fb_grey[4][LED_COLS];
+
+/* Grey mode uses all 4 ticks of a column for the 16 levels, so it can't dim
+ * by shortening ticks like normal mode. Instead every stored level is mapped
+ * through grey_lut[]: brightness 3 keeps 0..15, lower settings squeeze the
+ * levels into 0..11, 0..7 or 0..4. A lit pixel never drops to 0. */
+uint8_t grey_lut[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+
+void grey_lut_update(void)
+{
+	static const uint8_t top[BRIGHTNESS_LEVELS] = { 4, 7, 11, 15 };
+	int m = top[badge_cfg.led_brightness & (BRIGHTNESS_LEVELS - 1)];
+	grey_lut[0] = 0;
+	for (int l = 1; l < 16; l++) {
+		int v = (l * m + 7) / 15;
+		grey_lut[l] = v < 1 ? 1 : v;
+	}
+}
+static volatile uint16_t fb_grey_show[4][LED_COLS];
+volatile int grey_active;
+
 static inline void fb_clear(void)
 {
 	fb_lock = 1;
@@ -415,8 +450,10 @@ uint8_t streaming_setting(uint8_t *params, uint16_t len)
 	if (params[0] == 0x00) { // enter streaming mode
 		stop_all_animation();
 		streaming_enabled = 1;
+		grey_active = 0;
 	} else if (params[0] == 0x01) { // return to normal mode
 		streaming_enabled = 0;
+		grey_active = 0;
 		/* Go back to whatever was showing. Upstream always resumed the
 		 * bitmap animation, so after streaming from clock mode the slots
 		 * ran with the clock still drawing over them every second. */
@@ -439,6 +476,39 @@ uint8_t stream_bitmap(uint8_t *params, uint16_t len)
 	}
 
 	tmos_memcpy(fb, params, min(LED_COLS * 2, len));
+	grey_active = 0;
+	return 0;
+}
+
+/* ng command 0x09: one 16-level frame as 4 bit planes, plane 0 (weight 1)
+ * first, each plane 44 little-endian column words, bit 0 = top row. */
+uint8_t stream_grey(uint8_t *params, uint16_t len)
+{
+	if (! streaming_enabled)
+		return -1;
+	if (len < sizeof(fb_grey))
+		return -1;
+	/* planes -> levels -> brightness-scaled levels -> planes, a column at a
+	 * time straight from the payload (no 352-byte copy on the USB ISR stack) */
+	grey_lut_update();
+	for (int c = 0; c < LED_COLS; c++) {
+		uint16_t in[4], out[4] = { 0, 0, 0, 0 };
+		for (int p = 0; p < 4; p++) {
+			int i = (p * LED_COLS + c) * 2;
+			in[p] = params[i] | (params[i + 1] << 8);
+		}
+		for (int y = 0; y < LED_ROWS; y++) {
+			int l = 0;
+			for (int p = 0; p < 4; p++)
+				l |= ((in[p] >> y) & 1) << p;
+			l = grey_lut[l];
+			for (int p = 0; p < 4; p++)
+				out[p] |= ((l >> p) & 1) << y;
+		}
+		for (int p = 0; p < 4; p++)
+			fb_grey[p][c] = out[p];
+	}
+	grey_active = 1;
 	return 0;
 }
 
@@ -864,6 +934,7 @@ static void enter_games_submenu(void)
 
 void return_to_menu()
 {
+    grey_active = 0;
     stop_all_animation();
     tmos_stop_task(common_taskid, CLOCK_TICK);
     tmos_stop_task(common_taskid, STOPWATCH_TICK);
@@ -956,6 +1027,7 @@ static void disp_charging()
 static void low_batt_off()
 {
 	streaming_enabled = 0;
+	grey_active = 0;
 	stop_all_animation();
 	fb_clear();
 	disp_bat_stt(-1, 15, 2);	/* 13x7 icon, centred */
@@ -970,6 +1042,7 @@ static void low_batt_off()
 static void combo_off()
 {
 	streaming_enabled = 0;
+	grey_active = 0;
 	stop_all_animation();
 	fb_clear();
 	mode = POWER_OFF;
@@ -1216,11 +1289,46 @@ void TMR0_IRQHandler(void)
 			return;
 		}
 		i++;
+		if ((i >> 1) >= LED_COLS)	/* 22 double columns x 4 ticks */
+			i = 0;
 		state = i&3;
 
+		if (grey_active) {
+			int dcol = i >> 2;
+			int next;
+			uint32_t period;
+
+			led_write2dcol(dcol, fb_grey_show[state][dcol * 2],
+					fb_grey_show[state][dcol * 2 + 1]);
+
+			/* Take the next frame during the longest tick of the last
+			 * column, so the copy never eats into a short tick. */
+			if (state == 3 && dcol == LED_COLS / 2 - 1)
+				for (int p = 0; p < 4; p++)
+					for (int c = 0; c < LED_COLS; c++)
+						fb_grey_show[p][c] = fb_grey[p][c];
+
+#if GREY_CNT_END_IMMEDIATE
+			next = state;
+#else
+			next = (state + 1) & 3;
+#endif
+			period = GREY_UNIT << next;
+			if (next == 3) {
+				/* keep the radio-friendly jitter, on the long tick only */
+				lfsr ^= lfsr << 7;
+				lfsr ^= lfsr >> 9;
+				lfsr ^= lfsr << 8;
+				period += lfsr % (2 * LED_TICK_DITHER + 1);
+				period -= LED_TICK_DITHER;
+			}
+			R32_TMR0_CNT_END = period;
+			TMR0_ClearITFlag(TMR0_3_IT_CYC_END);
+			return;
+		}
+
 		if (state == 0) {
-			if ((i >> 1) >= LED_COLS) {
-				i = 0;
+			if (i == 0) {
 				if (!fb_lock)
 					for (int c = 0; c < LED_COLS; c++)
 						fb_show[c] = fb[c];
@@ -1239,4 +1347,4 @@ void TMR0_IRQHandler(void)
 
 		TMR0_ClearITFlag(TMR0_3_IT_CYC_END);
 	}
-}
+}
