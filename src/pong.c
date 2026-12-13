@@ -10,6 +10,8 @@
 #include <string.h>
 #include <stdlib.h>
 
+extern volatile int fb_lock;
+
 static void move_paddle_up(void);
 static void move_paddle_down(void);
 
@@ -75,6 +77,7 @@ static void game_puts(const char *s, int col, int row)
 
 static void show_result(uint8_t player_won)
 {
+    fb_lock = 1;  /* see fb_show in main.c */
     memset(pong_fb, 0, LED_COLS * sizeof(uint16_t));
 
     if (player_won)
@@ -261,6 +264,7 @@ void pong_init(void)
 void pong_start(uint16_t *fb)
 {
     pong_fb = fb;
+    fb_lock = 1;  /* see fb_show in main.c */
     memset(pong_fb, 0, LED_COLS * sizeof(uint16_t));
 
     // similar to snake 

@@ -137,27 +137,46 @@ static void hid_request_handler(USB_SETUP_REQ * request)
 }
 
 static volatile uint16_t transferred;
+static int in_tog;		/* DATA0/1 of the next IN packet */
+static uint8_t reply_len;	/* armed by hiddev_reply() after the OUT ack */
+
+/* Arm an IN report only via the T_* bits. set_handshake() rewrites the whole
+ * EP1 control register and T_LEN, which is why a reply loaded from inside the
+ * OUT callback used to be wiped back to a zero-length packet. */
+static void arm_in(uint8_t len)
+{
+	R8_UEP1_T_LEN = len;
+	R8_UEP1_CTRL = (R8_UEP1_CTRL & ~(MASK_UEP_T_RES | RB_UEP_T_TOG))
+		| UEP_T_RES_ACK | (in_tog ? RB_UEP_T_TOG : 0);
+	in_tog = !in_tog;
+	transferred = 0;
+}
 
 static void ep_handler()
 {
 	_TRACE();
-	static int tog;
 	uint8_t token = R8_USB_INT_ST & MASK_UIS_TOKEN;
 
 	switch(token) {
 	case UIS_TOKEN_OUT:
 		if (on_write)
 			on_write(ep_out, R8_USB_RX_LEN);
-		set_handshake(EP_NUM, USB_ACK, tog, 0);
-		tog = !tog;
+		/* Only touch the OUT (R_*) side. Upstream used set_handshake()
+		 * here, which also armed IN with a zero-length packet after
+		 * every OUT; the host consumed those, so its IN data toggle
+		 * drifted and real replies were dropped every other time. */
+		R8_UEP1_CTRL = ((R8_UEP1_CTRL & ~MASK_UEP_R_RES) | UEP_R_RES_ACK)
+			^ RB_UEP_R_TOG;
+		if (reply_len) {
+			arm_in(reply_len);
+			reply_len = 0;
+		}
 		break;
 
 	case UIS_TOKEN_IN:
-		if (transferred == 0) {
-			transferred = 1;
-		} else {
-			set_handshake(EP_NUM, USB_NAK, 1, 0);
-		}
+		/* sent: NAK until the next reply instead of resending it */
+		R8_UEP1_CTRL = (R8_UEP1_CTRL & ~MASK_UEP_T_RES) | UEP_T_RES_NAK;
+		transferred = 1;
 		break;
 		break;
 	
@@ -173,13 +192,21 @@ void hiddev_fill_IN(uint8_t *buf, uint8_t len)
 	if (len > read_ep_desc.wMaxPacketSize)
 		return;
 
-	static int tog;
-
 	memcpy(ep_in, buf, len);
-	set_handshake(EP_NUM, USB_ACK, tog, len);
+	set_handshake(EP_NUM, USB_ACK, in_tog, len);
 
-	tog = !tog;
+	in_tog = !in_tog;
 	transferred = 0;
+}
+
+/* Queue a reply to the OUT report currently being handled (call it from the
+ * on_write callback). It is armed once the OUT has been acknowledged. */
+void hiddev_reply(uint8_t *buf, uint8_t len)
+{
+	if (len > read_ep_desc.wMaxPacketSize)
+		return;
+	memcpy(ep_in, buf, len);
+	reply_len = len;
 }
 
 static int wait_until_sent(uint16_t timeout_ms)

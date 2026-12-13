@@ -10,6 +10,8 @@
 #include <string.h>
 #include <stdlib.h>
 
+extern volatile int fb_lock;
+
 #define BIRD_COL        5
 #define PIPE_WIDTH      2
 #define GAP_SIZE        5
@@ -82,6 +84,8 @@ static int random_gap(void)
 static void flappy_die(void)
 {
     tmos_stop_task(flappy_taskid, EVT_GAME_TICK);
+
+    fb_lock = 1;  /* see fb_show in main.c */
 
     memset(flappy_fb, 0, LED_COLS * sizeof(uint16_t));
 
@@ -166,6 +170,7 @@ void flappy_init(void)
 void flappy_start(uint16_t *fb)
 {
     flappy_fb = fb;
+    fb_lock = 1;  /* see fb_show in main.c */
     memset(flappy_fb, 0, LED_COLS * sizeof(uint16_t));
 
     // seeding

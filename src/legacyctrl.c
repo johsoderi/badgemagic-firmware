@@ -6,20 +6,6 @@
 #include "CH58x_common.h"
 #include "usb/usb.h"
 
-static uint16_t auth_code = 0;
-static uint8_t  authorized = 0;
-
-void legacy_set_auth_code(uint16_t code)
-{
-	auth_code  = code;
-	authorized = 0;
-}
-
-void legacy_reset_auth()
-{
-	authorized = 0;
-}
-
 int legacy_ble_rx(uint8_t *val, uint16_t len)
 {
 	_TRACE();
@@ -33,46 +19,15 @@ int legacy_ble_rx(uint8_t *val, uint16_t len)
 		return -1;
 	}
 
-	if (!authorized) {
-		if (!memcmp(val, "wang", 4)) {
-			char buf[32];
-			int blen = snprintf(buf, sizeof(buf), "BLE: rejected - not authed\n");
-			cdc_tx_poll((uint8_t *)buf, blen, 10);
-			return -4;
-		}
+	/* The PIN is BLE pairing now (see ble_apply_security()), checked before
+	 * we get here. Apps written for upstream's 4-digit code still send it
+	 * ahead of the header: skip it instead of failing the upload. */
+	if (!data && memcmp(val, "wang", 4)
+	    && val[0] >= '0' && val[0] <= '9' && val[1] >= '0' && val[1] <= '9'
+	    && val[2] >= '0' && val[2] <= '9' && val[3] >= '0' && val[3] <= '9')
+		return 0;
 
-		if (len >= 4
-			&& val[0] >= '0' && val[0] <= '9'
-			&& val[1] >= '0' && val[1] <= '9'
-			&& val[2] >= '0' && val[2] <= '9'
-			&& val[3] >= '0' && val[3] <= '9')
-		{
-			uint16_t attempt = (val[0] - '0') * 1000
-			                 + (val[1] - '0') * 100
-			                 + (val[2] - '0') * 10
-			                 + (val[3] - '0');
-
-			if (attempt == auth_code) {
-				authorized = 1;
-				char buf[32];
-				int blen = snprintf(buf, sizeof(buf), "BLE: auth OK\n");
-				cdc_tx_poll((uint8_t *)buf, blen, 10);
-				return 0;
-			} else {
-				char buf[48];
-				int blen = snprintf(buf, sizeof(buf), "BLE: wrong code got=%04d exp=%04d\n", attempt, auth_code);
-				cdc_tx_poll((uint8_t *)buf, blen, 10);
-				return -5;
-			}
-		}
-
-		char buf[32];
-		int blen = snprintf(buf, sizeof(buf), "BLE: invalid code attempt\n");
-		cdc_tx_poll((uint8_t *)buf, blen, 10);
-		return -5;
-	}
-
-	// Authorized path — log transfer progress over CDC
+	// log transfer progress over CDC
 	{
 		char buf[48];
 		int blen = snprintf(buf, sizeof(buf), "BLE: rx packet c=%d len=%d\n", c, len);
@@ -118,7 +73,10 @@ int legacy_ble_rx(uint8_t *val, uint16_t len)
 		char buf[48];
 		int blen = snprintf(buf, sizeof(buf), "BLE: data_len=%d\n", data_len);
 		cdc_tx_poll((uint8_t *)buf, blen, 10);
-		data = realloc(data, data_len);
+		/* Writes are 16 bytes, so the last one runs up to 15 bytes past
+		 * data_len (padding): size the buffer for whole writes. */
+		data = realloc(data, (data_len + LEGACY_TRANSFER_WIDTH - 1)
+		                     / LEGACY_TRANSFER_WIDTH * LEGACY_TRANSFER_WIDTH);
 		if (!data) {
 			char buf2[32];
 			int blen2 = snprintf(buf2, sizeof(buf2), "BLE: realloc failed\n");
@@ -143,9 +101,17 @@ int legacy_ble_rx(uint8_t *val, uint16_t len)
 	return 0;
 }
 
+static uint16_t rx_len;
+
+/* True while a legacy USB transfer is still being reassembled. */
+int legacy_usb_busy()
+{
+	return rx_len != 0;
+}
+
 int legacy_usb_rx(uint8_t *buf, uint16_t len)
 {
-	static uint16_t rx_len, data_len;
+	static uint16_t data_len, cap;
 	static uint8_t *data;
 
 	PRINT("dump first 8 bytes: %02x %02x %02x %02x %02x %02x %02x %02x\n",
@@ -156,30 +122,45 @@ int legacy_usb_rx(uint8_t *buf, uint16_t len)
 		if (memcmp(buf, "wang", 5))
 			return -1;
 
-		int init_len = len > LEGACY_HEADER_SIZE ? len : sizeof(data_legacy_t);
-		init_len += MAX_PACKET_SIZE;
-		data = malloc(init_len);
+		cap = (len > LEGACY_HEADER_SIZE ? len : sizeof(data_legacy_t))
+		      + MAX_PACKET_SIZE;
+		data = malloc(cap);
+		if (!data)
+			return -1;
 	}
 
-	memcpy(data + rx_len, buf, len);
-	rx_len += len;
+	/* HID reports are always 64 bytes, so the last one carries padding
+	 * past the end of the transfer. Upstream copied it anyway and wrote up
+	 * to 63 bytes past the buffer, which corrupted the heap and now and
+	 * then crashed the badge after a USB upload. Drop what doesn't fit. */
+	uint16_t n = len < cap - rx_len ? len : cap - rx_len;
+	memcpy(data + rx_len, buf, n);
+	rx_len += n;
 
-	if (!data_len) {
+	if (!data_len && rx_len >= LEGACY_HEADER_SIZE) {
 		data_legacy_t *d = (data_legacy_t *)data;
-		uint16_t n = bigendian16_sum(d->sizes, 8);
-		data_len = LEGACY_HEADER_SIZE + LED_ROWS * n;
-		data = realloc(data, data_len);
+		uint16_t cols = bigendian16_sum(d->sizes, 8);
+		data_len = LEGACY_HEADER_SIZE + LED_ROWS * cols;
+		if (data_len > cap) {
+			uint8_t *bigger = realloc(data, data_len);
+			if (!bigger) {
+				free(data);
+				data = NULL;
+				rx_len = data_len = 0;
+				return -1;
+			}
+			data = bigger;
+			cap = data_len;
+		}
 	}
 
 	if ((rx_len > LEGACY_HEADER_SIZE) && rx_len >= data_len) {
 		data_flatSave(data, data_len);
 		free(data);
+		data = NULL;
+		rx_len = 0;
+		data_len = 0;
 		handle_after_rx();
 	}
 	return 0;
-}
-
-void legacy_bypass_auth()
-{
-    authorized = 1;   // skip auth entirely if KEY4 is pressed
 }

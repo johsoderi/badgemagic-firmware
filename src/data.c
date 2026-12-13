@@ -18,10 +18,12 @@ uint32_t bigendian16_sum(uint16_t *s, int len)
 
 uint32_t data_flatSave(uint8_t *data, uint32_t len)
 {
+	leds_pause();
 	uint32_t r = EEPROM_ERASE(0, len);
-	if (r) 
-		return r;
-	return EEPROM_WRITE(0, data, len);
+	if (!r)
+		r = EEPROM_WRITE(0, data, len);
+	leds_resume();
+	return r;
 }
 
 void data_get_header(data_legacy_t *buf)
@@ -115,6 +117,8 @@ void data_write_highscore(uint16_t score)
     uint16_t buf[2];
     buf[0] = HIGHSCORE_MAGIC;
     buf[1] = score;
+    leds_pause();
     EEPROM_ERASE(HIGHSCORE_EEPROM_OFFSET, sizeof(buf));
     EEPROM_WRITE(HIGHSCORE_EEPROM_OFFSET, buf, sizeof(buf));
+    leds_resume();
 }

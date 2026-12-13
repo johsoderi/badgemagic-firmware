@@ -26,6 +26,7 @@
 
 #include "usb/usb.h"
 #include "legacyctrl.h"
+#include "ngctrl.h"
 
 #define NEXT_STATE(v, min, max) \
 				(v)++; \
@@ -74,7 +75,34 @@ static const char *menu_labels[] = {
 #define BLE_NEXT_STEP       (1 << 4)
 #define CLOCK_TICK          (1 << 5)
 #define STOPWATCH_TICK  	(1 << 6)
-#define BLE_OFF_DONE 		(1 << 7)
+#define BLE_ADV_UPDATE 		(1 << 7)
+#define SHOW_SLOT_REQ		(1 << 8)
+#define AFTER_RX		(1 << 9)
+#define BATT_CHECK		(1 << 10)
+
+/* Low-battery cutoff: every BATT_CHECK_T the battery is read, and after
+ * LOW_BATT_COUNT readings in a row under LOW_BATT_MV the badge shows the
+ * empty battery for 2 s and switches itself off, like the menu's OFF (the
+ * button or plugging in a charger switches it back on). 3.3 V is 0 % on the
+ * badge's own scale; under load the cell reads a little lower than at rest.
+ * Skipped while charging (the reading is the charger's then) and under
+ * LOW_BATT_NO_CELL_MV, which is no cell at all, e.g. running on USB with the
+ * battery unplugged. The first check is BATT_CHECK_T after boot, so a badge
+ * woken on an empty cell stays up long enough to plug in or flash. */
+#define LOW_BATT_MV		3300
+#define LOW_BATT_NO_CELL_MV	2500
+#define LOW_BATT_COUNT		3
+#define BATT_CHECK_T		(30000000) // uS
+
+/* LED tick: 8 kHz, 88 ticks per frame. Every BLE connection interval is a
+ * multiple of 1.25 ms = exactly 10 ticks, so the radio events land on the
+ * same LED phase and only drift by the crystal difference between badge and
+ * PC (tens of ppm). Whenever they drifted across the LED switching, the link
+ * lost packets for seconds: BLE throughput "breathed" with a 13-19 s period
+ * per badge and long links dropped. Dithering each tick by up to +-2 %
+ * spreads the radio events over all LED phases instead. */
+#define LED_TICK		((FREQ_SYS / 4000) / 2)
+#define LED_TICK_DITHER	150
 
 typedef enum {
     SW_STOPPED,
@@ -87,12 +115,32 @@ static uint32_t sw_centiseconds = 0;
 static tmosTaskID common_taskid = INVALID_TASK_ID ;
 
 volatile uint16_t fb[LED_COLS] = {0};
-volatile int mode, is_play_sequentially = 1;
+/* The LED ISR shows fb_show, a copy of fb taken at the start of each frame.
+ * Redraws clear fb and then draw into it; if the ISR caught a column pair in
+ * between, the 1-2 pixels drawn so far got the whole column's current and
+ * flashed bright. fb_clear() sets fb_lock, the main loop drops it after each
+ * TMOS pass, and the ISR only takes a new copy while it is unlocked. */
+static volatile uint16_t fb_show[LED_COLS];
+volatile int fb_lock;
+
+static inline void fb_clear(void)
+{
+	fb_lock = 1;
+	memset((void *)fb, 0, sizeof(fb));
+}
+/* 0 = hold the current bank; KEY2 (bm_transition) steps/toggles. */
+volatile int mode, is_play_sequentially = 0;
 static int clock_active = 0;
+static int sw_screen = 0;	/* stopwatch screen is showing */
+volatile int in_charging_screen;	/* boot not finished yet, BLE not started */
+int streaming_enabled;
 
 __HIGH_CODE
 
 static void mode_setup_normal();
+static void low_batt_off();
+static void show_slot_now();
+static void after_rx();
 static void disp_clock();
 static void disp_menu();
 static void menu_up();
@@ -107,18 +155,10 @@ static void bt_pairing_bypass();
 __HIGH_CODE
 static void bm_transition()
 {
-	if (is_play_sequentially) {
-		is_play_sequentially = 0;
-		bmlist_gohead();
-		return;
-	}
-
+	/* Step one bank per press and wrap. Upstream re-armed auto-cycling on
+	 * wrap-around, which made the banks start switching by themselves. */
 	bmlist_current()->anim_step = 0;
 	bmlist_gonext();
-	if (bmlist_current() == bmlist_head()) {
-		is_play_sequentially = 1;
-		return;
-	}
 }
 void play_splash(xbm_t *xbm, int col, int row, int spT)
 {
@@ -127,12 +167,19 @@ void play_splash(xbm_t *xbm, int col, int row, int spT)
 	}
 }
 
+/* Bit i set = slot i holds something and is in the list. Kept here so the
+ * show-slot command (USB ISR) never has to read the EEPROM itself. */
+static volatile uint8_t slots_loaded;
+
 void load_bmlist()
 {
 	data_legacy_t header;
+	uint8_t loaded = 0;
 	data_get_header(&header);
-	if (memcmp(header.header, "wang", 5))
+	if (memcmp(header.header, "wang", 5)) {
+		slots_loaded = 0;
 		return; // There is no bitmap stored in flash
+	}
 
 	bm_t *curr_bm = bmlist_current();
 
@@ -141,7 +188,11 @@ void load_bmlist()
 		if (bm == NULL)
 			continue;
 		bmlist_append(bm);
+		loaded |= 1 << i;
 	}
+	/* Set in one go: a show-slot request (USB ISR) landing mid-reload saw a
+	 * half-built mask and called filled slots empty */
+	slots_loaded = loaded;
 	bmlist_gonext();
 
 	bmlist_drop(curr_bm);
@@ -235,20 +286,49 @@ static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
 	}
 	
 	if (events & CLOCK_TICK) {
-		disp_clock();
+		/* keep ticking while streaming, just don't draw over the stream */
+		if (!streaming_enabled)
+			disp_clock();
 		return events ^ CLOCK_TICK;
 	}
 
 	if (events & STOPWATCH_TICK) {
 		sw_centiseconds++;
-		disp_stopwatch();
+		if (!streaming_enabled)
+			disp_stopwatch();
 		return events ^ STOPWATCH_TICK;
 	}
 
-	if (events & BLE_OFF_DONE) {
-		ble_disable_advertise();
-		return_to_menu();
-		return events ^ BLE_OFF_DONE;
+	/* Leaving BT-PAIRING (upload done or back to the menu) must stop
+	 * advertising again unless ble_always_on is set. Deferred to here because
+	 * handle_after_rx() can run in the USB ISR. An open link is kept, but a
+	 * PIN bypass ends with the menu, or the next client anywhere got it. */
+	if (events & BLE_ADV_UPDATE) {
+		if (mode != DOWNLOAD)
+			ble_security_bypass_end();
+		if (!badge_cfg.ble_always_on && mode != DOWNLOAD)
+			ble_disable_advertise();
+		return events ^ BLE_ADV_UPDATE;
+	}
+
+	if (events & SHOW_SLOT_REQ) {
+		show_slot_now();
+		return events ^ SHOW_SLOT_REQ;
+	}
+
+	if (events & AFTER_RX) {
+		after_rx();
+		return events ^ AFTER_RX;
+	}
+
+	if (events & BATT_CHECK) {
+		static int low;
+		int mv = batt_raw2mv(batt_raw());
+		if (charging_status() || mv < LOW_BATT_NO_CELL_MV || mv >= LOW_BATT_MV)
+			low = 0;
+		else if (++low >= LOW_BATT_COUNT)
+			low_batt_off();
+		return events ^ BATT_CHECK;
 	}
 
 	return 0;
@@ -261,14 +341,20 @@ void ble_setup()
 
 	peripheral_init();
 
-	if (! badge_cfg.ble_always_on) {
-		ble_disable_advertise();
-	}
-
 	devInfo_registerService();
 	legacy_registerService();
 	batt_registerService();
 	ng_registerService();
+
+	/* gap_init() leaves GAPROLE_ADVERT_ENABLED false and nothing outside the
+	 * BT-PAIRING menu ever set it, so ble_always_on could only ever disable
+	 * something that was already disabled -- you always had to walk into the
+	 * menu. Enable it here, after the services are registered, so a client
+	 * that connects straight away actually finds them. */
+	if (badge_cfg.ble_always_on)
+		ble_enable_advertise();
+	else
+		ble_disable_advertise();
 }
 
 static void spawn_tasks()
@@ -280,6 +366,7 @@ static void spawn_tasks()
 	tmos_start_reload_task(common_taskid, SCAN_BOOTLD_BTN,
 				SCAN_BOOTLD_BTN_SPEED_T / 625);
 	tmos_start_task(common_taskid, ANI_NEXT_STEP, 500000 / 625);
+	tmos_start_reload_task(common_taskid, BATT_CHECK, BATT_CHECK_T / 625);
 }
 
 static void start_ble_animation()
@@ -287,7 +374,7 @@ static void start_ble_animation()
 	tmos_stop_task(common_taskid, ANI_NEXT_STEP);
 	tmos_stop_task(common_taskid, ANI_MARQUE);
 	tmos_stop_task(common_taskid, ANI_FLASH);
-	memset(fb, 0, sizeof(fb));
+	fb_clear();
 
 	tmos_start_reload_task(common_taskid, BLE_NEXT_STEP, 500000 / 625);
 }
@@ -302,7 +389,10 @@ static void start_normal_animation()
 
 static void resume_from_streaming()
 {
-	if (badge_cfg.ble_always_on) {
+	/* Upstream keyed this on ble_always_on, assuming a stream could only
+	 * start from BT-PAIRING. Over USB, or from the slots, that put the
+	 * pairing animation up after every stream. */
+	if (mode != DOWNLOAD) {
 		start_normal_animation();
 	} else {
 		start_ble_animation();
@@ -315,10 +405,10 @@ static void stop_all_animation()
 	tmos_stop_task(common_taskid, ANI_MARQUE);
 	tmos_stop_task(common_taskid, ANI_FLASH);
 	tmos_stop_task(common_taskid, BLE_NEXT_STEP);
-	memset(fb, 0, sizeof(fb));
+	fb_clear();
 }
 
-int streaming_enabled;
+void return_to_menu();
 
 uint8_t streaming_setting(uint8_t *params, uint16_t len)
 {
@@ -326,8 +416,18 @@ uint8_t streaming_setting(uint8_t *params, uint16_t len)
 		stop_all_animation();
 		streaming_enabled = 1;
 	} else if (params[0] == 0x01) { // return to normal mode
-		resume_from_streaming();
 		streaming_enabled = 0;
+		/* Go back to whatever was showing. Upstream always resumed the
+		 * bitmap animation, so after streaming from clock mode the slots
+		 * ran with the clock still drawing over them every second. */
+		if (clock_active)
+			disp_clock();
+		else if (sw_screen)
+			disp_stopwatch();
+		else if (mode == MENU)
+			return_to_menu();
+		else
+			resume_from_streaming();
 	}
 	return 0;
 }
@@ -400,23 +500,24 @@ static void fb_puts_small(char *s, int len, int col, int row)
     }
 }
 
-static void disp_auth_code(uint16_t code)
+/* The pairing PIN, so whoever holds the badge can pair a new device */
+static void disp_passkey(uint32_t code)
 {
-	memset(fb, 0, sizeof(fb));
-	char buf[5];
-	buf[0] = '0' + (code / 1000) % 10;
-	buf[1] = '0' + (code / 100)  % 10;
-	buf[2] = '0' + (code / 10)   % 10;
-	buf[3] = '0' + (code)        % 10;
-	buf[4] = '\0';
-	fb_puts(buf, 4, 8, 2);   // centered on 44-col display, row 2
+	fb_clear();
+	char buf[7];
+	for (int i = 5; i >= 0; i--) {
+		buf[i] = '0' + code % 10;
+		code /= 10;
+	}
+	buf[6] = '\0';
+	fb_puts(buf, 6, 4, 2);   // 6 x 6 cols, centered on 44 cols, row 2
 }
 
 static void disp_clock()
 {
     uint16_t year, month, day, hour, minute, second;
     RTC_GetTime(&year, &month, &day, &hour, &minute, &second);
-    memset(fb, 0, sizeof(fb));
+    fb_clear();
 
     char buf[6];
     buf[0] = '0' + hour / 10;
@@ -431,7 +532,7 @@ static void disp_clock()
 
 static void disp_menu()
 {
-    memset(fb, 0, sizeof(fb));
+    fb_clear();
 
     int page = menu_cursor / 2;
     int item0 = page * 2;
@@ -464,6 +565,43 @@ static void menu_down(){
 	disp_menu();
 }
 
+static void enter_bt_pairing()
+{
+	mode = DOWNLOAD;
+	ble_security_bypass_end();
+	/* KEY1 short press used to stay on menu_up, which redrew the menu
+	 * while BLE_NEXT_STEP kept drawing the BT animation over it. */
+	btn_onOnePress(KEY1, return_to_menu);
+	btn_onOnePress(KEY2, NULL);
+	btn_onLongPress(KEY1, NULL);
+	btn_onLongPress(KEY2, return_to_menu);
+	ble_enable_advertise();
+	if (badge_cfg.ble_security) {
+#if HW_KEY_COUNT == 4
+		auxbtn_onOnePress(KEY4, bt_pairing_bypass);
+#else
+		btn_onLongPress(KEY1, bt_pairing_bypass);
+#endif
+		tmos_stop_task(common_taskid, BLE_NEXT_STEP);
+		disp_passkey(badge_cfg.ble_passkey);
+	} else {
+		start_ble_animation();
+#if HW_KEY_COUNT == 4
+		auxbtn_onOnePress(KEY4, return_to_menu);
+#else
+		btn_onLongPress(KEY1, return_to_menu);
+#endif
+	}
+}
+
+/* The PIN or the security switch changed over USB (ble_security_changed()):
+ * BT-PAIRING still showed the old state, so set it up again. */
+void bt_pairing_refresh()
+{
+	if (mode == DOWNLOAD && !streaming_enabled)
+		enter_bt_pairing();
+}
+
 static void menu_select(){
     switch (menu_cursor) {
         case MENU_IDX_ANIMATION:
@@ -473,29 +611,7 @@ static void menu_select(){
             mode_setup_normal();
             break;
         case MENU_IDX_BLE:
-			mode = DOWNLOAD;
-			btn_onOnePress(KEY2, NULL);
-			btn_onLongPress(KEY1, NULL);
-			btn_onLongPress(KEY2, return_to_menu);
-			if (badge_cfg.ble_security) {
-				uint16_t auth_code = tmos_rand() % 10000;
-				legacy_set_auth_code(auth_code);
-				ble_enable_advertise();
-		#if HW_KEY_COUNT == 4
-				auxbtn_onOnePress(KEY4, bt_pairing_bypass);
-		#else
-				btn_onLongPress(KEY1, bt_pairing_bypass);
-		#endif
-				disp_auth_code(auth_code);
-			} else {
-				ble_enable_advertise();
-				start_ble_animation();
-		#if HW_KEY_COUNT == 4
-				auxbtn_onOnePress(KEY4, return_to_menu);
-		#else
-				btn_onLongPress(KEY1, return_to_menu);
-		#endif
-			}
+			enter_bt_pairing();
 			break;
         case MENU_IDX_CLOCK:
             enter_clock_submenu();
@@ -530,7 +646,7 @@ static void disp_stopwatch()
     buf[6] = '0' + centis % 10;
     buf[7] = '\0';
 
-    memset(fb, 0, sizeof(fb));
+    fb_clear();
     fb_puts(buf, 7, 2, 2);  
 }
 
@@ -553,6 +669,7 @@ static void sw_reset()
 
 static void sw_back()
 {
+    sw_screen = 0;
     sw_state = SW_STOPPED;
     tmos_stop_task(common_taskid, STOPWATCH_TICK);
     enter_clock_submenu();
@@ -563,7 +680,7 @@ static int clock_submenu_sel = 0;
 
 static void disp_clock_submenu()
 {
-    memset(fb, 0, sizeof(fb));
+    fb_clear();
     if (clock_submenu_sel == 0)
         fb_putchar_small('>', 0, 0);
     else
@@ -591,6 +708,7 @@ static void clock_submenu_select()
         btn_onLongPress(KEY2, enter_clock_submenu);
     } else {
         // Enter Stopwatch mode
+        sw_screen = 1;
         sw_state = SW_STOPPED;
         sw_centiseconds = 0;
         disp_stopwatch();
@@ -605,7 +723,7 @@ static int security_submenu_sel = 0;  // 0 = ENABLE, 1 = DISABLE
 
 static void disp_security_submenu()
 {
-    memset(fb, 0, sizeof(fb));
+    fb_clear();
     if (security_submenu_sel == 0)
         fb_putchar_small('>', 0, 0);
     else
@@ -625,12 +743,13 @@ static void security_submenu_select()
 {
     badge_cfg.ble_security = (security_submenu_sel == 0) ? 1 : 0;
     cfg_writeflash_def(&badge_cfg);
+    ble_security_changed();
     return_to_menu();
 }
 
 static void bt_pairing_bypass()
 {
-    legacy_bypass_auth();       // skip auth for this session
+    ble_security_bypass();      // let the next client in without pairing
 #if HW_KEY_COUNT == 4
     auxbtn_onOnePress(KEY4, return_to_menu);  // restore KEY4 to normal
 #else
@@ -684,7 +803,7 @@ static int games_submenu_sel = 0;
 
 static void disp_games_submenu(void)
 {
-    memset(fb, 0, sizeof(fb));
+    fb_clear();
     static const char *labels[] = { "SNAKE", "FLAPPY", "PONG" };
 
     int page  = games_submenu_sel / 2;
@@ -749,9 +868,11 @@ void return_to_menu()
     tmos_stop_task(common_taskid, CLOCK_TICK);
     tmos_stop_task(common_taskid, STOPWATCH_TICK);
     sw_state = SW_STOPPED;
+    sw_screen = 0;
     clock_active = 0;
 
     mode = MENU;
+    tmos_set_event(common_taskid, BLE_ADV_UPDATE);
     btn_onOnePress(KEY1, menu_up);
     btn_onOnePress(KEY2, menu_down);
 #if HW_KEY_COUNT == 4
@@ -766,27 +887,93 @@ void return_to_menu()
     disp_menu();
 }
 
+/* Sleep up to ms, polling the keys. Returns 1 (after the key is released)
+ * if one was pressed, so the charging screen can be left. */
+static int wait_or_key(int ms)
+{
+	for (; ms > 0; ms -= 10) {
+		if (isPressed(KEY1) || isPressed(KEY2)) {
+			while (isPressed(KEY1) || isPressed(KEY2))
+				DelayMs(10);
+			return 1;
+		}
+		DelayMs(10);
+	}
+	return 0;
+}
+
+/* Battery voltage on top, raw ADC below, right of the battery icon:
+ * two lines of the 3x5 font fill the 11 rows exactly. */
+static void disp_batt_numbers(int raw)
+{
+	int mv = batt_raw2mv(raw);
+	char v[6] = { '0' + (mv / 1000) % 10, '.', '0' + (mv / 100) % 10,
+	              '0' + (mv / 10) % 10, 'V', 0 };
+	char r[5] = { '0' + (raw / 1000) % 10, '0' + (raw / 100) % 10,
+	              '0' + (raw / 10) % 10, '0' + raw % 10, 0 };
+	for (int c = 17; c < LED_COLS; c++)
+		fb[c] = 0;
+	fb_puts_small(v, 5, 18, 0);
+	fb_puts_small(r, 4, 18, 6);
+}
+
+/* The boot charging screen holds up everything after it, BLE included, so
+ * it gives up on its own after badge_cfg.charging_screen_s (a key press still
+ * skips it). 0 skips it altogether, 255 waits for a key press like upstream
+ * did (BLE stays off until then). */
+#define CHARGING_SCREEN_UNTIL_KEY 255
 static void disp_charging()
 {
 	int blink = 0;
-	while (1) {
-		btn_tick();
-		int percent = batt_raw2percent(batt_raw());
+	int ms = badge_cfg.charging_screen_s * 1000;
+	int forever = badge_cfg.charging_screen_s == CHARGING_SCREEN_UNTIL_KEY;
+	if (ms == 0)
+		return;
+	for (int shown = 0; forever || shown < ms; shown += 500) {
+		int raw = batt_raw();
+		int percent = batt_raw2percent(raw);
 
 		if (charging_status()) {
 			disp_bat_stt(blink ? percent : 0, 2, 2);
-			if (ani_xbm_next_frame(&fabm_xbm, fb, 16, 0) == 0) {
-				fb_puts(VERSION_ABBR, sizeof(VERSION_ABBR), 16, 2);
-				fb_putchar(' ', 40, 2);
-			}
+			/* replaces the FOSSASIA animation + version string */
+			disp_batt_numbers(raw);
+			fb_lock = 0;	/* not in the main loop yet */
 			blink = !blink;
-			DelayMs(500);
+			/* Upstream only left this screen when charging stopped, so on
+			 * USB power the badge was stuck here until replugged (and BLE
+			 * never came up). Now: key press or charging_screen_s. */
+			if (wait_or_key(500))
+				return;
 		} else {
 			disp_bat_stt(percent, 7, 2);
+			fb_lock = 0;
 			DelayMs(500);
 			return;
 		}
 	}
+}
+
+static void low_batt_off()
+{
+	streaming_enabled = 0;
+	stop_all_animation();
+	fb_clear();
+	disp_bat_stt(-1, 15, 2);	/* 13x7 icon, centred */
+	fb_lock = 0;
+	DelayMs(2000);
+	mode = POWER_OFF;
+	poweroff();
+}
+
+/* KEY1 + KEY2 held for 1 s, from any screen: the same as menu -> OFF.
+ * poweroff() waits for KEY1 to be released before arming the wake-up. */
+static void combo_off()
+{
+	streaming_enabled = 0;
+	stop_all_animation();
+	fb_clear();
+	mode = POWER_OFF;
+	poweroff();
 }
 
 void clean_bmlist()
@@ -796,29 +983,124 @@ void clean_bmlist()
 		bmlist_drop(curr_bm->next);
 }
 
+/* The USB ISR allocates and frees the receive buffer of a legacy upload, and
+ * reloading the slots allocates and frees all slot buffers in the main loop.
+ * Both on one heap at the same time corrupt it (rapid uploads crashed the
+ * badge), so USB interrupts wait while the slots are rebuilt: a few ms, the
+ * host just retries. Restores the previous state, USB may not be up yet. */
+static uint32_t usb_irq_hold(void)
+{
+	uint32_t was_on = PFIC_GetStatusIRQ(USB_IRQn);
+	PFIC_DisableIRQ(USB_IRQn);
+	return was_on;
+}
+
+static void usb_irq_release(uint32_t was_on)
+{
+	if (was_on)
+		PFIC_EnableIRQ(USB_IRQn);
+}
+
 void reload_bmlist()
 {
+	uint32_t usb = usb_irq_hold();
 	clean_bmlist();
 	load_bmlist();
+	usb_irq_release(usb);
+}
+
+/* Long-press KEY1 in normal mode cycles the 4 brightness levels.
+ * Runs in TMOS task context, so writing the config to EEPROM is safe. */
+static void cycle_brightness()
+{
+	badge_cfg.led_brightness =
+		(badge_cfg.led_brightness + 1) & (BRIGHTNESS_LEVELS - 1);
+	cfg_writeflash_def(&badge_cfg);	/* blanks the LEDs itself, see leds_pause() */
 }
 
 static void mode_setup_normal()
 {
+	/* Also reached from handle_after_rx(), which used to leave `mode` at
+	 * MENU so the badge kept drawing the menu after an upload. */
+	mode = NORMAL;
+	/* KEY1 short is still menu_up when we come from the menu (boot, or an
+	 * upload while in it) and would draw the menu over the text. */
+	btn_onOnePress(KEY1, NULL);
 	btn_onOnePress(KEY2, bm_transition);
-	btn_onLongPress(KEY1, NULL);
+	btn_onLongPress(KEY1, cycle_brightness);
 	btn_onLongPress(KEY2, return_to_menu);
 	reload_bmlist();
+	bmlist_gohead();          /* show bank 1 after an upload */
 	start_normal_animation();
+}
+
+static volatile uint8_t show_slot_req;
+
+uint8_t slots_filled(void)
+{
+	return slots_loaded;
+}
+
+/* ng misc fn 9. Can run in the USB ISR, so it only checks and leaves the
+ * actual switch to common_tasks. */
+uint8_t show_slot_request(uint8_t slot)
+{
+	if (slot > 7 || !(slots_loaded & (1 << slot)))
+		return -1;
+	if (mode == GAME || mode == POWER_OFF || streaming_enabled)
+		return -4;
+	show_slot_req = slot;
+	tmos_set_event(common_taskid, SHOW_SLOT_REQ);
+	return 0;
+}
+
+/* The list only holds the slots that have something in them, so slot N is
+ * the Nth set bit of slots_loaded. Leaving clock, stopwatch and menu works
+ * like return_to_menu() does; leaving BT-PAIRING like an upload does. */
+static void show_slot_now()
+{
+	if (mode == GAME || mode == POWER_OFF || streaming_enabled)
+		return;
+
+	stop_all_animation();
+	tmos_stop_task(common_taskid, CLOCK_TICK);
+	tmos_stop_task(common_taskid, STOPWATCH_TICK);
+	sw_state = SW_STOPPED;
+	sw_screen = 0;
+	clock_active = 0;
+	mode_setup_normal();
+	tmos_set_event(common_taskid, BLE_ADV_UPDATE);
+
+	uint8_t slot = show_slot_req;
+	if (slots_loaded & (1 << slot)) {	/* else gone since the request: stay on the first one */
+		for (uint8_t i = 0; i < slot; i++)
+			if (slots_loaded & (1 << i))
+				bmlist_gonext();
+	}
+	/* start_normal_animation() puts the first frame 500 ms out, which left
+	 * the screen dark that long after every jump: draw it right away */
+	tmos_stop_task(common_taskid, ANI_NEXT_STEP);
+	tmos_set_event(common_taskid, ANI_NEXT_STEP);
 }
 
 static void disp_ble_off()
 {
-    memset(fb, 0, sizeof(fb));
+    fb_clear();
     fb_puts_small("BLUETOOTH", 9, 4, 0);
     fb_puts_small("OFF", 3, 4, 6);
 }
 
+/* An upload finished. Over USB this is called from the USB ISR, and the work
+ * below reloads the slots (free + malloc) while the main loop may be drawing
+ * the current slot from its buffer: use-after-free and heap corruption, a
+ * crash once the leak in bmlist_drop() was fixed and buffers really got
+ * freed. So only flag it here; common_tasks does the work. */
 void handle_after_rx()
+{
+	tmos_set_event(common_taskid, AFTER_RX);
+}
+
+static void after_rx()
 {
     if (badge_cfg.reset_rx) {
         SYS_ResetExecute();
@@ -827,9 +1109,12 @@ void handle_after_rx()
         tmos_stop_task(common_taskid, STOPWATCH_TICK);
         sw_state = SW_STOPPED;
         clock_active = 0;
-        stop_all_animation();
-        disp_ble_off();
-        tmos_start_task(common_taskid, BLE_OFF_DONE, 1500000 / 625);  
+        /* Always go back to the normal display. Upstream showed a
+         * "BLUETOOTH OFF" screen and then called return_to_menu(), which
+         * left the badge sitting in the menu after every upload, and also
+         * tore down the BLE link we want kept alive for streaming. */
+        mode_setup_normal();
+        tmos_set_event(common_taskid, BLE_ADV_UPDATE);
     }
 }
 
@@ -840,12 +1125,15 @@ int main()
 	debug_init();
 	PRINT("\nDebug console is on UART%d\n", DEBUG);
 
-	cdc_onWrite(legacy_usb_rx);
-	hiddev_onWrite(legacy_usb_rx);
+	/* ng_usb_rx()/ng_cdc_rx() hand anything that is not an ng frame to legacy_usb_rx(). */
+	cdc_onWrite(ng_cdc_rx);
+	hiddev_onWrite(ng_usb_rx);
 	usb_start();
 
 	led_init();
-	TMR0_TimerInit((FREQ_SYS / 2000) / 2);
+	/* 4-phase brightness needs 88 ticks/frame vs the old 44, so double the
+	 * tick rate to keep the panel at ~91 Hz and avoid visible scanning. */
+	TMR0_TimerInit(LED_TICK);
 	TMR0_ITCfg(ENABLE, TMR0_3_IT_CYC_END);
 	PFIC_EnableIRQ(TMR0_IRQn);
 
@@ -863,22 +1151,40 @@ int main()
 #endif
 
 	power_init();
-	disp_charging();
+	/* Load the config before the charging screen: USB commands are live
+	 * from usb_start() on, and a save_cfg while still on the charging
+	 * screen used to write the zeroed, not-yet-loaded config to EEPROM. */
 	cfg_init();
+	in_charging_screen = 1;
+	disp_charging();
+	in_charging_screen = 0;
 	xbm_t spl = {
 		.bits = &(badge_cfg.splash_bm_bits),
 		.w = badge_cfg.splash_bm_w,
 		.h = badge_cfg.splash_bm_h,
 		.fh = badge_cfg.splash_bm_fh,
 	};
-	play_splash(&spl, 0, 0, badge_cfg.splash_speedT);
+	/* speedT == 0 disables the intro entirely, so an upload shows up at once. */
+	if (badge_cfg.splash_speedT)
+		play_splash(&spl, 0, 0, badge_cfg.splash_speedT);
 
+	uint32_t usb = usb_irq_hold();
 	load_bmlist();
+	usb_irq_release(usb);
 
 	ble_setup();
+	/* bit7 = pre-emption priority. Let the LED tick interrupt the radio and
+	 * USB handlers; when it had to wait for them, a column stayed lit for a
+	 * whole BLE/USB interrupt instead of one tick and blipped brightly. The
+	 * tick itself only takes a few us. */
+	PFIC_SetPriority(TMR0_IRQn, 0x00);
+	PFIC_SetPriority(BLEB_IRQn, 0x80);
+	PFIC_SetPriority(BLEL_IRQn, 0x80);
+	PFIC_SetPriority(USB_IRQn, 0x80);
 
 	spawn_tasks();
 	btn_init_task();
+	btn_onCombo(combo_off);
 #if HW_KEY_COUNT == 4
 	auxbtn_init_task();
 #endif
@@ -887,10 +1193,12 @@ int main()
 	pong_init();
 	stop_all_animation();
 
-	mode = MENU;
-	disp_menu();
+	/* Boot straight into the text slots instead of the menu (KEY2 long
+	 * still opens the menu). */
+	mode_setup_normal();
 	while (1) {
 		TMOS_SystemProcess();
+		fb_lock = 0;
 	}
 }
 
@@ -899,20 +1207,36 @@ __HIGH_CODE
 void TMR0_IRQHandler(void)
 {
 	static int i;
+	static uint16_t lfsr = 0xACE1;
 	int state;
 
 	if (TMR0_GetITFlag(TMR0_3_IT_CYC_END)) {
+		if (leds_paused) {
+			TMR0_ClearITFlag(TMR0_3_IT_CYC_END);
+			return;
+		}
 		i++;
 		state = i&3;
 
 		if (state == 0) {
-			if ((i >> 1) >= LED_COLS)
+			if ((i >> 1) >= LED_COLS) {
 				i = 0;
-			led_write2dcol(i >> 2, fb[i >> 1], fb[(i >> 1) + 1]);
+				if (!fb_lock)
+					for (int c = 0; c < LED_COLS; c++)
+						fb_show[c] = fb[c];
+			}
+			led_write2dcol(i >> 2, fb_show[i >> 1], fb_show[(i >> 1) + 1]);
 		}
 		else if (state > (badge_cfg.led_brightness&3))
 			leds_releaseall();
 
+		/* xorshift16; the new period applies from the next tick */
+		lfsr ^= lfsr << 7;
+		lfsr ^= lfsr >> 9;
+		lfsr ^= lfsr << 8;
+		R32_TMR0_CNT_END = LED_TICK - LED_TICK_DITHER
+				+ lfsr % (2 * LED_TICK_DITHER + 1);
+
 		TMR0_ClearITFlag(TMR0_3_IT_CYC_END);
 	}
-}
+}

@@ -20,7 +20,11 @@ OPT = -Os
 #######################################
 # Get current version
 #######################################
-VERSION = $(shell git describe --tags --dirty)
+# badgemagic-toolkit: builds are named after the toolkit release. The name has
+# to start with the upstream tag, because the USB serial-number string takes
+# the first characters of VERSION up to the tag's length.
+TOOLKIT_VERSION = 1.7.1
+VERSION = $(VERSION_ABBR)-toolkit-$(TOOLKIT_VERSION)
 VERSION_ABBR = $(shell git describe --abbrev=0 --tags 2>/dev/null || echo "unknown")
 ifeq ($(VERSION_ABBR),unknown)
 	$(warning Unable to determine version from git tags)
@@ -156,6 +160,9 @@ endif
 
 ifeq ($(HARDWARE_REV1), 1)
 CFLAGS += -DHARDWARE_REV1=$(HARDWARE_REV1)
+endif
+ifeq ($(LED_T_PB6), 1)
+CFLAGS += -DLED_T_PB6=1
 endif
 ifeq ($(HARDWARE_REV3), 1)
 CFLAGS += -DHARDWARE_REV3=$(HARDWARE_REV3)

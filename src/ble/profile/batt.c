@@ -28,7 +28,10 @@ static bStatus_t read_handler(uint16_t connHandle, gattAttribute_t *pAttr,
 	}
 
 	*pLen = 1;
-	battLv_Val[0] = batt_raw2percent(batt_raw());
+	/* 0-100 per the spec; under 3.3 V the percentage goes negative, and -2
+	 * went out as 254 % in the single unsigned byte */
+	int pct = batt_raw2percent(batt_raw());
+	battLv_Val[0] = pct < 0 ? 0 : pct;
 	tmos_memcpy(p_value, battLv_Val, *pLen);
 
 	return SUCCESS;

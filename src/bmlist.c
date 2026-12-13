@@ -75,7 +75,10 @@ bm_t *bmlist_drop(bm_t *bm)
 	if (bm == current)
 		current = (next == bm) ? NULL : next;
 
-	free(bm);
+	/* Upstream did free(bm) only, leaking the pixel buffer of every slot on
+	 * every reload; a few reloads (uploads, leaving the menu, show-slot)
+	 * ran the heap dry and the badge crashed (fault reset, clock lost). */
+	bm_free(bm);
 	return (next == bm) ? NULL : next;
 }
 

@@ -12,6 +12,10 @@
 
 #define USB_DESCTYPE_CS_INTERFACE 0x24
 
+#ifndef MIN
+#define MIN(x, y) (((x) < (y)) ? (x) : (y))
+#endif
+
 static __attribute__((aligned(4))) uint8_t noti_ep_buf[64 + 64]; 
 static uint8_t *const noti_ep_out = noti_ep_buf;
 static uint8_t *const noti_ep_in = noti_ep_buf + 64;
@@ -91,10 +95,51 @@ static USB_ENDP_DESCR rx_ep_desc = {
 	.bInterval = 0xff
 };
 
+/* CDC class requests (bRequest) */
+#define CDC_SET_LINE_CODING        0x20
+#define CDC_GET_LINE_CODING        0x21
+#define CDC_SET_CONTROL_LINE_STATE 0x22
+#define CDC_SEND_BREAK             0x23
+
+/* dwDTERate (LE), bCharFormat, bParityType, bDataBits. Only stored and handed
+ * back: the data moves at USB speed whatever the host sets. 115200 8N1. */
+static uint8_t line_coding[7] = { 0x00, 0xc2, 0x01, 0x00, 0, 0, 8 };
+
+static void set_line_coding_data(uint8_t *buf, uint8_t len)
+{
+	memcpy(line_coding, buf, MIN(len, sizeof(line_coding)));
+	ctrl_ack();
+}
+
+/* Windows' usbser.sys sends SET_LINE_CODING and SET_CONTROL_LINE_STATE when
+ * a port is opened and fails the open if they go unanswered; Linux does not
+ * wait for them, which is why the port only ever worked there. */
 static void cdc_request_handler(USB_SETUP_REQ * request)
 {
 	_TRACE();
-	// Handle CDC Class Request here
+	/* ctrl.c routes every EP0 token here while ep0buf still holds our
+	 * setup packet; only the SETUP itself needs an answer. */
+	if ((R8_USB_INT_ST & MASK_UIS_TOKEN) != UIS_TOKEN_SETUP)
+		return;
+
+	switch (request->bRequest) {
+	case CDC_SET_LINE_CODING:
+		ctrl_expect_out(set_line_coding_data);
+		break;
+
+	case CDC_GET_LINE_CODING:
+		ctrl_start_load_block(line_coding,
+				MIN(request->wLength, sizeof(line_coding)));
+		break;
+
+	case CDC_SET_CONTROL_LINE_STATE:	/* DTR/RTS: nothing to switch */
+	case CDC_SEND_BREAK:
+		ctrl_ack();
+		break;
+
+	default:
+		break;
+	}
 }
 
 static void noti_ep_handler()
@@ -104,27 +149,50 @@ static void noti_ep_handler()
 }
 
 static volatile uint16_t transferred;
+static int in_tog;		/* DATA0/1 of the next IN packet */
+static uint8_t reply_len;	/* armed by cdc_reply() after the OUT ack */
+static int zlp_due;		/* a full-size reply needs a ZLP to end it */
+
+/* Same scheme as hiddev.c: arm IN only via the T_* bits, so the OUT side
+ * (and its data toggle) is never touched by a reply. */
+static void arm_in(uint8_t len)
+{
+	R8_UEP3_T_LEN = len;
+	R8_UEP3_CTRL = (R8_UEP3_CTRL & ~(MASK_UEP_T_RES | RB_UEP_T_TOG))
+		| UEP_T_RES_ACK | (in_tog ? RB_UEP_T_TOG : 0);
+	in_tog = !in_tog;
+	transferred = 0;
+}
 
 static void data_ep_handler()
 {
 	_TRACE();
-	static int tog;
 
 	uint8_t token = R8_USB_INT_ST & MASK_UIS_TOKEN;
 	switch(token) {
 	case UIS_TOKEN_OUT:
 		if (on_write)
 			on_write(data_ep_out, R8_USB_RX_LEN);
-		tog = !tog;
-		set_handshake(DATA_EP_NUM, USB_ACK, tog, 0);
+		/* Only the OUT (R_*) side. This used set_handshake(), which
+		 * also queued a zero-length IN after every OUT. */
+		R8_UEP3_CTRL = ((R8_UEP3_CTRL & ~MASK_UEP_R_RES) | UEP_R_RES_ACK)
+			^ RB_UEP_R_TOG;
+		if (reply_len) {
+			arm_in(reply_len);
+			zlp_due = (reply_len == MAX_PACKET_SIZE);
+			reply_len = 0;
+		}
 		break;
 
 	case UIS_TOKEN_IN:
-		if (transferred == 0) {
-			transferred = 1;
-		} else {
-			set_handshake(DATA_EP_NUM, USB_NAK, 1, 0);
+		if (zlp_due) {
+			zlp_due = 0;
+			arm_in(0);
+			break;
 		}
+		/* sent: NAK until the next one instead of resending it */
+		R8_UEP3_CTRL = (R8_UEP3_CTRL & ~MASK_UEP_T_RES) | UEP_T_RES_NAK;
+		transferred = 1;
 		break;
 	
 	default:
@@ -139,13 +207,18 @@ void cdc_fill_IN(uint8_t *buf, uint8_t len)
 	if (len > tx_ep_desc.wMaxPacketSize)
 		return;
 
-	static int tog;
-
 	memcpy(data_ep_in, buf, len);
-	set_handshake(DATA_EP_NUM, USB_ACK, tog, len);
+	arm_in(len);
+}
 
-	tog = !tog;
-	transferred = 0;
+/* Queue a reply to the OUT packet currently being handled (call it from the
+ * on_write callback). It is armed once the OUT has been acknowledged. */
+void cdc_reply(uint8_t *buf, uint8_t len)
+{
+	if (len > tx_ep_desc.wMaxPacketSize)
+		return;
+	memcpy(data_ep_in, buf, len);
+	reply_len = len;
 }
 
 static int wait_until_sent(uint16_t timeout_ms)

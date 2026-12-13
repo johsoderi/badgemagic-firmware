@@ -119,7 +119,7 @@ static const pindesc_t led_pins[LED_PINCOUNT] = {
 	PINDESC(B, 4),  // Q
 	PINDESC(B, 2),  // R
 	PINDESC(B, 1),  // S
-#ifdef HARDWARE_REV3
+#if defined(HARDWARE_REV3) || defined(LED_T_PB6)  // LED_T_PB6: REV2 boards with only T moved
 	PINDESC(B, 6), // T
 #else
 	PINDESC(B, 23), // T
@@ -138,6 +138,19 @@ void led_init()
 	for (i = 0; i < LED_PINCOUNT; i++) {
 		led_pins[i].bank->bankpins_mask |= led_pins[i].pin_mask;
 	}
+}
+
+volatile int leds_paused;
+
+void leds_pause()
+{
+	leds_paused = 1;	/* first, so the timer can't light a column again */
+	leds_releaseall();
+}
+
+void leds_resume()
+{
+	leds_paused = 0;
 }
 
 void leds_releaseall() {

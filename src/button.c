@@ -6,12 +6,20 @@
 #define DEBOUNCE_LOW_THRES  (55)  // 0-255
 #define LONGPRESS_THRES     (25)  // Hz
 #define BUTTON_SCAN_FREQ    (50)  // Hz
+#define COMBO_THRES         (50)  // ticks both keys held, 1 s
 
 static volatile void (*onePressHandler[KEY_INDEX])(void) = { NULL };
 static volatile void (*longPressHandler[KEY_INDEX])(void) = { NULL };
 
 static volatile bool onePressPending[KEY_INDEX] = { false };
 static volatile bool longPressPending[KEY_INDEX] = { false };
+
+/* KEY1 + KEY2 held together. While both are down, each key is blocked from
+ * its own short and long press until that key is released, so the combo
+ * never also changes the slot, the brightness or opens the menu. */
+static void (*comboHandler)(void) = NULL;
+static volatile bool comboPending = false;
+static volatile bool blocked[KEY_INDEX] = { false };
 
 static tmosTaskID button_task_id = INVALID_TASK_ID;
 #define BTN_PRESS (1 << 0)
@@ -44,8 +52,17 @@ void btn_onLongPress(int key, void (*handler)(void))
 	longPressHandler[key] = handler;
 }
 
+void btn_onCombo(void (*handler)(void))
+{
+	comboHandler = handler;
+}
+
 void btn_tick(void)
 {
+	if (comboPending) {
+		comboPending = false;
+		if (comboHandler) comboHandler();
+	}
 	for (int i = 0; i < KEY_INDEX; i++) {
 		if (onePressPending[i]) {
 			onePressPending[i] = false;
@@ -99,22 +116,24 @@ static int debounce(int key, int is_press)
 }
 
 __HIGH_CODE
-static void check(int k)
+static void check(int k, int down)
 {
 	static int hold[KEY_INDEX], is_longpress[KEY_INDEX];
 	if (k >= KEY_INDEX) return; // TODO: assert instead
 
-	if (debounce(k, isPressed(k))) {
+	if (down) {
 		hold[k]++;
 		if (hold[k] >= LONGPRESS_THRES && is_longpress[k] == 0) {
 			is_longpress[k] = 1;
-			longPressPending[k] = true;
-			if (button_task_id != INVALID_TASK_ID) {
-				tmos_set_event(button_task_id, BTN_PRESS);
+			if (!blocked[k]) {
+				longPressPending[k] = true;
+				if (button_task_id != INVALID_TASK_ID) {
+					tmos_set_event(button_task_id, BTN_PRESS);
+				}
 			}
 		}
 	} else {
-		if (hold[k] > 0 && hold[k] < LONGPRESS_THRES) {
+		if (hold[k] > 0 && hold[k] < LONGPRESS_THRES && !blocked[k]) {
 			onePressPending[k] = true;
 			if (button_task_id != INVALID_TASK_ID) {
 				tmos_set_event(button_task_id, BTN_PRESS);
@@ -122,14 +141,37 @@ static void check(int k)
 		}
 		is_longpress[k] = 0;
 		hold[k] = 0;
+		blocked[k] = false;
 	}
 }
 
 __HIGH_CODE
 static void check_keys()
 {
+	static int combo_hold;
+	int down[KEY_INDEX];
+
 	for (int k=0; k<KEY_INDEX; k++) {
-		check(k);
+		down[k] = debounce(k, isPressed(k));
+	}
+
+	if (down[KEY1] && down[KEY2]) {
+		blocked[KEY1] = true;
+		blocked[KEY2] = true;
+		/* Not before btn_init_task(): the scan runs from early boot, and a
+		 * combo held on the charging screen would stay pending and switch
+		 * the badge off at the next ordinary key press. */
+		if (++combo_hold == COMBO_THRES
+		    && button_task_id != INVALID_TASK_ID) {
+			comboPending = true;
+			tmos_set_event(button_task_id, BTN_PRESS);
+		}
+	} else {
+		combo_hold = 0;
+	}
+
+	for (int k=0; k<KEY_INDEX; k++) {
+		check(k, down[k]);
 	}
 }
 

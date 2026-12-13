@@ -7,5 +7,6 @@ int batt_registerService();
 int ng_registerService();
 
 bStatus_t ng_notify(uint8_t *pValue, uint8_t len);
+void ng_notify_reply(uint8_t *val, uint8_t len);
 
 #endif /* __BLE_UART_SERVICE_H__ */

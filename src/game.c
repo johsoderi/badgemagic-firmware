@@ -12,6 +12,8 @@
 #include "auxbtn.h"
 #endif
 
+extern volatile int fb_lock;
+
 #define SNAKE_MAX_LEN       100
 #define SPEED_INITIAL_MS    300
 #define SPEED_MIN_MS        100
@@ -74,6 +76,8 @@ static void show_score(void){
         hs = score;
         data_write_highscore(hs);
     }
+
+    fb_lock = 1;  /* see fb_show in main.c */
 
     memset(game_fb, 0, LED_COLS * sizeof(uint16_t));
 
@@ -229,6 +233,7 @@ void game_init(void)
 void game_start(uint16_t *fb)
 {
     game_fb = fb;
+    fb_lock = 1;  /* see fb_show in main.c */
     memset(game_fb, 0, LED_COLS * sizeof(uint16_t));
     init_game();
     draw_pixel(food.x, food.y, 1);

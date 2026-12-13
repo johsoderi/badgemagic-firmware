@@ -12,6 +12,8 @@ void power_init();
 void poweroff();
 int batt_raw();
 int charging_status();
+int chip_temp_dC();
 int batt_raw2percent(int r);
+int batt_raw2mv(int r);
 
 #endif /* __RESET_H__ */

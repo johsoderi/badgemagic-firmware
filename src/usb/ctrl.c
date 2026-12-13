@@ -24,6 +24,19 @@ void ctrl_start_load_block(void *buf, uint16_t len)
 	usb_start_load_block(ep0buf, buf, len, 1);
 }
 
+/* Claimed by an interface handler for the OUT data stage of its request */
+static void (*out_stage)(uint8_t *buf, uint8_t len);
+
+/* Take the OUT data stage of the request in the current SETUP (e.g. CDC
+ * SET_LINE_CODING). The data lands in ep0buf, over the setup packet, so it
+ * cannot be routed by recipient like the SETUP was. cb gets the data and must
+ * answer the status stage, normally with ctrl_ack(). */
+void ctrl_expect_out(void (*cb)(uint8_t *buf, uint8_t len))
+{
+	out_stage = cb;
+	R8_UEP0_CTRL = UEP_R_RES_ACK | RB_UEP_R_TOG | UEP_T_RES_NAK; /* DATA1 */
+}
+
 static void route_interfaces(USB_SETUP_REQ *request)
 {
 	_TRACE();
@@ -41,6 +54,16 @@ static void ep_handler()
 
 	USB_SETUP_REQ *request = (USB_SETUP_REQ *)ep0buf;
 	uint8_t req = request->bRequest;
+	uint8_t token = R8_USB_INT_ST & MASK_UIS_TOKEN;
+
+	if (token == UIS_TOKEN_SETUP) {
+		out_stage = NULL;	/* a new request ends any old one */
+	} else if (token == UIS_TOKEN_OUT && out_stage) {
+		void (*cb)(uint8_t *buf, uint8_t len) = out_stage;
+		out_stage = NULL;
+		cb(ep0buf, R8_USB_RX_LEN);
+		return;
+	}
 
 	/* Each interface will have their own request handler */
 	uint8_t recip = request->bRequestType & USB_REQ_RECIP_MASK;
@@ -49,7 +72,6 @@ static void ep_handler()
 		return;
 	}
 
-	uint8_t token = R8_USB_INT_ST & MASK_UIS_TOKEN;
 	switch(token) {
 
 	case UIS_TOKEN_SETUP:
@@ -90,6 +112,10 @@ static void route_enpoints()
 	uint8_t token = R8_USB_INT_ST & MASK_UIS_TOKEN;
 	if (token == UIS_TOKEN_SETUP) {
 		ep_handlers[0]();
+		/* Done: a SETUP on EP0 used to run the handler a second time,
+		 * which then parsed whatever the first run had loaded into
+		 * ep0buf as if it were another setup packet. */
+		return;
 	}
 
 	uint8_t ep_num = R8_USB_INT_ST & MASK_UIS_ENDP;

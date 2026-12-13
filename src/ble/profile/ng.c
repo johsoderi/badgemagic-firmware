@@ -5,6 +5,7 @@
 #include "../../power.h"
 #include "../../ngctrl.h"
 #include "../../debug.h"
+#include "../setup.h"
 
 static const uint16_t ServiceUUID = 0xF055;
 static const gattAttrType_t service = {2, (uint8_t *)&ServiceUUID};
@@ -15,7 +16,8 @@ static uint8_t TxCharVal[256];
 static uint16_t TxLen;
 
 static const uint16_t RxCharUUID = 0xF057;
-static uint8_t RxCharProps = GATT_PROP_WRITE;
+/* write-without-response lets a host stream frames back to back */
+static uint8_t RxCharProps = GATT_PROP_WRITE | GATT_PROP_WRITE_NO_RSP;
 #define RxCharVal TxCharVal
 static gattCharCfg_t TxCCCD[1];
 
@@ -41,6 +43,9 @@ static bStatus_t write_handler(uint16 connHandle, gattAttribute_t *pAttr,
 	if (!gattPermitWrite(pAttr->permissions)) {
 		return ATT_ERR_WRITE_NOT_PERMITTED;
 	}
+	if (!ble_link_allowed(connHandle)) {
+		return ATT_ERR_INSUFFICIENT_AUTHEN;
+	}
 	
 	uint16_t uuid = BUILD_UINT16(pAttr->type.uuid[0], pAttr->type.uuid[1]);
 	if(uuid == GATT_CLIENT_CHAR_CFG_UUID) {
@@ -51,7 +56,7 @@ static bStatus_t write_handler(uint16 connHandle, gattAttribute_t *pAttr,
 	}
 
 	if (uuid == RxCharUUID) {
-		return ng_parse(pValue, len);
+		return ng_parse_ble(pValue, len);
 	}
 
 	return ATT_ERR_ATTR_NOT_FOUND;
@@ -63,6 +68,9 @@ static bStatus_t read_handler(uint16_t connHandle, gattAttribute_t *pAttr,
 {
 	if (!gattPermitRead(pAttr->permissions)) {
 		return ATT_ERR_READ_NOT_PERMITTED;
+	}
+	if (!ble_link_allowed(connHandle)) {
+		return ATT_ERR_INSUFFICIENT_AUTHEN;
 	}
 
 	uint16_t uuid = BUILD_UINT16(pAttr->type.uuid[0], pAttr->type.uuid[1]);
@@ -132,7 +140,9 @@ bStatus_t ng_notify(uint8_t *val, uint8_t len)
 		PRINT("ble: ng_notify() notify is not enabled\n");
 		return bleIncorrectMode;
 	}
-	if(len > ATT_GetMTU(TxCCCD->connHandle)) {
+	/* A notification carries MTU - 3 bytes (opcode + handle), upstream
+	 * compared against the full MTU */
+	if(len > ATT_GetMTU(TxCCCD->connHandle) - 3) {
 		return bleInvalidRange;
 	}
 
@@ -149,12 +159,33 @@ bStatus_t ng_notify(uint8_t *val, uint8_t len)
 	tmos_memcpy(noti.pValue, val, len);
 
 	bStatus_t ret = GATT_Notification(TxCCCD->connHandle, &noti, FALSE);
-	GATT_bm_free((gattMsg_t *)&noti, ATT_HANDLE_VALUE_NOTI);
 	if (ret != SUCCESS) {
+		/* Only free on failure: on SUCCESS the stack owns the buffer and frees
+		 * it once sent. Upstream freed it unconditionally, a double free that
+		 * corrupted the BLE heap and crashed the badge when frames were
+		 * streamed fast with notifications enabled. */
+		GATT_bm_free((gattMsg_t *)&noti, ATT_HANDLE_VALUE_NOTI);
 		PRINT("ble: noti sending failed\n");
 		return ret;
 	}
 
 	PRINT("ble: noti sent\n");
 	return SUCCESS;
+}
+
+/* A status / battery reply (64 bytes) as f056 notifications. The fast-ble
+ * builds (MTU 96) send it in one piece; with a smaller MTU it goes out in
+ * equal parts, never a 1-byte one, so a client can tell parts from the
+ * 1-byte ack that ng_parse() sends after every command. */
+void ng_notify_reply(uint8_t *val, uint8_t len)
+{
+	uint16_t room = ATT_GetMTU(TxCCCD->connHandle) - 3;
+	uint8_t parts = (len + room - 1) / room;
+	uint8_t chunk = (len + parts - 1) / parts;
+
+	for (uint8_t off = 0; off < len; off += chunk) {
+		uint8_t n = len - off < chunk ? len - off : chunk;
+		if (ng_notify(val + off, n) != SUCCESS)
+			return;
+	}
 }

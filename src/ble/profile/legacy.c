@@ -1,6 +1,7 @@
 #include "utils.h"
 
 #include "../../legacyctrl.h"
+#include "../setup.h"
 
 static const uint16_t ServiceUUID = 0xFEE0;
 static const gattAttrType_t service = {2, (uint8_t *)&ServiceUUID};
@@ -21,6 +22,9 @@ static bStatus_t write_handler(uint16 connHandle, gattAttribute_t *pAttr,
 {
 	if(gattPermitAuthorWrite(pAttr->permissions)) {
 		return ATT_ERR_INSUFFICIENT_AUTHOR;
+	}
+	if (!ble_link_allowed(connHandle)) {
+		return ATT_ERR_INSUFFICIENT_AUTHEN;
 	}
 
 	uint16_t uuid = BUILD_UINT16(pAttr->type.uuid[0], pAttr->type.uuid[1]);
