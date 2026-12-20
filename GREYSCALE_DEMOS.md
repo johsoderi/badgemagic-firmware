@@ -23,7 +23,8 @@ Tested on two boards with a MacBook Pro: B1144C_240525 (USB-C, 2 buttons) and
 B1144_221028 (micro-USB, 2 buttons).
 
 `tools/badgetool.py` is the PC side for everything here (see
-[badgetool](#badgetool) below).
+[badgetool](#badgetool) below), and the [web app](#web-app) does the same from
+a browser.
 
 ## Menu
 
@@ -97,6 +98,7 @@ Text or a live clock on top of the demos and clips:
     python badgetool.py overlay "{time}" --x 17 --y 7 --outline
     python badgetool.py overlay "Johannes" "{time}" --x 0 17 --y 0 7 --outline 2 --every 5
     python badgetool.py overlay "Hej!" --font dandy --x -2 --preview
+    python badgetool.py overlay --show
     python badgetool.py overlay --off
 
 `{time}` is a live HH:MM:SS clock. With several texts they take turns,
@@ -108,7 +110,9 @@ screen without sending.
 
 Sending an overlay shows it. The bottom button hides and shows it, and the
 badge remembers which across power-off. It's stored in EEPROM, up to 224
-bytes.
+bytes, as pixels; badgetool and the web app also keep the texts it was made
+from (in their own 4 KB of flash at 0x5E000), so `--show` and the web app
+read it back as text. One sent before firmware v40 comes back as pictures.
 
 ## Reading the messages back
 
@@ -129,7 +133,7 @@ pixels (`center = false`). The texts live in their own 4 KB of flash
 ## Uploaded clip
 
 One clip of up to 64 KB lives in its own flash area (0x60000-0x6FFFF; the
-firmware is limited to 380 KB by `src/badge.ld`) and shows up last in Demos
+firmware is limited to 376 KB by `src/badge.ld`) and shows up last in Demos
 under its name.
 
 From a video or GIF:
@@ -235,6 +239,23 @@ every command (`--no-clock-sync` skips it).
     python tools/badgetool.py text "Hello" --font dandy --speed 6
     python tools/badgetool.py time
 
+## Web app
+
+**<https://johsoderi.github.io/badgemagic-firmware/>** — no install: open it in
+Chrome, Edge or Brave and connect over USB (desktop) or Bluetooth (desktop and
+Android; Brave needs Web Bluetooth switched on in `brave://flags`). It is the
+toolkit's web panel (`web/panel.src.html`), extended for this branch:
+
+- every badgetool font, chosen per message
+- on connect: the clock set to the millisecond, and the messages and the
+  overlay read back (as text where badgetool or the web app sent them)
+- an overlay editor: drag each text into place, its own font and outline
+- sending keeps the texts on the badge, in the same format badgetool uses
+
+`python web/build.py` builds `web/index.html` (and `docs/index.html`, which
+GitHub Pages serves) with the fonts taken from `tools/badgetool.py`, so both
+render the same pixels.
+
 ## Streaming protocol (USB HID, toolkit "ng" frames)
 
     b"NG" + uint16le(len) + payload, in 64-byte HID OUT reports (report ID 0)
@@ -258,6 +279,8 @@ Misc commands added on this branch:
 | 13 | uploaded clip: step 0 begin (len, frames, ms, name, optional extra length), 1 data (up to 128 bytes), 2 end (CRC-32), 3 delete, 4 info |
 | 14 | read the messages: `off u16, n u8` (up to 56), replies the stored bytes (the legacy `wang` header, then the bitmaps) |
 | 15 | the texts: step 0 begin (len), 1 data (up to 128 bytes), 2 end (CRC-32), 3 read (off, n), 4 info, 5 clear; the content is badgetool's format (`texts_blob` in `tools/badgetool.py`) |
+| 16 | read the overlay back: `off u8, n u8`, replies `OVL`, status, length, then the blob's bytes from 8 |
+| 17 | the overlay's texts: the same steps as 15 (`ovtexts_blob` in `tools/badgetool.py`) |
 
 Clip format, per frame, pixels row-major (y * 44 + x), relative to the
 previous frame (the first relative to black): `0x00-0x7F` = byte + 1 pixels

@@ -1863,6 +1863,30 @@ def overlay_preview(item, ox=0, oy=0, outline=False):
 
 
 def cmd_overlay(a):
+    if a.show:
+        import zlib
+        b = open_one(a)
+        try:
+            blob = overlay_read(b)
+            known = ovtexts_parse(store_read(b, MISC_OVTEXTS, b"OVT")) if blob else None
+        except Exception:
+            b.close()
+            sys.exit("overlay --show: the badge didn't answer (firmware v40 or later reads it back)")
+        b.close()
+        if not blob:
+            print("no overlay stored")
+            return
+        every, items = overlay_parse(blob)
+        texts = known[1] if known and known[0] == zlib.crc32(blob) and len(known[1]) == len(items) else None
+        print(f"{len(items)} text{'s' if len(items) > 1 else ''}" +
+              (f", taking turns every {every} s" if len(items) > 1 else ""))
+        for k, (x, y, outl, item) in enumerate(items):
+            what = (f"{texts[k][0]!r} in {texts[k][1]}" if texts and texts[k][0] is not None
+                    else "(pixels, its text isn't known)")
+            print(f"text {k + 1}: {what}, at x {x}, y {y}" + (", outlined" if outl else ""))
+            if not texts or texts[k][0] is None:
+                overlay_preview(item, x, y, outl)
+        return
     if a.off or not a.text:
         blob = b""
     else:
@@ -1899,6 +1923,11 @@ def cmd_overlay(a):
             return
     b = open_one(a)
     b.ng(bytes([CMD_MISC, MISC_OVERLAY]) + blob)
+    if blob and getattr(b, "kind", None) == "custom":
+        try:        # the texts too, so 'overlay --show' and the web app get them back
+            store_write(b, ovtexts_blob(blob, [(t, a.font) for t in a.text]), MISC_OVTEXTS, b"OVT")
+        except Exception:
+            pass    # firmware before v40 keeps only the pixels
     b.close()
     if blob:
         n = len(a.text)
@@ -2667,6 +2696,7 @@ def preview_blocks(data, width=None):
 #   text: len u16 + UTF-8
 
 MISC_SLOTS, MISC_TEXTS = 14, 15
+MISC_OVREAD, MISC_OVTEXTS = 16, 17      # firmware v40+: the overlay read back, and its texts
 TEXTS_MAX = 4096 - 16
 
 
@@ -2702,11 +2732,110 @@ def texts_parse(blob):
     return out
 
 
-def _texts(b, step, payload=b""):
-    r = b.ng_query(bytes([CMD_MISC, MISC_TEXTS, step]) + payload, b"TXT")
+def _texts(b, step, payload=b"", misc=MISC_TEXTS, tag=b"TXT"):
+    r = b.ng_query(bytes([CMD_MISC, misc, step]) + payload, tag)
     if r[3] != step:
         raise RuntimeError("the badge answered out of step")
     return struct.unpack("b", r[4:5])[0], r
+
+
+def store_write(b, blob, misc=MISC_TEXTS, tag=b"TXT"):
+    """write one of the badge's text stores (misc 15 or 17); raises if refused"""
+    import zlib
+    st, _ = _texts(b, 0, struct.pack("<H", len(blob)), misc, tag)
+    if st:
+        raise RuntimeError(st)
+    padded = blob + b"\0" * (-len(blob) % 4)
+    for off in range(0, len(padded), 128):
+        st, _ = _texts(b, 1, struct.pack("<H", off) + padded[off:off + 128], misc, tag)
+        if st:
+            raise RuntimeError(st)
+    st, _ = _texts(b, 2, struct.pack("<I", zlib.crc32(blob) & 0xFFFFFFFF), misc, tag)
+    if st:
+        raise RuntimeError(st)
+
+
+def store_read(b, misc=MISC_TEXTS, tag=b"TXT"):
+    """-> the bytes in one of the text stores, b"" if none"""
+    st, r = _texts(b, 4, b"", misc, tag)
+    if st:
+        return b""
+    n = struct.unpack_from("<H", r, 5)[0]
+    blob = b""
+    while len(blob) < n:
+        k = min(56, n - len(blob))
+        st, r = _texts(b, 3, struct.pack("<HB", len(blob), k), misc, tag)
+        if st:
+            return b""
+        blob += r[5:5 + k]
+    return blob
+
+
+# The overlay's texts (misc 17): 'B' 'O' 1, crc32 u32 of the overlay blob
+# they go with, n, then per item: kind u8 (1 = text), font (len u8 + ASCII),
+# text (len u16 + UTF-8). Positions and outlines are in the blob itself.
+def ovtexts_blob(ov_blob, items):
+    import zlib
+    out = bytearray(b"BO\x01") + struct.pack("<I", zlib.crc32(ov_blob) & 0xFFFFFFFF)
+    out.append(len(items))
+    for text, font in items:
+        t, f = (text or "").encode("utf-8"), (font or "").encode("ascii")
+        out += bytes([1 if text is not None else 0, len(f)]) + f + struct.pack("<H", len(t)) + t
+    return bytes(out)
+
+
+def ovtexts_parse(blob):
+    """-> (crc, [(text or None, font)]) or None"""
+    if len(blob) < 8 or blob[:3] != b"BO\x01":
+        return None
+    try:
+        crc = struct.unpack_from("<I", blob, 3)[0]
+        out, i = [], 8
+        for _ in range(blob[7]):
+            kind, fl = blob[i], blob[i + 1]
+            f = blob[i + 2:i + 2 + fl].decode("ascii")
+            i += 2 + fl
+            n = struct.unpack_from("<H", blob, i)[0]
+            t = blob[i + 2:i + 2 + n].decode("utf-8")
+            i += 2 + n
+            out.append((t if kind == 1 else None, f))
+        return crc, out
+    except (struct.error, IndexError, UnicodeDecodeError):
+        return None
+
+
+def overlay_read(b):
+    """-> the overlay blob on the badge (b"" if none)"""
+    r = b.ng_query(bytes([CMD_MISC, MISC_OVREAD, 0, 56]), b"OVL")
+    if r[4]:
+        return b""
+    n = r[5]
+    blob = r[8:8 + min(56, n)]
+    while len(blob) < n:
+        r = b.ng_query(bytes([CMD_MISC, MISC_OVREAD, len(blob), 56]), b"OVL")
+        blob += r[8:8 + min(56, n - len(blob))]
+    return bytes(blob)
+
+
+def overlay_parse(blob):
+    """the blob -> (every, [(x, y, outline, (w, h, segs))])"""
+    every, n, i, items = blob[0], blob[1], 2, []
+    for _ in range(n):
+        x, y = struct.unpack_from("bb", blob, i)
+        fl, w, h, ns = blob[i + 2:i + 6]
+        i += 6
+        segs = []
+        for _ in range(ns):
+            t, sx, sy = blob[i:i + 3]
+            i += 3
+            cols = None
+            if t == 0:
+                nc = blob[i]
+                cols = list(struct.unpack_from(f"<{nc}H", blob, i + 1))
+                i += 1 + 2 * nc
+            segs.append((t, sx, sy, cols))
+        items.append((x, y, bool(fl & 1), (w, h, segs)))
+    return every, items
 
 
 def texts_save(b, entries):
@@ -3452,6 +3581,7 @@ def main():
                         "numbers of the texts that get one (e.g. --outline 2)")
     s.add_argument("--font", choices=["mini", "4x6", "dandy", "slim", "thin"], default="mini")
     s.add_argument("--off", action="store_true", help="remove the overlay")
+    s.add_argument("--show", action="store_true", help="what the badge has now (firmware v40+)")
     s.add_argument("--preview", action="store_true", help="only show the pixels")
     s.set_defaults(f=cmd_overlay)
     s = sub.add_parser("ble"); s.add_argument("state", choices=["on", "off"]); s.set_defaults(f=cmd_ble)

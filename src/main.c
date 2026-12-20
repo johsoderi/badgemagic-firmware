@@ -1383,6 +1383,30 @@ void overlay_shown_save(void)
 	persist_save_now();
 }
 
+/* ng misc 16: read the overlay back, off u8, n u8 (up to 56). Replies
+ * 'O' 'V' 'L' 0 status (0, or 1 = none), len, then the n bytes of the blob
+ * from off. Whether it shows is the badge's own (KEY2). */
+uint8_t overlay_read_cmd(uint8_t *val, uint16_t len)
+{
+	uint8_t r[64] = { 'O', 'V', 'L', 0, 1 };
+	int n = overlay_blob_len;
+	if (n) {
+		int off = len > 0 ? val[0] : 0, k = len > 1 ? val[1] : 56;
+		if (k > 56)
+			k = 56;
+		if (off > n)
+			off = n;
+		if (off + k > n)
+			k = n - off;
+		r[4] = 0;
+		r[5] = n;
+		for (int i = 0; i < k; i++)
+			r[8 + i] = overlay_blob[off + i];
+	}
+	ng_send_reply(r, sizeof(r));
+	return 0;
+}
+
 /* write the whole page as it is now (task context) */
 void persist_save_now()
 {

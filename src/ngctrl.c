@@ -3,6 +3,7 @@
 #include "rtc.h"
 #include "userclip.h"
 #include "textstore.h"
+uint8_t overlay_read_cmd(uint8_t *val, uint16_t len);
 
 #include "CH58xBLE_LIB.h"
 #include "CH583SFR.h"
@@ -416,6 +417,8 @@ uint8_t misc(uint8_t *val, uint16_t len)
 		uclip_cmd,	/* 13: the uploaded clip, see userclip.c */
 		slots_read_cmd,	/* 14: read the messages back, see textstore.c */
 		texts_cmd,	/* 15: the texts they were made from */
+		overlay_read_cmd,	/* 16: read the overlay back (main.c) */
+		ovtexts_cmd,	/* 17: the texts it was made from */
 	};
 
 	uint8_t fn = val[0];

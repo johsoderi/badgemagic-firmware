@@ -1,0 +1,2278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Badge Panel</title>
+<style>
+:root {
+  --bg: #0e0f12; --card: #17191e; --line: #262a31; --text: #e8e9ec; --dim: #8b919c;
+  --accent: #ff4d3d; --accent-dim: #3a1a17; --ok: #3ecf8e; --warn: #f0b429;
+  --led-off: #241614; --led-on: #ff4d3d;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+h1 { font-size: 18px; margin: 0; flex: 1; letter-spacing: .02em; }
+h2.later:not(:first-child) { margin-top: 14px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 10px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+button, select, input[type=text] { font: inherit; color: var(--text); background: #20232a;
+  border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: #3a3f48; background: #262a32; }
+button:disabled { opacity: .4; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.danger { color: var(--accent); }
+button.on { background: var(--accent-dim); border-color: var(--accent); }
+input[type=text] { width: 100%; min-width: 0; }
+input[type=number] { font: inherit; color: var(--text); background: #20232a; border: 1px solid var(--line);
+  border-radius: 8px; padding: 5px 6px; width: 76px; }
+details.linkbox { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+details.linkbox summary { cursor: pointer; padding: 4px 0; }
+.linkrow { display: flex; gap: 6px; align-items: center; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.grow { flex: 1; }
+.pill { font-size: 12px; padding: 3px 9px; border-radius: 99px; background: #20232a; color: var(--dim); }
+.pill.ok { color: var(--ok); } .pill.warn { color: var(--warn); } .pill.bad { color: #fff; background: var(--accent); }
+#matrix { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px; }
+#ovPad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px;
+  touch-action: none; cursor: grab; margin-bottom: 8px; }
+#ovPad.drag { cursor: grabbing; }
+.ovItem { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 8px; border-radius: 8px;
+  border: 1px solid transparent; font-size: 13px; color: var(--dim); }
+.ovItem.sel { border-color: var(--line); background: #1c1f25; }
+.ovItem input[type=text] { flex: 1; min-width: 140px; width: auto; }
+.ovItem input[type=number] { width: 62px; }
+.ovItem .err { color: var(--accent); flex-basis: 100%; }
+#pad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px;
+  touch-action: none; cursor: crosshair; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.stat { background: #1c1f25; border-radius: 8px; padding: 8px 10px; }
+.stat b { display: block; font-size: 16px; font-weight: 600; }
+.stat span { font-size: 12px; color: var(--dim); }
+.slot { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center;
+  padding: 8px; border-radius: 8px; border: 1px solid transparent; }
+.slot.sel { border-color: var(--line); background: #1c1f25; }
+.slot .n { color: var(--dim); font-size: 12px; text-align: center; }
+.slot .opts { grid-column: 2 / 4; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+  font-size: 13px; color: var(--dim); }
+.slot .opts input[type=range] { width: 90px; }
+label.chk { display: inline-flex; gap: 4px; align-items: center; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.set { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0;
+  border-bottom: 1px solid var(--line); }
+.set:last-child { border-bottom: 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 5px 11px; }
+#showSlot { touch-action: none; }  /* drag across it without scrolling the page */
+#showSlot button { min-width: 34px; }
+#log { font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--dim); max-height: 110px;
+  overflow: auto; white-space: pre-wrap; }
+.hint { font-size: 12px; color: var(--dim); }
+.lamp { display: inline-flex; align-items: baseline; gap: 7px; padding: 6px 12px; border-radius: 8px;
+  background: #1c1f25; font-variant-numeric: tabular-nums; }
+.lamp i { width: 10px; height: 10px; border-radius: 50%; background: #333842; align-self: center;
+  transition: background .25s, box-shadow .25s; }
+.lamp b { font: 600 13px ui-monospace, Consolas, monospace; }
+.lamp span { font-weight: 600; min-width: 3ch; }
+.lamp small { color: var(--dim); font-size: 12px; }
+#lampTx.flash i { background: var(--warn); box-shadow: 0 0 10px var(--warn); transition: none; }
+#lampRx.flash i { background: var(--ok); box-shadow: 0 0 10px var(--ok); transition: none; }
+#lampTx b { color: var(--warn); } #lampRx b { color: var(--ok); }
+#trafLog { font: 12px/1.55 ui-monospace, Consolas, monospace; margin-top: 10px; white-space: pre;
+  overflow-x: auto; color: var(--dim); min-height: calc(1.55em * 8); }
+#trafLog .tx { color: var(--warn); } #trafLog .rx { color: var(--ok); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>LED Badge</h1>
+    <span id="conn" class="pill">not connected</span>
+    <button id="btnRe" class="primary" hidden>Reconnect</button>
+    <button id="btnWatch" title="ping the badge every 2 s, notice a lost link and reconnect">keep-alive</button>
+    <button id="btnUsb" title="the badge's HID interface (WebHID); works with every firmware">USB HID</button>
+    <button id="btnSerial" title="the badge's COM port instead of its HID interface; needs firmware 1.3.0 or later">USB Serial</button>
+    <button id="btnBle">Bluetooth</button>
+    <button id="btnDisc" disabled>Disconnect</button>
+  </header>
+
+  <section class="card">
+    <div class="row">
+      <span class="lamp" id="lampTx"><i></i><b>TX &gt;</b><span id="txN">0</span><small id="txB">0 B</small></span>
+      <span class="lamp" id="lampRx"><i></i><b>RX &lt;</b><span id="rxN">0</span><small id="rxB">0 B</small></span>
+      <span class="hint grow" id="rate"></span>
+      <button id="btnTrafLog" class="on">log</button>
+      <button id="btnTrafReset">reset</button>
+    </div>
+    <div id="trafLog"></div>
+  </section>
+
+  <section class="card">
+    <canvas id="matrix" width="880" height="220"></canvas>
+    <div class="stats" id="stats" style="margin-top:12px"></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="margin-bottom:8px">
+      <h2 class="grow" style="margin:0">Messages</h2>
+      <button id="btnAdd">+ slot</button>
+      <button id="btnRead" data-need="read" disabled title="load the badge's messages into the list: as text where this panel or badgetool sent them, else as drawings">Read from badge</button>
+      <button id="btnSend" class="primary" disabled>Send to badge</button>
+    </div>
+    <div id="slots"></div>
+    <div class="row" style="margin-top:10px">
+      <span class="hint">config.toml:</span>
+      <button id="btnTomlIn" title="load slots from a badgetool config.toml">Import…</button>
+      <button id="btnTomlOut" title="save these slots as a config.toml for badgetool.py">Export</button>
+      <span class="hint" style="margin-left:12px">saved copy:</span>
+      <button id="btnStash" title="keep a copy of these slots in this browser">Save</button>
+      <button id="btnStashLoad" title="bring back the kept copy">Load</button>
+      <span class="hint grow" id="stashHint"></span>
+      <input type="file" id="tomlFile" accept=".toml,.txt,text/plain" hidden>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="margin-bottom:8px">
+      <h2 class="grow" style="margin:0">Draw</h2>
+      <button id="btnLive" disabled>Live</button>
+      <button id="btnPadTo" title="put this drawing into the selected message (its text is kept)">→ slot 1</button>
+      <button id="btnPadSend" disabled>Send as slot</button>
+    </div>
+    <canvas id="pad" width="880" height="220"></canvas>
+    <div class="row" style="margin-top:8px">
+      <button id="btnClear">Clear</button>
+      <button id="btnInvert">Invert</button>
+      <button id="btnFill">Fill</button>
+      <label class="row" style="gap:6px"><button id="btnImg">Image…</button>
+        <input type="file" id="imgFile" accept="image/*" hidden></label>
+      <span class="hint grow">Drag to draw. Live mirrors the pad on the badge as you draw.</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="margin-bottom:8px">
+      <h2 class="grow" style="margin:0">Overlay <span class="hint" style="text-transform:none;letter-spacing:0">over the demos and clips</span></h2>
+      <label class="chk hint" title="send each change as you make it (a dragged text when you let go)"><input type="checkbox" id="ovLive">live</label>
+      <button id="btnOvRead" data-need="overlay" title="load the badge's overlay into the editor (firmware v40+)">Read</button>
+      <button id="btnOvOff" data-need="overlay" title="take the overlay off the badge">Remove</button>
+      <button id="btnOvSend" data-need="overlay" class="primary">Send overlay</button>
+    </div>
+    <canvas id="ovPad" width="880" height="220"></canvas>
+    <div id="ovItems"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="btnOvAdd">+ text</button>
+      <span class="hint">taking turns every</span><input type="number" id="ovEvery" min="1" max="255"><span class="hint">s</span>
+      <span class="hint grow" id="ovHint"></span>
+    </div>
+    <p class="hint">Drag a text on the picture to place it; part of it can hang off the edge. <code>{time}</code> is a live clock (mini font). On the badge the bottom button shows and hides the overlay. Needs the grey-demos firmware, v40 or later.</p>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>Settings</h2>
+      <div class="set"><span>Brightness</span><span class="seg" id="bright">
+        <button data-v="0">0</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></span></div>
+      <div class="set"><span>Clock</span><button id="btnTime" data-need="custom">Set to this device</button></div>
+      <div class="set"><span>Startup animation</span><span class="seg" id="splash">
+        <button data-v="1">on</button><button data-v="0">off</button></span></div>
+      <div class="set"><span>Charging screen <span class="hint">(at boot)</span></span>
+        <select id="chgScr" title="what the badge shows first when it boots: battery and charging, for this long">
+          <option value="0">off</option><option value="3">3 s</option><option value="5">5 s</option>
+          <option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option>
+          <option value="60">60 s</option><option value="255">until a button</option></select></div>
+      <div class="set"><span>Bluetooth always-on <span class="hint">(reboots)</span></span><span class="seg" id="bleOn">
+        <button data-v="1">on</button><button data-v="0">off</button></span></div>
+      <div class="set"><input type="text" id="bleName" maxlength="20" placeholder="Bluetooth name">
+        <button id="btnName" data-need="custom">Rename</button></div>
+      <div class="set"><span>Bluetooth PIN <span class="hint" id="pinHint">(USB only)</span></span><span class="seg" id="bleSec">
+        <button data-v="1">required</button><button data-v="0">off</button></span></div>
+      <div class="set"><input type="text" id="pinIn" maxlength="6" inputmode="numeric" placeholder="6-digit PIN">
+        <button id="btnPin" data-need="pin">Set</button><button id="btnPinRnd" data-need="pin">Random</button></div>
+      <div class="set"><span class="hint" id="bondInfo"></span>
+        <button id="btnForget" data-need="pin">Forget paired devices</button></div>
+      <details class="linkbox" id="linkBox">
+        <summary>Bluetooth link <span class="hint" id="linkHint"></span></summary>
+        <div class="set"><span>Preset</span><span class="seg" id="linkPreset">
+          <button data-v="fast" title="connection interval 7.5 ms: fastest streaming, the most radio time while connected">fast</button><button
+            data-v="default" title="connection interval 15-30 ms (Windows picks 30): the default">default</button><button
+            data-v="saver" title="connection interval 50-100 ms: slow streaming, less radio time while connected">saver</button></span></div>
+        <div class="set"><span>Connection interval <span class="hint">min to max, ms: 7.5 to 4000 in steps of 1.25</span></span><span class="linkrow">
+          <input type="number" id="lkMin" min="7.5" max="4000" step="1.25"> &ndash;
+          <input type="number" id="lkMax" min="7.5" max="4000" step="1.25"></span></div>
+        <div class="set"><span>Latency <span class="hint">connection events it may skip: 0 to 499</span></span>
+          <input type="number" id="lkLat" min="0" max="499" step="1"></div>
+        <div class="set"><span>Supervision timeout <span class="hint">s: 0.1 to 32 in steps of 0.01, and over
+          <span id="lkToMin">0.06</span> s with this interval and latency</span></span>
+          <input type="number" id="lkTo" min="0.1" max="32" step="0.01"></div>
+        <div class="set"><span>Advertising interval <span class="hint">min to max, ms: 20 to 10240 in steps of 0.625</span></span><span class="linkrow">
+          <input type="number" id="lkAdvMin" min="20" max="10240" step="0.625"> &ndash;
+          <input type="number" id="lkAdvMax" min="20" max="10240" step="0.625"></span></div>
+        <div class="set"><span>Radio power <span class="hint">dBm, the radio's steps</span></span><select id="lkTx"></select></div>
+        <div class="hint" id="linkGranted" style="padding: 6px 0 2px"></div>
+        <div class="row" style="justify-content: flex-end">
+          <button id="btnLinkDef" data-need="link">Defaults</button>
+          <button id="btnLink" data-need="link" class="primary">Apply</button></div>
+      </details>
+    </section>
+    <section class="card">
+      <div id="showBox" hidden>
+        <h2>Show on the badge now</h2>
+        <div class="row">
+          <span class="seg" id="showSlot"></span>
+          <span class="hint grow" id="showHint"></span>
+        </div>
+        <p class="hint">Jumps to a slot from wherever the badge is. Empty slots are greyed out.</p>
+      </div>
+      <h2 class="later">Power</h2>
+      <div class="row">
+        <button id="btnReboot" data-need="custom">Reboot</button>
+        <button id="btnOff" class="danger" data-need="custom">Power off</button>
+      </div>
+      <p class="hint">Power off: the top button switches it back on.</p>
+      <h2 class="later">Log</h2>
+      <div id="log"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const COLS = 44, ROWS = 11;
+const VID = 0x0416, PID = 0x5020;
+const CMD_POWER = 1, CMD_STREAM_SET = 2, CMD_STREAM_BM = 3, CMD_BLE = 4, CMD_SAVE = 6, CMD_MISC = 8;
+const MISC_SPLASH = 0, MISC_BRIGHTNESS = 1, MISC_TIME = 2, MISC_BATTERY = 3, MISC_STATUS = 4;
+const MISC_CHARGING = 5;  // firmware 1.3.0: charging screen seconds, 0 = off, 255 = until a button
+const MISC_SLOT = 9;  // firmware 1.5.0: show slot N now / which slots are filled
+// firmware 1.7.0: Bluetooth link settings, in Bluetooth units (intervals 1.25 ms,
+// timeout 10 ms, advertising 0.625 ms), see cfg_ble_link() in ngctrl.c
+const MISC_LINK = 10;
+const LINK_DEFAULT = { connMin: 12, connMax: 24, latency: 0, timeout: 400, advMin: 100, advMax: 200, txDbm: 6 };
+const LINK_PRESETS = { fast: [6, 6], default: [12, 24], saver: [40, 80] };
+const TX_LEVELS = [-16, -12, -8, -5, -3, -1, 0, 1, 2, 3, 4, 5, 6];
+const LINK_REFUSED = { 0xff: "connection interval out of range", 0xfe: "latency out of range",
+  0xfd: "timeout out of range", 0xfc: "timeout too short for that interval and latency",
+  0xfb: "advertising interval out of range", 0xfa: "bad radio power", 0xf0: "payload too short" };
+const MISC_SECURITY = 6, MISC_PIN = 7, MISC_FORGET_BONDS = 8;  // firmware 1.4.0, USB only
+const MODES = ["menu", "slots", "BT download", "clock", "game", "power off"];
+const SLOT_MODES = ["left", "right", "up", "down", "center", "fast", "drop", "curtain", "laser"];
+const APP_FONT = {"0": "007CC6CEDEF6E6C6C67C00", "1": "0018387818181818187E00", "2": "007CC6060C183060C6FE00", "3": "007CC606063C0606C67C00", "4": "000C1C3C6CCCFE0C0C1E00", "5": "00FEC0C0FC060606C67C00", "6": "007CC6C0C0FCC6C6C67C00", "7": "00FEC6060C183030303000", "8": "007CC6C6C67CC6C6C67C00", "9": "007CC6C6C67E0606C67C00", "#": "006C6CFE6C6CFE6C6C0000", "&": "00386C6C3876DCCCCC7600", "_": "00000000000000000000FF", "-": "0000000000FE0000000000", "?": "007CC6C60C181800181800", "@": "00003C429DA5ADB6403C00", "(": "000C183030303030180C00", ")": "0030180C0C0C0C0C183000", "=": "0000007E00007E00000000", "+": "00000018187E1818000000", "!": "00183C3C3C181800181800", "'": "1818081000000000000000", ":": "0000001818000018180000", "%": "006092966C106CD2920C00", "/": "000002060C183060C08000", "\"": "6666222200000000000000", "[": "003C303030303030303C00", "]": "003C0C0C0C0C0C0C0C3C00", " ": "0000000000000000000000", "*": "000000663CFF3C66000000", ",": "0000000000000030301020", ".": "0000000000000000303000", "$": "107CD6D6701CD6D67C1010", "~": "0076DC0000000000000000", "{": "000E181818701818180E00", "}": "00701818180E1818187000", "<": "00060C18306030180C0600", ">": "006030180C060C18306000", "^": "386CC60000000000000000", "`": "1818100800000000000000", ";": "0000001818000018180810", "\\": "0080C06030180C06020000", "|": "0018181818001818181800", "a": "00000000780C7CCCCC7600", "b": "00E060607C666666667C00", "c": "000000007CC6C0C0C67C00", "d": "001C0C0C7CCCCCCCCC7600", "e": "000000007CC6FEC0C67C00", "f": "001C363078303030307800", "g": "00000076CCCCCC7C0CCC78", "h": "00E060606C76666666E600", "i": "0018180038181818183C00", "j": "0C0C001C0C0C0C0CCCCC78", "k": "00E06060666C78786CE600", "l": "0038181818181818183C00", "m": "00000000ECFED6D6D6C600", "n": "00000000DC666666666600", "o": "000000007CC6C6C6C67C00", "p": "000000DC6666667C6060F0", "q": "0000007CCCCCCC7C0C0C1E", "r": "00000000DE76606060F000", "s": "000000007CC6701CC67C00", "t": "00103030FC303030341800", "u": "00000000CCCCCCCCCC7600", "v": "00000000C6C6C66C381000", "w": "00000000C6D6D6D6FE6C00", "x": "00000000C66C38386CC600", "y": "000000C6C6C6C67E060CF8", "z": "00000000FE8C183062FE00", "A": "00386CC6C6FEC6C6C6C600", "B": "00FC6666667C666666FC00", "C": "007CC6C6C0C0C0C6C67C00", "D": "00FC66666666666666FC00", "E": "00FE66626878686266FE00", "F": "00FE66626878686060F000", "G": "007CC6C6C0C0CEC6C67E00", "H": "00C6C6C6C6FEC6C6C6C600", "I": "003C181818181818183C00", "J": "001E0C0C0C0C0CCCCC7800", "K": "00E6666C6C786C6C66E600", "L": "00F060606060606266FE00", "M": "0082C6EEFED6C6C6C6C600", "N": "0086C6E6F6DECEC6C6C600", "O": "007CC6C6C6C6C6C6C67C00", "P": "00FC6666667C606060F000", "Q": "007CC6C6C6C6C6D6DE7C06", "R": "00FC6666667C6C6666E600", "S": "007CC6C660380CC6C67C00", "T": "007E7E5A18181818183C00", "U": "00C6C6C6C6C6C6C6C67C00", "V": "00C6C6C6C6C6C66C381000", "W": "00C6C6C6C6D6FEEEC68200", "X": "00C6C66C7C387C6CC6C600", "Y": "00666666663C1818183C00", "Z": "00FEC6860C183062C6FE00", "Á": "0810386CC6C6FEC6C6C600", "À": "2010386CC6C6FEC6C6C600", "Â": "1028386CC6C6FEC6C6C600", "Ä": "2800386CC6C6FEC6C6C600", "Å": "1028107CC6C6FEC6C6C600", "É": "0810FE626878686266FE00", "È": "2010FE626878686266FE00", "Ê": "1028FE626878686266FE00", "Ë": "2800FE626878686266FE00", "Ě": "2810FE626878686266FE00", "Í": "04083C1818181818183C00", "Ì": "10083C1818181818183C00", "Î": "08143C1818181818183C00", "Ï": "14003C1818181818183C00", "Ó": "08107CC6C6C6C6C6C67C00", "Ò": "20107CC6C6C6C6C6C67C00", "Ô": "10287CC6C6C6C6C6C67C00", "Ö": "28007CC6C6C6C6C6C67C00", "Ő": "14287CC6C6C6C6C6C67C00", "Ú": "0810C6C6C6C6C6C6C67C00", "Ù": "2010C6C6C6C6C6C6C67C00", "Û": "1028C6C6C6C6C6C6C67C00", "Ü": "2800C6C6C6C6C6C6C67C00", "Ű": "1428C6C6C6C6C6C6C67C00", "Ů": "102810C6C6C6C6C6C67C00", "Ý": "04086666663C1818183C00", "Ÿ": "14006666663C1818183C00", "á": "00000810780C7CCCCC7600", "à": "00002010780C7CCCCC7600", "â": "00102800780C7CCCCC7600", "ä": "00002800780C7CCCCC7600", "å": "00102810780C7CCCCC7600", "é": "000008107CC6FEC0C67C00", "è": "000020107CC6FEC0C67C00", "ê": "001028007CC6FEC0C67C00", "ë": "000028007CC6FEC0C67C00", "ě": "000028107CC6FEC0C67C00", "í": "0000081038181818183C00", "ì": "0000201038181818183C00", "î": "0008140038181818183C00", "ï": "0000140038181818183C00", "ó": "000008107CC6C6C6C67C00", "ò": "000020107CC6C6C6C67C00", "ô": "001028007CC6C6C6C67C00", "ö": "000028007CC6C6C6C67C00", "ő": "000014287CC6C6C6C67C00", "ú": "00000810CCCCCCCCCC7600", "ù": "00002010CCCCCCCCCC7600", "û": "00102800CCCCCCCCCC7600", "ü": "00002800CCCCCCCCCC7600", "ű": "00001428CCCCCCCCCC7600", "ů": "00102810CCCCCCCCCC7600", "ý": "000810C6C6C6C67E060CF8", "ÿ": "002800C6C6C6C67E060CF8", "Ç": "007CC6C6C0C0C0C67C1030", "ç": "000000007CC6C0467C1030", "Ñ": "342CC6E6F6DECEC6C6C600", "ñ": "00342C00DC666666666600", "Č": "28107CC6C6C0C0C6C67C00", "č": "000028107CC6C0C0C67C00", "Ď": "2810FC666666666666FC00", "ď": "02061C0C7CCCCCCCCC7600", "Ň": "2810C6E6F6DECEC6C6C600", "ň": "00002810DC666666666600", "Ř": "2810FC66667C6C6666E600", "ř": "00002810DE76606060F000", "Š": "28107CC6E0380CC6C67C00", "š": "000028107CC6701CC67C00", "Ť": "14087E7E5A181818183C00", "ť": "00143430FC303030341800", "Ž": "2810FE860C183062C6FE00"};
+const LUCAS = hex("a40003020404020405090b00ff07ff0700013a026806a62005002205210771a2c4100522073332456209230e75a24d294906a53228a52401240c75a25536888338681100250a77227692a5dd9218260d76e28d16b56951a2454b00270631b2c400280873225552aa15290973224556aa94002a0d57264e568986214ab20a002b0a55a655180d5218012c0732de4ca2002d0616eec5012e0621a284002f08772276da6700300a75a2cd92794b1600310975a25526761a04320a75a2cd928559db20330c75a2c59086c910868302340c75a25d2625a564d0c204350a75a2c5750db56401360c75a2cd9289439269c902370a75a2c52066c52600380c75a2cd9269c99269c902390c75a2cd9269c9106ac9023a0641a644143b0862de4c9a28003c0874625dd4d8003d0835aac5a00e023e08746245d8d4063f0b75a2cd9285591d8a00400f7722cea0a492a25494611f1400410b75a2cd9269c390d902420d75a2c59064daa064daa000430975a2cd20761d02440a75a2c59064de0605450b75a2c5311c92301c04460a75a2c5311c92b008470c75a2cd9289c99069c902480a75a245661b86cc16490671a2c4214a0975a265472d59004b0d75a2452625252d892a59004c0875a245d8e3204d0c772246ba2d152952ad014e0c76e245b829919468a3184f0a75a2cd92794b1600500c75a2c59064daa0844500510b75a2cd92b92452a404520d75a2c59064daa0942a5900530b75a2cd92a9ab962c00540975a2c520853d01550975a245e65bb200560a75a245e62da94500570b772246ea1429956d0d580b75a245a625b54a4d0b590a75a245664b6a61095a0a75a2c520661d07015b087322c510751a5c07772246de075d087322c5d469085f061722c621610a55a2cd9a0c5a3204620c65a245180e49a60d0a0063085462cd901507640a65a26565d0b46408650a55a2cd920d4a3a04660a646295120d495602670c659ecd9269c910260b00680a65a245180e49660b690761a24432046a09731e551a9516006b0a646245561a92a6006c0762e284d2036d0c5722c6258aa4488aa4026e0955a2c590646e016f0955a2cd92d99205700c659ec59064daa0842100710a659ecda069c91016720955a2c590646211730955a2cda01e1400740a65a2553448613501750955a245e6960c01760a55a245664b6a1100770c57224614499114499561780a55a24596d42ab500790b659e45664b863059007a0955a2c5a0b50d027b0a746295924561160a7c0671a2c4217d0b7462859885519648007e0726ee8d6401a10771a2443404a20d75a255b6549428a96c1100a30c75a2d512664314668300a50c75a245a625b56890c208a60671a2c432a912885ed6908549640995509292301b2200ab0c56e655254aa22ccaa200ac0735a6c52016ad0615aec520b10b75a255180d52980f02b60f76e2cd70199464c9922cc99200b70611ae4400bb0d56e6459445599444491401bf0b75a2550e65c52c5900c00da5a24d9a234ba60d43660bc10da5a25d1d59326d18325b00c20da5a25596e44ba60d43660bc30da5a28d295f326d18325b00c40c95a24d7dc9b461c86c01c50ea5a2559664d99269c390d902c61079a2ce410bb37018942cccc26c10c80da5a24d9a0f633824613808c90ca5a25d7d18c32109c341ca0ea5a25596c4c3180e49180e02cb0c95a24d7918c32109c341cc08a2e24494257dcd08a2238d96f405ce09a3224d63d41700cf0993224512467d01d00f76e2cd1065493628b5244b8604d10ea6e28d640f372592126d1403d20ca5a24d9a234be62d5900d30ba5a25d1d59326fc902d40ca5a25596e44be62d5900d50ba5a28d295f326fc902d60b85a245962c99b76401d70a55a64596d42ab500d90ba5a24d9a67be250b00da0aa5a25d3df32d5900db0ba5a25596c4996fc902dc0a85a2459666de9205dd0ba5a25d3db325b5b004df0b845e8d12594a961a00e00c85a24d9a236b3268c910e10c85a25d1d5993414b8600e20c85a25596e46b3268c910e30c85a28d295f93414b8600e40b75a24d7d4d062d1902e50e95a255966439b22683960c01e60d59a2ce354b8621c9d26508e80c85a24d9a234b3628e910e90c85a25d1d59b241498700ea0c85a25596e44b3628e910eb0b75a24d7dc906251d02ec0872e24494250ded0872e28c96b400ee0873224d63d402ef0963224512462d00f10a85a28d291e92cc2df20c85a24d9a234b664b1600f30b85a25d1d59325bb200f40c85a25596e44b664b1600f50b85a28d295f325bb200f60a75a24d7dc96cc902f70955a6553ee81100f90a85a24d9a676ec910fa0a85a25d3d734b8600fb0b85a25596c4995b3204fc0a75a24d39734b8600fd0c959e5d3db32543982c00ff0c859e4d39b32543982c0000000004ffff00");
+const TEXT_SUBST = {"ß": "ss", "„": "\"", "“": "\"", "”": "\"", "’": "'", "–": "-"};
+// built from tools/badgetool.py by build.py: per font, the columns each
+// character renders to on its own (3 hex digits a column, bit y = row y);
+// characters missing here render as '?' there too
+const GLYPHS = {"slim":{"?":"00416201200c","!":"17e","\"":"006000006","#":"0481fe0481fe048","$":"08c1961960e4","%":"1c602001018e","&":"0ec1320cc120","'":"006","(":"0fc102",")":"1020fc","*":"028010028","+":"020070020",",":"200100","-":"020020020",".":"100","/":"180078006","0":"0fc1221120fc","1":"1041fe100","2":"1c412211210c","3":"0841121120ec","4":"01e0100101fe","5":"09e1121120e2","6":"0fc1121120e4","7":"0021c203200e","8":"0ec1121120ec","9":"09c1221220fc",":":"090",";":"100090","<":"010028044","=":"050050050",">":"044028010","@":"0fc10213a12a0bc","A":"1fc0220221fc","B":"1fe1121120ec","C":"0fc102102084","D":"1fe1021020fc","E":"1fe112112102","F":"1fe012012002","G":"0fc1021221e4","H":"1fe0100101fe","I":"1021fe102","J":"0c01001020fe","K":"1fe0100281c6","L":"1fe100100100","M":"1fe0040080041fe","N":"1fe0180601fe","O":"0fc1021020fc","P":"1fe02202201c","Q":"0fc1020421bc","R":"1fe02206219c","S":"08c1121120e4","T":"0021fe002","U":"0fe1001000fe","V":"07e18018007e","W":"1fe0800400801fe","X":"1ce0300301ce","Y":"00e1f000e","Z":"1c212211210e","_":"400400400400","a":"0801501501e0","b":"1fe1101100e0","c":"0e0110110000","d":"0e01101101fe","e":"0e0150150060","f":"1fc012012","g":"0e05105103f0","h":"1fe0100101e0","i":"1f4","j":"4003f4","k":"1fe0400a0110","l":"0fe100","m":"1f00101f00101e0","n":"1f00100101e0","o":"0e01101100e0","p":"7f01101100e0","q":"0e01101107f0","r":"1f0020010","s":"120150150090","t":"0100fc110","u":"0f01001001f0","v":"070180180070","w":"0f01000c01000f0","x":"1b00400401b0","y":"0f05005003f0","z":"190150130110","~":"020010020010","Ä":"1f90240241f9","Å":"1fa0250251fa","Æ":"1f80241fc124","É":"1fc124125104","Ö":"0f91041040f9","Ø":"1f80e409c07e","Ü":"0fd1001000fd","ä":"0841501501e4","å":"0801561561e0","æ":"0801501f0050160","é":"0e0150154060","ö":"0e41101100e4","ø":"1e01501300f0","ü":"0f41001001f4","ı":"1021fe102","ſ":"08c1121120e4","♥":"0300780f0078030"},"4x6":{"?":"0080a8010","!":"0b8","\"":"018000018","#":"0f80500f8050","$":"0b01b80d0","%":"048020090","&":"0500a8050080","'":"018","(":"0f0108",")":"1080f0","*":"0a80700a8","+":"0200f8020",",":"100080","-":"020020020",".":"080","/":"0c0020018","0":"0700a8070","1":"0900f8080","2":"0900c80b0","3":"0880a8058","4":"0380200f8","5":"0b80a8048","6":"0700a8048","7":"0c8028018","8":"0d00a8058","9":"0900a8070",":":"090",";":"100090","<":"020050088","=":"050050050",">":"088050020","@":"0700880b8","A":"0f00280f0","B":"0f80a8050","C":"070088050","D":"0f8088070","E":"0f80a8088","F":"0f8028008","G":"0700880e8","H":"0f80200f8","I":"0880f8088","J":"040080078","K":"0f80200d8","L":"0f8080080","M":"0f80300f8","N":"0f0020078","O":"070088070","P":"0f8028010","Q":"070088170","R":"0f80280d0","S":"0900a8048","T":"0080f8008","U":"0f80800f8","V":"0780c0078","W":"0f80600f8","X":"0d80200d8","Y":"0180e0018","Z":"0c80a8098","[":"0f8088","\\":"0180200c0","]":"0880f8","^":"010008010","_":"100100100","`":"008010","a":"0600900f0","b":"0f8090060","c":"060090090","d":"0600900f8","e":"0600d00a0","f":"0200f0028","g":"1201500f0","h":"0f80100e0","i":"0a00e8080","j":"1001000e8","k":"0f80200d0","l":"0880f8080","m":"0f00200f0","n":"0f00100e0","o":"060090060","p":"1f0050020","q":"0600901f0","r":"0f0020010","s":"0a00b0050","t":"010078090","u":"0700800f0","v":"070080070","w":"0f00400f0","x":"090060090","y":"1301400f0","z":"0900d00b0","{":"0200f0108","|":"0f8","}":"1080f0020","~":"010008010008"," ":"000","¡":"0e8","¢":"0700d8050","£":"0800700a8","¤":"090060060090","¥":"0280f0028","¦":"0d8","§":"1301580e8","¨":"008000008","©":"0f01681080f0","ª":"0900a80b8","«":"020050020050","¬":"020020060","®":"030078058030","¯":"008008008","°":"010028010","±":"0900b8090","²":"068058","³":"0a8058","´":"010008","µ":"1f0080070","¶":"0300f80080f8","·":"020","¸":"080040","¹":"010078","º":"0900a8090","»":"050020050020","¼":"0380c00801c0","½":"0380001a0160","¾":"0a80580801c0","¿":"0400a8080","À":"0e80500e0","Á":"0e00500e8","Â":"0e80580e0","Ã":"0f00580e8","Ä":"0e80500e8","Å":"0e00580e0","Æ":"0f00280f80a8","Ç":"170088050","È":"0f80b0090","É":"0f00b0098","Ê":"0f00b8098","Ë":"0f80b0098","Ì":"0980f0090","Í":"0900f0098","Î":"0900f8090","Ï":"0880f0088","Ð":"0a80f8088070","Ñ":"0f00680f0008","Ò":"068090060","Ó":"060090068","Ô":"060098060","Õ":"070098078008","Ö":"068090068","×":"050020050","Ø":"0f00a8078","Ù":"0e80900e0","Ú":"0e00900e8","Û":"0e00880e0","Ü":"0e80800e8","Ý":"0200c0028","Þ":"0f8050020","ß":"1f00a80d0","à":"0480b00e0","á":"0400b00e8","â":"0400a80e8","ã":"0500a80f0008","ä":"0480a00e8","å":"0400a80e0","æ":"0600900f00b0","ç":"0601900a0","è":"0680d00a0","é":"0600d00a8","ê":"0680d80a0","ë":"0680d00a8","ì":"0880f0080","í":"0900f0088","î":"0900e8090","ï":"0a80e0088","ð":"0480b0068","ñ":"0f00280d0008","ò":"0480b0040","ó":"0400b0048","ô":"0400a8040","õ":"0480a8048","ö":"0480a0048","÷":"0200a8020","ø":"0e0090070","ù":"0680900e0","ú":"0600900e8","û":"0600880e0","ü":"0680800e8","ý":"1601500e8","þ":"1f80a0040","ÿ":"1681400e8","–":"020020020","—":"020020020020","‘":"030028","’":"028018","“":"030008030008","”":"020018020018","„":"018000018","•":"020070020","…":"080000080080","€":"0200700a8","←":"020070020020","↑":"0200f0020","→":"020020070020","↓":"0400f0040","♥":"0700e0070","♪":"0c0078010"},"dandy":{"?":"00814403c018","!":"10003c01c008","\"":"01000c020018","#":"168090168","$":"0b01ec068","%":"04c124190","&":"0e81940e8120","'":"01800c","(":"07808c104",")":"1041880f0","*":"1280f0148","+":"0200f8020",",":"2c01c0","-":"020020020",".":"180180","/":"1c006001c","0":"0f810c0f8","1":"1181fc100","2":"19814c138","3":"10c12c0d8","4":"0300281fc","5":"0bc12c0cc","6":"0f812c0cc","7":"00c1cc03c","8":"1d812c0d8","9":"03814c0f8",":":"0d80d8",";":"2d81d8","<":"0200700d8","=":"050050050",">":"0d8070020","@":"1580e4158","A":"1e00581fc","B":"1fc1940e8","C":"0fc1840c8","D":"1fc0c8070","E":"1fc194194","F":"1fc01c014","G":"0f81841e8","H":"1fc0301fc","I":"1041fc184","J":"1c01800fc","K":"1fc0381cc","L":"1fc180180","M":"1f80381fc","N":"1fc00c1f8","O":"1f81840fc","P":"1f803401c","Q":"0f81c417c","R":"1f80341dc","S":"0d81940ec","T":"0041fc00c","U":"0fc1800fc","V":"03c0c01fc","W":"1fc0e01fc","X":"1ec0701dc","Y":"01c1f003c","Z":"1e41b418c","[":"1fc10c","\\":"03c0e0100","]":"1841fc","^":"01001803c","_":"300300300300","`":"004018","a":"1801501e0","b":"1fc1900f0","c":"0f0110130","d":"0e01901fc","e":"0f0150160","f":"1f802400c","g":"2e02901e0","h":"1fc0101e0","i":"0100f4100","j":"1002101f4","k":"1fc0d0160","l":"0040fc100","m":"1f00601f0","n":"1f00301e0","o":"1e01900f0","p":"3f00d0060","q":"0600b03f0","r":"1f0030060","s":"1601700d0","t":"0201f8130","u":"1f01800f0","v":"0300c01f0","w":"1f00c01f0","x":"1900e01b0","y":"2702c01f0","z":"190170130","{":"0300d8104","|":"1f8","}":"1040d8060","~":"03000801000c","À":"1e10581fc","Á":"1e00581fd","Â":"1e00591fc","Ã":"1e00591fd","Ä":"1e10581fd","Å":"1e20591fe","È":"1fd194194","É":"1fc194195","Ê":"1fc195194","Ë":"1fd194195","Ì":"1051fc184","Í":"1041fc185","Î":"1041fd184","Ï":"1051fc185","Ñ":"1fc00d1f9","Ò":"1f91840fc","Ó":"1f81840fd","Ô":"1f81850fc","Õ":"1f81850fd","Ö":"1f91840fd","Ù":"0fd1800fc","Ú":"0fc1800fd","Û":"0fc1810fc","Ü":"0fd1800fd","Ý":"01c1f003d","ß":"1601700d00001601700d0","à":"1841581e0","á":"1801581e4","â":"1881541e8","ã":"1801541e4","ä":"1841501e4","å":"18415a1e4","è":"0f4158160","é":"0f0158164","ê":"0f8154168","ë":"0f4150164","ì":"0140f8100","í":"0100f8104","î":"0180f4108","ï":"0140f0104","ñ":"1f00341e4","ò":"1e41980f0","ó":"1e01980f4","ô":"1e81940f8","õ":"1e01940f4","ö":"1e41900f4","ù":"1f41880f0","ú":"1f01880f4","û":"1f81840f8","ü":"1f41800f4","ý":"2702c81f4","ÿ":"2742c01f4","Ć":"0fc1840c9","ć":"0f0118134","Ĉ":"0fc1850c8","ĉ":"0f8114138","Ĝ":"0f81851e8","ĝ":"2e82941e8","Ĥ":"1fc0311fc","ĥ":"1fc0141e8","Ĩ":"1041fd185","ĩ":"0100f4104","Ĵ":"1c01810fc","ĵ":"1082141fc","Ĺ":"1fc180181","ĺ":"0040fc104","Ń":"1fc00c1f9","ń":"1f00381e4","Ŕ":"1f80341dd","ŕ":"1f0038064","Ś":"0d81940ed","ś":"1601780d4","Ŝ":"0d81950ec","ŝ":"1681740d8","Ũ":"0fc1810fd","ũ":"1f01840f4","Ů":"0fe1810fe","ů":"1f418a0f4","Ŵ":"1fc0e11fc","ŵ":"1f80c41f8","Ŷ":"01c1f103c","ŷ":"2782c41f8","Ÿ":"01d1f003d","Ź":"1e41b418d","ź":"190178134","Ǵ":"0f81841e9","ǵ":"2e02981e4","Ǹ":"1fd00c1f8","ǹ":"1f40381e0","–":"020020020","’":"01800c","“":"01000c020018","”":"01000c020018","„":"01000c020018"},"mini":{"?":"008048018","!":"058","\"":"018000018","$":"058078068","%":"068020058","'":"018","(":"030048",")":"048030","*":"028010028","+":"010038010",",":"0800c0","-":"010010010",".":"040","/":"040030008","0":"078048078","1":"008078","2":"068068058","3":"048058078","4":"038020078","5":"058058068","6":"078068068","7":"008028078","8":"078058078","9":"058058078",":":"050",";":"0800d0","<":"020050050","=":"028028028",">":"050050020","A":"078028078","B":"078058070","C":"078048048","D":"078048030","E":"078058048","F":"078028008","G":"078048068","H":"078010078","I":"048078048","J":"048078008","K":"078030048","L":"078040040","M":"078038078","N":"078008078","O":"078048078","P":"078028038","Q":"038028078","R":"078038058","S":"058068068","T":"008078008","U":"078040078","V":"038040038","W":"078070078","X":"058030068","Y":"018070018","Z":"068058058","[":"078048","\\":"008030040","]":"048078","^":"030008030","_":"040040040","`":"008010","a":"020050070","b":"078050070","c":"070050050","d":"070050078","e":"070070050","f":"020078028","g":"0b00b00f0","h":"078010070","i":"068","j":"0800e8","k":"078020050","l":"078040","m":"070030070","n":"070010070","o":"070050070","p":"0f0050070","q":"0700500f0","r":"070010010","s":"040070010","t":"010078050","u":"070040070","v":"030040030","w":"070060070","x":"050020050","y":"0b00a0070","z":"0900b0050","{":"010078048","|":"078","}":"048078010","À":"07c028078","Á":"07802807c","Â":"07802c078","Ã":"07802c07c","Ä":"07c02807c","Å":"07802c078","Æ":"078028078000078058048","Ç":"0780c8048","È":"07c058048","É":"07805804c","Ê":"07805c048","Ë":"07c05804c","Ì":"04c078048","Í":"04807804c","Î":"04807c048","Ï":"04c07804c","Ð":"078048030","Ñ":"07800c07c","Ò":"07c048078","Ó":"07804807c","Ô":"07804c078","Õ":"07804c07c","Ö":"07c04807c","Ø":"07c04807c","Ù":"07c040078","Ú":"07804007c","Û":"078044078","Ü":"07c04007c","Ý":"01807001c","Þ":"078028038","ß":"040070010000040070010","à":"024058070","á":"020058074","â":"020058070","ã":"02805c074","ä":"028050078","å":"028054078","æ":"020050070000070070050","ç":"0700d0050","è":"074078050","é":"070078054","ê":"070078050","ë":"078070058","ì":"004068","í":"068004","î":"068","ï":"008060008","ð":"070050078","ñ":"07801c074","ò":"074058070","ó":"070058074","ô":"070058070","õ":"07805c074","ö":"078050078","ø":"078050078","ù":"074048070","ú":"070048074","û":"070048070","ü":"078040078","ý":"0b00a8074","þ":"0f0050070","ÿ":"0b80a0078","Ā":"078028078","ā":"020050070","Ă":"078028078","ă":"020050070","Ą":"0780280f8","ą":"0200500f0","Ć":"07804804c","ć":"070058054","Ĉ":"07804c048","ĉ":"070058050","Ċ":"07804c048","ċ":"070058050","Č":"07c04804c","č":"074058054","Ď":"07c048034","ď":"07405807c","Đ":"078048030","đ":"070050078","Ē":"078058048","ē":"070070050","Ĕ":"078058048","ĕ":"070070050","Ė":"07805c048","ė":"070078050","Ę":"0780580c8","ę":"0700700d0","Ě":"07c05804c","ě":"074078054","Ĝ":"07804c068","ĝ":"0b00b80f0","Ğ":"078048068","ğ":"0b00b00f0","Ġ":"07804c068","ġ":"0b00b80f0","Ģ":"0780c8068","ģ":"0b00b00f0","Ĥ":"078014078","ĥ":"078018070","Ĩ":"04807c04c","ĩ":"00806c004","Ī":"048078048","ī":"060","Ĭ":"048078048","ĭ":"060","Į":"0480780c8","į":"060080","İ":"04807c048","ı":"068","Ĵ":"04807c008","ĵ":"0800e8","Ķ":"0780b0048","ķ":"0780a0050","Ĺ":"078040044","ĺ":"078048004","Ļ":"0780c0040","ļ":"0780c0","Ľ":"07c040044","ľ":"07c048004","Ł":"078040040","ł":"078040","Ń":"07800807c","ń":"070018074","Ņ":"078088078","ņ":"070090070","Ň":"07c00807c","ň":"074018074","Ō":"078048078","ō":"070050070","Ŏ":"078048078","ŏ":"070050070","Ő":"07c04807c","ő":"07c05007c","Œ":"078048078000078058048","œ":"070050070000070070050","Ŕ":"07803805c","ŕ":"070018014","Ŗ":"0780b8058","ŗ":"070090010","Ř":"07c03805c","ř":"074018014","Ś":"05806806c","ś":"040078014","Ŝ":"05806c068","ŝ":"040078010","Ş":"0580e8068","ş":"0400f0010","Š":"05c06806c","š":"044078014","Ţ":"0080f8008","ţ":"0100f8050","Ť":"00c07800c","ť":"014078054","Ũ":"07804407c","ũ":"07804c074","Ū":"078040078","ū":"070040070","Ŭ":"078040078","ŭ":"070040070","Ů":"078044078","ů":"078044078","Ű":"07c04007c","ű":"07c04007c","Ų":"0780400f8","ų":"0700400f0","Ŵ":"078074078","ŵ":"070068070","Ŷ":"018074018","ŷ":"0b00a8070","Ÿ":"01c07001c","Ź":"06805805c","ź":"0900b8054","Ż":"06805c058","ż":"0900b8050","Ž":"06c05805c","ž":"0940b8054","Ơ":"078048078","ơ":"070050070","Ư":"078040078","ư":"070040070","Ǎ":"07c02807c","ǎ":"024058074","Ǐ":"04c07804c","ǐ":"004068004","Ǒ":"07c04807c","ǒ":"074058074","Ǔ":"07c04007c","ǔ":"074048074","Ǖ":"07c04007c","ǖ":"078040078","Ǘ":"07c04007c","ǘ":"07804807c","Ǚ":"07c04007c","ǚ":"07c04807c","Ǜ":"07c04007c","ǜ":"07c048078","Ǟ":"07c02807c","ǟ":"028050078","Ǡ":"07802c078","ǡ":"020058070","Ǧ":"07c04806c","ǧ":"0b40b80f4","Ǩ":"07c03004c","ǩ":"07c028054","Ǫ":"0780480f8","ǫ":"0700500f0","Ǭ":"0780480f8","ǭ":"0700500f0","ǰ":"0840e8004","Ǵ":"07804806c","ǵ":"0b00b80f4","Ǹ":"07c008078","ǹ":"074018070","Ǻ":"07802c07c","ǻ":"02805c07c","Ȁ":"078028078","ȁ":"020050070","Ȃ":"078028078","ȃ":"020050070","Ȅ":"078058048","ȅ":"070070050","Ȇ":"078058048","ȇ":"070070050","Ȉ":"048078048","ȉ":"060","Ȋ":"048078048","ȋ":"060","Ȍ":"078048078","ȍ":"070050070","Ȏ":"078048078","ȏ":"070050070","Ȑ":"078038058","ȑ":"070010010","Ȓ":"078038058","ȓ":"070010010","Ȕ":"078040078","ȕ":"070040070","Ȗ":"078040078","ȗ":"070040070","Ș":"058068068","ș":"040070010","Ț":"008078008","ț":"010078050","Ȟ":"07c01007c","ȟ":"07c018074","Ȧ":"07802c078","ȧ":"020058070","Ȩ":"0780d8048","ȩ":"0700f0050","Ȫ":"07c04807c","ȫ":"078050078","Ȭ":"07804c07c","ȭ":"07805c074","Ȯ":"07804c078","ȯ":"070058070","Ȱ":"07804c078","ȱ":"070058070","Ȳ":"018070018","ȳ":"0b00a0070","–":"010010010","’":"018","“":"018000018","”":"018000018","„":"018000018"},"blocky":{"?":"ffffff017d1db983bb83ff","!":"ffffff017d7dbb83bb83ff","\"":"ffffff11555511ffffffff","$":"ffffc7117d717d1d7d11c7","%":"ffffff11450993214511ff","&":"ffffff037b613d697b03ff","'":"ffffffc3dbdbc3ffffffff","(":"ffffff813d7177713d81ff",")":"ffffff03791ddd1d7903ff","*":"ffffff0155397d395501ff","+":"ffffffc7d7117d11d7c7ff",",":"ffffffffffffc3db9bb387","-":"ffffffffff017d01ffffff",".":"ffffffffffffc3dbdbc3ff","/":"fffffff1e5c993274f1fff","0":"ffffff017d6d6d6d7d01ff","1":"ffffff077731b5357d01ff","2":"ffffff017d0d7d617d01ff","3":"ffffff017d0d7d0d7d01ff","4":"ffffff016d6d7d0dede1ff","5":"ffffff017d617d0d7d01ff","6":"ffffff017d617d6d7d01ff","7":"ffffff017d6d6d0dede1ff","8":"ffffff017d6d396d7d01ff","9":"ffffff017d6d7d0d7d01ff",":":"ffffffc3dbc3ffc3dbc3ff",";":"ffffffc3dbc3ffc39bb387","<":"ffffffe18d3167318de1ff","=":"ffffff017d01ff017d01ff",">":"ffffff0f6319cd19630fff","@":"ffffff017d4555417f01ff","A":"ffffff017d6d7d6d6d01ff","B":"ffffff017d6d796d7d01ff","C":"ffffff017d616f617d01ff","D":"ffffff037d6d6d6d7d03ff","E":"ffffff017d617d617d01ff","F":"ffffff017d617d616f0fff","G":"ffffff017d616d6d7d01ff","H":"ffffff016d6d7d6d6d01ff","I":"ffffff017d11d7117d01ff","J":"ffffff017d0d6d6d7d01ff","K":"ffffff016d6d796d6d01ff","L":"ffffff0f6f6f6f617d01ff","M":"ffffff016d6d7d555501ff","N":"ffffff017575555d5d01ff","O":"ffffff017d6d6d6d7d01ff","P":"ffffff017d6d7d616f0fff","Q":"ffffff017d6d6d697d01ff","R":"ffffff017d6d796d6d01ff","S":"ffffff017d717d1d7d01ff","T":"ffffff017d39bbbbbb83ff","U":"ffffff016d6d6d6d7d01ff","V":"ffffff016d6d6d6d7901ff","W":"ffffff0155557d6d6d01ff","X":"ffffff016d6d396d6d01ff","Y":"ffffff016d6d39bbbb83ff","Z":"ffffff017d0d7d617d01ff","[":"ffffff017d7177717d01ff","\\":"ffffff1f4f2793c9e5f1ff","]":"ffffff017d1ddd1d7d01ff","^":"ffffffc793294511ffffff","_":"ffffffffffffff017d01ff","`":"ffffff8fa793cbe3ffffff","a":"ffffff017d0d7d6d7d01ff","b":"ffffff0f617d6d6d7d01ff","c":"ffffff017d6d6d617d01ff","d":"ffffffe10d7d6d6d7d01ff","e":"ffffff017d6d7d617d01ff","f":"ffffff017d617d616f0fff","g":"ffffff017d6d7d0d7d01ff","h":"ffffff0f617d6d6d6d01ff","i":"ffffff017d11d7117d01ff","j":"ffffff017d0d6d6d7d01ff","k":"ffffff0f616d796d6d01ff","l":"ffffff0f6f6f6f617d01ff","m":"ffffff016d6d7d555501ff","n":"ffffff017d6d6d6d6d01ff","o":"ffffff017d6d6d6d7d01ff","p":"ffffff017d6d6d7d610fff","q":"ffffff017d6d6d7d0de1ff","r":"ffffff017d6d6d616f0fff","s":"ffffff017d717d1d7d01ff","t":"ffffff0f617d616d7d01ff","u":"ffffff016d6d6d6d7d01ff","v":"ffffff016d6d6d6d3983ff","w":"ffffff0155557d6d6d01ff","x":"ffffff016d6d396d6d01ff","y":"ffffff016d6d7d0d7d01ff","z":"ffffff017d0d7d617d01ff","{":"ffffff813d7177713d81ff","}":"ffffff03791ddd1d7903ff","~":"ffffff81355903ffffffff","©":"ffffff017d455d457d01ff","®":"ffffff017d454d557d01ff","´":"ffffffe3cb93a78fffffff","Ä":"ff83ab837d6d7d6d6d01ff","Å":"ff83bbab7d6d7d6d6d01ff","Æ":"ffffff017d5179515d01ff","Ö":"ff83ab837d6d6d6d7d01ff","Ø":"ffffff017d4d55657d01ff","ä":"ff83ab017d0d7d6d7d01ff","å":"ff83bb297d0d7d6d7d01ff","æ":"ffffff017d157d517d01ff","ö":"ff83ab017d6d6d6d7d01ff","ø":"ffffff017d4d55657d01ff","ı":"ffffff017d11d7117d01ff","ſ":"ffffff017d717d1d7d01ff"," ":"ffffffffffffffffffffff"}};
+const SLIM_SPACE = 2, MINI_TOP = 3;
+// grey-demos firmware (v38+): read the messages back, and the texts they came from
+const MISC_OVERLAY = 12, MISC_READ = 14, MISC_TEXTS = 15;
+const MISC_OVREAD = 16, MISC_OVTEXTS = 17;   // v40+: the overlay read back, and its texts
+const FONTS = ["thin", "app", "blocky", "slim", "4x6", "dandy", "mini", "fit"];
+const FONT_NAMES = { thin: "thin", app: "app (8x11)", blocky: "blocky", slim: "slim", "4x6": "4x6",
+                     dandy: "dandy", mini: "mini", fit: "fit" };
+
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// a GATT write or HID report to a badge that's gone can hang for ~30 s; give up much sooner
+function withTimeout(p, ms, what) {
+  let t;
+  const to = new Promise((_, rej) => t = setTimeout(() => {
+    const e = new Error(what + " timed out"); e.name = "TimeoutError"; rej(e);
+  }, ms));
+  return Promise.race([p, to]).finally(() => clearTimeout(t));
+}
+function hex(s) { const a = new Uint8Array(s.length / 2); for (let i = 0; i < a.length; i++) a[i] = parseInt(s.substr(i * 2, 2), 16); return a; }
+function log(msg) { const l = $("log"); l.textContent = new Date().toLocaleTimeString() + "  " + msg + "\n" + l.textContent; }
+
+// ---------------------------------------------------------------- fonts (ports of badgetool.py)
+
+function u8g2(d) {
+  const [b0, b1, bw, bh, bx, by, bd] = d.slice(2, 9);
+  const at = {};
+  for (let p = 23; p < d.length && d[p + 1]; p += d[p + 1]) at[d[p]] = p + 2;
+  function glyph(code) {
+    if (!(code in at)) return null;
+    let pos = at[code], bit = 0;
+    const get = n => { let v = 0; for (let i = 0; i < n; i++) { v |= ((d[pos] >> bit) & 1) << i; if (++bit === 8) { bit = 0; pos++; } } return v; };
+    const sg = n => get(n) - (1 << (n - 1));
+    const w = get(bw), h = get(bh), x = sg(bx), y = sg(by), dx = sg(bd);
+    const px = [];
+    while (px.length < w * h) {
+      const a = get(b0), b = get(b1);
+      for (;;) { for (let i = 0; i < a; i++) px.push(0); for (let i = 0; i < b; i++) px.push(1); if (get(1) === 0) break; }
+    }
+    return { w, h, x, y, dx, px };
+  }
+  return function render(text, baseline = 8) {
+    let pen = 0, maxX = 0;
+    const on = new Set();
+    for (const ch of text) {
+      const g = glyph(ch.codePointAt(0)) || glyph(63);
+      const top = baseline + 1 - (g.h + g.y);
+      for (let r = 0; r < g.h; r++) for (let c = 0; c < g.w; c++)
+        if (g.px[r * g.w + c]) { const x = pen + g.x + c; if (x >= 0) { on.add(x + "," + (top + r)); maxX = Math.max(maxX, x + 1); } }
+      pen += g.dx;
+    }
+    const w = Math.max(pen, maxX);
+    return Array.from({ length: ROWS }, (_, y) => Array.from({ length: w }, (_, x) => on.has(x + "," + y)));
+  };
+}
+const renderThin = u8g2(LUCAS);
+
+// rows of bools -> 11 bytes per 8-px group, MSB left
+function toBlocks(img, center) {
+  let w = img[0].length;
+  if (w === 0) { img = img.map(() => [false]); w = 1; }
+  if (center && w < COLS) {
+    const pad = (COLS - w) >> 1;
+    img = img.map(r => [...Array(pad).fill(false), ...r, ...Array(COLS - w - pad).fill(false)]);
+    w = COLS;
+  }
+  const groups = Math.ceil(w / 8), out = new Uint8Array(groups * ROWS);
+  for (let g = 0; g < groups; g++) for (let r = 0; r < ROWS; r++) {
+    let b = 0;
+    for (let bit = 0; bit < 8; bit++) { const x = g * 8 + bit; if (x < w && img[r][x]) b |= 0x80 >> bit; }
+    out[g * ROWS + r] = b;
+  }
+  return out;
+}
+
+// The proportional fonts, as badgetool renders them: each character's columns,
+// one blank column after it, a space `space` blank columns, the last blank
+// column dropped. -> columns (bit y = row y)
+const glyphCache = {};
+function glyph(font, ch) {
+  const key = font + ch;
+  if (!(key in glyphCache)) {
+    const h = GLYPHS[font][ch] ?? GLYPHS[font]["?"], c = [];
+    for (let i = 0; i < h.length; i += 3) c.push(parseInt(h.substr(i, 3), 16));
+    glyphCache[key] = c;
+  }
+  return glyphCache[key];
+}
+function fontCols(font, text, space) {
+  const out = [];
+  for (const ch of text) {
+    if (ch === " ") { for (let i = 0; i < space; i++) out.push(0); continue; }
+    out.push(...glyph(font, ch), 0);
+  }
+  if (out.length && !out[out.length - 1]) out.pop();
+  return out.length ? out : [0];
+}
+const colsToImg = cols => Array.from({ length: ROWS }, (_, y) => cols.map(c => !!(c >> y & 1)));
+const imgToCols = img => img[0].map((_, x) => img.reduce((a, r, y) => a | (r[x] ? 1 << y : 0), 0));
+function litWidth(cols) {
+  const lit = cols.map((c, x) => c ? x : -1).filter(x => x >= 0);
+  return lit.length ? lit[lit.length - 1] - lit[0] + 1 : 0;
+}
+// 4x6, dandy, mini: 1 px word spaces if that makes it fit on the screen
+function fittedCols(font, text) {
+  const c = fontCols(font, text, 2);
+  if (litWidth(c) > COLS) { const t = fontCols(font, text, 1); if (litWidth(t) <= COLS) return t; }
+  return c;
+}
+
+function textBlocks(text, font) {
+  if (font === "thin") return toBlocks(renderThin(text), false);
+  if (font === "fit") {   // thin when it fits on the screen, else 4x6
+    const img = renderThin(text);
+    if (litWidth(imgToCols(img)) <= COLS) return toBlocks(img, false);
+    return toBlocks(colsToImg(fittedCols("4x6", text)), false);
+  }
+  if (font === "4x6" || font === "dandy" || font === "mini") return toBlocks(colsToImg(fittedCols(font, text)), false);
+  if (font === "slim") return toBlocks(colsToImg(fontCols("slim", text, SLIM_SPACE)), false);
+  if (font === "blocky") {
+    const chars = [...text], out = new Uint8Array(chars.length * ROWS);
+    chars.forEach((ch, i) => out.set(hex(GLYPHS.blocky[ch] ?? GLYPHS.blocky["?"]), i * ROWS));
+    return out;
+  }
+  for (const [k, v] of Object.entries(TEXT_SUBST)) text = text.split(k).join(v);
+  const chars = [...text];
+  const out = new Uint8Array(chars.length * ROWS);
+  chars.forEach((ch, i) => out.set(hex(APP_FONT[ch] || APP_FONT["?"]), i * ROWS));
+  return out;
+}
+
+function blocksToRows(data) {
+  const w = (data.length / ROWS) * 8;
+  return Array.from({ length: ROWS }, (_, r) =>
+    Array.from({ length: w }, (_, x) => !!(data[(x >> 3) * ROWS + r] & (0x80 >> (x & 7)))));
+}
+
+// the 'wang' upload of the Badge Magic app
+function legacyPacket(slots, yearByte) {
+  const hdr = new Uint8Array(64);
+  hdr.set([0x77, 0x61, 0x6e, 0x67]);
+  slots.forEach((s, i) => {
+    if (s.blink) hdr[6] |= 1 << i;
+    if (s.border) hdr[7] |= 1 << i;
+    hdr[8 + i] = (s.speed << 4) | s.mode;
+    const n = s.data.length / ROWS;
+    hdr[16 + 2 * i] = n >> 8; hdr[17 + 2 * i] = n & 0xff;
+  });
+  const t = new Date();
+  hdr.set([yearByte, t.getMonth() + 1, t.getDate(), t.getHours(), t.getMinutes(), t.getSeconds()], 38);
+  const total = slots.reduce((a, s) => a + s.data.length, 64);
+  const pkt = new Uint8Array(total);
+  pkt.set(hdr);
+  let o = 64;
+  for (const s of slots) { pkt.set(s.data, o); o += s.data.length; }
+  return pkt;
+}
+
+// to the millisecond (grey-demos firmware; older firmware ignores the last two bytes)
+function timePayload() {
+  const t = new Date(), y = t.getFullYear(), ms = t.getMilliseconds();
+  return [CMD_MISC, MISC_TIME, y & 0xff, y >> 8, t.getMonth() + 1, t.getDate(), t.getHours(), t.getMinutes(),
+          t.getSeconds(), ms & 0xff, ms >> 8];
+}
+
+// ---------------------------------------------------------------- reading back (grey-demos firmware v38+)
+// The badge keeps the messages as pixels: misc 14 reads them back, and misc 15
+// keeps the texts they were made from, with a CRC of each message's pixels, so
+// a slot whose pixels still match comes back as its text. Same format as
+// badgetool.py's texts_blob():
+//   'B' 'T' 1 n, then per slot: crc32 u32, kind u8 (1 = text), font (u8 len +
+//   ASCII), text (u16 len + UTF-8)
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0;
+});
+function crc32(d) {
+  let c = 0xFFFFFFFF;
+  for (const b of d) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+const u16 = v => [v & 0xff, (v >> 8) & 0xff];
+const u32 = v => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff];
+const TEXTS_MAX = 4096 - 16;
+
+function textsBlob(entries) {   // entries: { data, text (null: a picture), font }
+  const enc = new TextEncoder(), out = [0x42, 0x54, 1, entries.length];
+  for (const e of entries) {
+    const t = enc.encode(e.text ?? ""), f = enc.encode(e.font || "");
+    out.push(...u32(crc32(e.data)), e.text == null ? 0 : 1, f.length, ...f, ...u16(t.length), ...t);
+  }
+  return Uint8Array.from(out);
+}
+function textsParse(b) {
+  if (b.length < 4 || b[0] !== 0x42 || b[1] !== 0x54 || b[2] !== 1) return [];
+  const dec = new TextDecoder("utf-8", { fatal: true }), out = [];
+  try {
+    let i = 4;
+    for (let k = 0; k < b[3]; k++) {
+      const crc = (b[i] | b[i + 1] << 8 | b[i + 2] << 16 | b[i + 3] << 24) >>> 0, kind = b[i + 4];
+      i += 5;
+      const fl = b[i], font = dec.decode(b.subarray(i + 1, i + 1 + fl)); i += 1 + fl;
+      const n = b[i] | b[i + 1] << 8;
+      const text = dec.decode(b.subarray(i + 2, i + 2 + n)); i += 2 + n;
+      if (i > b.length) return [];
+      out.push({ crc, text: kind === 1 ? text : null, font });
+    }
+  } catch { return []; }
+  return out;
+}
+
+async function textsStep(l, step, payload = [], misc = MISC_TEXTS, tag = "TXT") {
+  const r = await l.query([CMD_MISC, misc, step, ...payload], tag);
+  if (r[3] !== step) throw new Error("the badge answered out of step");
+  return { st: (r[4] << 24) >> 24, r };
+}
+// one of the badge's text stores (misc 15: the messages', 17: the overlay's)
+async function storeWrite(l, blob, misc, tag) {
+  let { st } = await textsStep(l, 0, u16(blob.length), misc, tag);
+  if (st) throw new Error("texts refused (" + st + ")");
+  const padded = new Uint8Array(Math.ceil(blob.length / 4) * 4); padded.set(blob);
+  for (let off = 0; off < padded.length; off += 128) {
+    ({ st } = await textsStep(l, 1, [...u16(off), ...padded.subarray(off, off + 128)], misc, tag));
+    if (st) throw new Error("texts: writing failed (" + st + ")");
+  }
+  ({ st } = await textsStep(l, 2, u32(crc32(blob)), misc, tag));
+  if (st) throw new Error("texts: the badge's copy didn't check out (" + st + ")");
+}
+async function storeRead(l, misc, tag) {
+  let { st, r } = await textsStep(l, 4, [], misc, tag);
+  if (st) return new Uint8Array(0);
+  const n = r[5] | r[6] << 8, blob = new Uint8Array(n);
+  for (let off = 0; off < n; off += 56) {
+    const k = Math.min(56, n - off);
+    ({ st, r } = await textsStep(l, 3, [...u16(off), k], misc, tag));
+    if (st) return new Uint8Array(0);
+    blob.set(r.subarray(5, 5 + k), off);
+  }
+  return blob;
+}
+// after an upload: keep the texts on the badge (quietly skipped where it can't)
+async function textsSave(l, entries) {
+  const blob = textsBlob(entries);
+  if (blob.length > TEXTS_MAX) { log("the texts are too long to keep on the badge; reading back shows them as drawings"); return; }
+  await sleep(300);     // let the badge finish saving the messages
+  await storeWrite(l, blob, MISC_TEXTS, "TXT");
+}
+async function textsRead(l) {
+  return textsParse(await storeRead(l, MISC_TEXTS, "TXT"));
+}
+async function readBytes(l, off, n) {
+  const out = new Uint8Array(n);
+  for (let o = 0; o < n; o += 56) {
+    const k = Math.min(56, n - o);
+    const r = await l.query([CMD_MISC, MISC_READ, ...u16(off + o), k], "SLT");
+    if (r[4]) throw new Error("the badge refused the read");
+    out.set(r.subarray(5, 5 + k), o);
+  }
+  return out;
+}
+// -> null if no messages are stored, else up to 8 slots as the panel keeps them
+// (text where the kept text still matches the pixels, else exact pixels)
+async function slotsFromBadge(l) {
+  const hdr = await readBytes(l, 0, 64);
+  if (String.fromCharCode(...hdr.subarray(0, 4)) !== "wang") return null;
+  const texts = await textsRead(l).catch(() => []);
+  const out = [];
+  let off = 64, last = -1;
+  for (let i = 0; i < 8; i++) {
+    const groups = hdr[16 + 2 * i] << 8 | hdr[17 + 2 * i];
+    const s = { text: "", font: "thin", mode: hdr[8 + i] & 0x0f, speed: hdr[8 + i] >> 4,
+                blink: !!(hdr[6] >> i & 1), border: !!(hdr[7] >> i & 1) };
+    if (s.mode >= SLOT_MODES.length) s.mode = 0;
+    if (groups) {
+      const data = await readBytes(l, off, groups * ROWS);
+      off += groups * ROWS;
+      const t = texts[i];
+      if (t && t.text != null && t.crc === crc32(data) && FONTS.includes(t.font)) { s.text = t.text; s.font = t.font; }
+      else s.pixels = blocksToRows(data).map(r => r.map(v => v ? "#" : ".").join("")).join("\n");
+      last = i;
+    }
+    out.push(s);
+  }
+  return last < 0 ? null : out.slice(0, last + 1);
+}
+
+// ---------------------------------------------------------------- overlay (grey-demos firmware v39+)
+// Text or a live clock over the demos and clips: items taking turns every_s
+// seconds, each at its own place. The blob: every_s n_items, then per item
+// x y flags w h n_segs (x, y int8; flags bit 0 = outline) and its segments
+// (type x y; type 0: n_cols + u16 columns, type 1: the live HH:MM:SS, drawn
+// by the badge in the mini font, 27 x 4). Same as badgetool.py overlay_item().
+const OV_TIME_W = 27, OV_TIME_H = 4, OVERLAY_BLOB_MAX = 224;
+
+// the mini font as overlay columns (bit 0 = the accent row): every glyph with
+// a blank column after it, a space 2 px; nothing dropped at the end
+function miniTextCols(text) {
+  const out = [];
+  for (const ch of text) {
+    if (ch === " ") { out.push(0, 0); continue; }
+    out.push(...glyph("mini", ch).map(c => c >> (MINI_TOP - 1)), 0);
+  }
+  return out;
+}
+// -> { w, h, segs: [{ type, x, y, cols }] } or throws with why not
+function overlayItem(template, font) {
+  const parts = template.split(/(\{[a-z]+\})/).filter(p => p !== "");
+  const fields = parts.filter(p => p.startsWith("{") && p.endsWith("}"));
+  for (const f of fields) if (f !== "{time}") throw new Error(`unknown field ${f} (there is {time})`);
+  if (fields.length && font !== "mini") throw new Error("{time} is drawn in the mini font: pick mini");
+  let textCols, live = [], rows, xs;
+  if (font === "mini") {
+    textCols = [];
+    for (const p of parts) {
+      if (p === "{time}") { live.push({ x: textCols.length, y: 1 }); for (let i = 0; i <= OV_TIME_W; i++) textCols.push(0); }
+      else textCols.push(...miniTextCols(p));
+    }
+    rows = []; textCols.forEach(c => { for (let y = 0; y < 6; y++) if (c >> y & 1) rows.push(y); });
+    live.forEach(f => rows.push(f.y, f.y + OV_TIME_H - 1));
+    xs = textCols.map((c, x) => c ? x : -1).filter(x => x >= 0);
+    live.forEach(f => xs.push(f.x, f.x + OV_TIME_W - 1));
+  } else {
+    textCols = font === "thin" ? imgToCols(renderThin(template)) : font === "slim"
+      ? fontCols("slim", template, SLIM_SPACE) : fittedCols(font, template);
+    rows = []; textCols.forEach(c => { for (let y = 0; y < ROWS; y++) if (c >> y & 1) rows.push(y); });
+    xs = textCols.map((c, x) => c ? x : -1).filter(x => x >= 0);
+  }
+  if (!xs.length) throw new Error("nothing to show");
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...rows), y1 = Math.max(...rows);
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  if (w > COLS) throw new Error(`${w} px wide, the screen is ${COLS}`);
+  const segs = [], lit = [];
+  for (let x = x0; x <= x1; x++) if (textCols[x]) lit.push(x);
+  if (lit.length) {
+    const cols = [];
+    for (let x = lit[0]; x <= lit[lit.length - 1]; x++) cols.push(textCols[x] >> y0);
+    segs.push({ type: 0, x: lit[0] - x0, y: 0, cols });
+  }
+  for (const f of live) segs.push({ type: 1, x: f.x - x0, y: f.y - y0 });
+  return { w, h, segs };
+}
+// The overlay's texts (misc 17, v40+), as badgetool.py's ovtexts_blob():
+// 'B' 'O' 1, crc32 of the overlay blob they go with, n, then per item kind u8
+// (1 = text), font (u8 len + ASCII), text (u16 len + UTF-8)
+function ovtextsBlob(blob, items) {   // items: { text (null: a picture), font }
+  const enc = new TextEncoder(), out = [0x42, 0x4f, 1, ...u32(crc32(blob)), items.length];
+  for (const it of items) {
+    const t = enc.encode(it.text ?? ""), f = enc.encode(it.font || "");
+    out.push(it.text == null ? 0 : 1, f.length, ...f, ...u16(t.length), ...t);
+  }
+  return Uint8Array.from(out);
+}
+function ovtextsParse(b) {
+  if (b.length < 8 || b[0] !== 0x42 || b[1] !== 0x4f || b[2] !== 1) return null;
+  const dec = new TextDecoder("utf-8", { fatal: true }), items = [];
+  try {
+    let i = 8;
+    for (let k = 0; k < b[7]; k++) {
+      const kind = b[i], fl = b[i + 1], font = dec.decode(b.subarray(i + 2, i + 2 + fl));
+      i += 2 + fl;
+      const n = b[i] | b[i + 1] << 8, text = dec.decode(b.subarray(i + 2, i + 2 + n));
+      i += 2 + n;
+      if (i > b.length) return null;
+      items.push({ text: kind === 1 ? text : null, font });
+    }
+  } catch { return null; }
+  return { crc: (b[3] | b[4] << 8 | b[5] << 16 | b[6] << 24) >>> 0, items };
+}
+async function overlayRead(l) {
+  const r = await l.query([CMD_MISC, MISC_OVREAD, 0, 56], "OVL");
+  if (r[4]) return new Uint8Array(0);
+  const n = r[5], blob = new Uint8Array(n);
+  blob.set(r.subarray(8, 8 + Math.min(56, n)));
+  for (let off = 56; off < n; off += 56) {
+    const q = await l.query([CMD_MISC, MISC_OVREAD, off, 56], "OVL");
+    blob.set(q.subarray(8, 8 + Math.min(56, n - off)), off);
+  }
+  return blob;
+}
+// the blob -> { every, items: [{ x, y, outline, item: { w, h, segs } }] }
+function overlayParse(b) {
+  const items = [];
+  let i = 2;
+  for (let k = 0; k < b[1]; k++) {
+    const x = (b[i] << 24) >> 24, y = (b[i + 1] << 24) >> 24, outline = !!(b[i + 2] & 1);
+    const w = b[i + 3], h = b[i + 4], ns = b[i + 5];
+    i += 6;
+    const segs = [];
+    for (let g = 0; g < ns; g++) {
+      const seg = { type: b[i], x: b[i + 1], y: b[i + 2] };
+      i += 3;
+      if (seg.type === 0) {
+        const nc = b[i]; seg.cols = [];
+        for (let c = 0; c < nc; c++) seg.cols.push(b[i + 1 + 2 * c] | b[i + 2 + 2 * c] << 8);
+        i += 1 + 2 * nc;
+      }
+      segs.push(seg);
+    }
+    items.push({ x, y, outline, item: { w, h, segs } });
+  }
+  return { every: b[0], items };
+}
+
+// items: [{ item, x, y, outline }]
+function overlayBlob(items, every) {
+  const out = [every, items.length];
+  for (const { item, x, y, outline } of items) {
+    out.push(x & 0xff, y & 0xff, outline ? 1 : 0, item.w, item.h, item.segs.length);
+    for (const g of item.segs) {
+      out.push(g.type, g.x, g.y);
+      if (g.type === 0) { out.push(g.cols.length); for (const c of g.cols) out.push(...u16(c)); }
+    }
+  }
+  return Uint8Array.from(out);
+}
+// the item's own pixels (live fields drawn as the badge would right now)
+const TIME_DIGITS = [[0x0f, 0x09, 0x0f], [0x01, 0x0f, 0x00], [0x0d, 0x0d, 0x0b], [0x09, 0x0b, 0x0f],
+  [0x07, 0x04, 0x0f], [0x0b, 0x0b, 0x0d], [0x0f, 0x0d, 0x0d], [0x01, 0x05, 0x0f], [0x0f, 0x0b, 0x0f],
+  [0x0b, 0x0b, 0x0f]];
+function overlayItemCols(item, now = new Date()) {
+  const cols = new Array(item.w).fill(0);
+  for (const g of item.segs) {
+    if (g.type === 0) g.cols.forEach((c, i) => cols[g.x + i] |= c << g.y);
+    else {
+      const p2 = n => String(n).padStart(2, "0");
+      const v = (p2(now.getHours()) + p2(now.getMinutes()) + p2(now.getSeconds())).split("").map(Number);
+      let x = g.x;
+      v.forEach((d, k) => {
+        for (let c = 0; c < 3; c++) cols[x + c] |= TIME_DIGITS[d][c] << g.y;
+        x += 4;
+        if (k === 1 || k === 3) { cols[x] |= 0x0a << g.y; x += 2; }
+      });
+    }
+  }
+  return cols;
+}
+
+// ---------------------------------------------------------------- traffic monitor
+
+const NG_NAMES = { 1: p => ["power off", "power ?", "reboot"][p[1]] || "power", 2: p => p[1] ? "live off" : "live on",
+  3: () => "live frame", 4: p => p[1] ? "ble name" : "ble always-on", 6: () => "save",
+  8: p => ["splash", "brightness", "set time", "battery?", "status?", "charging scr",
+           "security", p.length > 2 ? "set pin" : "pin?", "forget bonds",
+           p.length > 2 ? "show slot " + (p[2] + 1) : "slots?",
+           p.length > 2 ? "set link" : "link?"][p[1]] || "misc" };
+const ngName = p => (NG_NAMES[p[0]] || (() => "cmd " + p[0]))(p);
+
+const traffic = {
+  tx: { n: 0, b: 0, lastN: 0 }, rx: { n: 0, b: 0, lastN: 0 }, lines: [], dirty: false, showLog: true,
+  add(dir, bytes, label) {
+    const c = this[dir];
+    c.n++; c.b += bytes.length;
+    const lamp = $(dir === "tx" ? "lampTx" : "lampRx");
+    lamp.classList.add("flash");
+    clearTimeout(c.timer); c.timer = setTimeout(() => lamp.classList.remove("flash"), 90);
+    const t = new Date(), ts = t.toTimeString().slice(0, 8) + "." + String(t.getMilliseconds()).padStart(3, "0");
+    const hx = [...bytes.subarray(0, 18)].map(b => b.toString(16).padStart(2, "0")).join(" ") + (bytes.length > 18 ? " …" : "");
+    this.lines.unshift(`<span class="${dir}">${ts}  ${dir === "tx" ? "TX >" : "RX <"}  ${label.padEnd(14)} ${String(bytes.length).padStart(3)} B</span>  ${hx}`);
+    this.lines.length = Math.min(this.lines.length, 8);
+    if (!this.dirty) { this.dirty = true; requestAnimationFrame(() => this.render()); }
+  },
+  render() {
+    this.dirty = false;
+    const kb = b => b < 1024 ? b + " B" : (b / 1024).toFixed(1) + " kB";
+    $("txN").textContent = this.tx.n; $("txB").textContent = kb(this.tx.b);
+    $("rxN").textContent = this.rx.n; $("rxB").textContent = kb(this.rx.b);
+    $("trafLog").innerHTML = this.showLog ? this.lines.join("\n") : "";
+    $("trafLog").hidden = !this.showLog;
+  },
+  reset() { for (const d of ["tx", "rx"]) Object.assign(this[d], { n: 0, b: 0, lastN: 0 }); this.lines = []; this.render(); $("rate").textContent = ""; },
+};
+const tx = (bytes, label) => traffic.add("tx", Uint8Array.from(bytes), label);
+const rx = (bytes, label) => traffic.add("rx", Uint8Array.from(bytes), label);
+
+setInterval(() => {
+  const r = d => { const c = traffic[d], v = c.n - c.lastN; c.lastN = c.n; return v; };
+  const t = r("tx"), x = r("rx");
+  $("rate").textContent = t || x ? `${t} out · ${x} in per second` : "";
+}, 1000);
+
+// ---------------------------------------------------------------- links
+
+// Both USB transports send the same ng frames and get the same 64-byte replies
+// back; only how the bytes leave and arrive differs, so that part lives here.
+// the 64-byte 'STA' reply, layout documented above cfg_status() in ngctrl.c
+function parseStatus(r) {
+  const v = new DataView(r.buffer, r.byteOffset, r.byteLength);
+  const str = (a, b) => new TextDecoder().decode(r.subarray(a, b)).split("\0")[0];
+  const y = v.getUint16(30, true), p2 = n => String(n).padStart(2, "0");
+  return {
+    firmware: str(44, r[3] >= 2 ? 63 : 64), bleAlwaysOn: !!r[4], brightness: r[5], splashMs: v.getUint16(6, true),
+    bleName: str(10, 30), time: `${y}-${p2(r[32])}-${p2(r[33])} ${p2(r[34])}:${p2(r[35])}:${p2(r[36])}`,
+    mv: v.getUint16(39, true), charging: !!r[41], mode: MODES[r[42]] ?? String(r[42]), streaming: !!(r[43] & 1),
+    bleSecurity: !!r[9], chargingScreen: !!(r[43] & 2),
+    chargingScreenS: r[3] >= 2 ? r[63] : null,   // layout 2 = firmware 1.3.0 and later
+  };
+}
+
+// Chip temperature from the 'BAT' reply: int16 tenths of a degree C at 8-9 and a 1 at
+// 10 when it is there (firmware 1.6.0). Older firmware leaves 10 at 0: asked once, then
+// never again on that link. It changes slowly, so ask at most every 10 s and keep the
+// last value in between (the keep-alive runs every 2 s).
+async function chipTemp(l) {
+  if (l.noTemp) return {};
+  if (l.tempAt && Date.now() - l.tempAt < 10000) return { chipC: l.tempC };
+  let r;
+  try { r = await l.query([CMD_MISC, MISC_BATTERY], "BAT"); }
+  catch (e) { if (e.name !== "TimeoutError" || l.tempC != null) throw e; l.noTemp = true; return {}; }
+  if (r[10] !== 1) { l.noTemp = true; return {}; }
+  l.tempC = new DataView(r.buffer, r.byteOffset, r.byteLength).getInt16(8, true) / 10;
+  l.tempAt = Date.now();
+  return { chipC: l.tempC };
+}
+
+// The 'LNK' reply: result at 3, the settings at 4-16, connected at 17, then the
+// interval, latency and timeout the client granted (18-23).
+function parseLink(r) {
+  const v = new DataView(r.buffer, r.byteOffset, r.byteLength);
+  return {
+    result: r[3] === 0 ? 0 : LINK_REFUSED[r[3]] || "refused (" + r[3] + ")",
+    link: { connMin: v.getUint16(4, true), connMax: v.getUint16(6, true), latency: v.getUint16(8, true),
+            timeout: v.getUint16(10, true), advMin: v.getUint16(12, true), advMax: v.getUint16(14, true),
+            txDbm: v.getInt8(16) },
+    granted: r[17] ? { interval: v.getUint16(18, true), latency: v.getUint16(20, true),
+                       timeout: v.getUint16(22, true) } : null };
+}
+// Link settings (firmware 1.7.0): asked once, never again on that link if there is
+// no answer; then at most every 5 s (l.linkAt = 0 asks at once).
+async function linkInfo(l) {
+  if (l.noLink) return {};
+  if (l.linkAt && Date.now() - l.linkAt < 5000) return l.linkLast;
+  let r;
+  try { r = await l.query([CMD_MISC, MISC_LINK], "LNK"); }
+  catch (e) { if (e.name !== "TimeoutError" || l.linkLast) throw e; l.noLink = true; return {}; }
+  const k = parseLink(r);
+  l.linkAt = Date.now();
+  l.linkLast = { link: k.link, granted: k.granted };
+  return l.linkLast;
+}
+
+class UsbLink {
+  async ng(payload) {
+    const p = Uint8Array.from(payload), f = new Uint8Array(4 + p.length);
+    f.set([0x4e, 0x47, p.length & 0xff, p.length >> 8]); f.set(p, 4);
+    await this.write(f, ngName(p));
+  }
+  // a reply, 64 bytes starting with the three letters that say what it is
+  gotReply(d) {
+    const magic = String.fromCharCode(d[0], d[1], d[2]);
+    rx(d, { STA: "status", BAT: "battery", PIN: "pin", SLT: "slots" }[magic] || "report");
+    const w = this.waiter;
+    if (w && magic === w.magic) { this.waiter = null; w.done(d); }
+  }
+  // Done once the reply is in AND the write itself has finished: over Bluetooth
+  // the badge notifies the reply before it confirms the write, and starting the
+  // next command in that gap fails with "GATT operation already in progress".
+  query(payload, magic) {
+    return new Promise((res, rej) => {
+      let reply = null, written = false;
+      const t = setTimeout(() => {
+        this.waiter = null;
+        const e = new Error("no reply (needs the patched firmware)"); e.name = "TimeoutError"; rej(e);
+      }, this.replyMs || 1000);
+      const finish = () => { if (reply && written) { clearTimeout(t); res(reply); } };
+      this.waiter = { magic, done: d => { reply = d; finish(); } };
+      this.ng(payload).then(() => { written = true; finish(); },
+                            e => { clearTimeout(t); this.waiter = null; rej(e); });
+    });
+  }
+  async status() {
+    return { ...parseStatus(await this.query([CMD_MISC, MISC_STATUS], "STA")), ...await this.pinInfo(),
+             ...await chipTemp(this), ...await linkInfo(this) };
+  }
+  // slot 0-7: show it now; no slot: only ask. -> { result: 0 | "empty" | "busy", filled: [0-based] }
+  // Throws TimeoutError on firmware before 1.5.0.
+  async showSlot(slot) {
+    const r = await this.query([CMD_MISC, MISC_SLOT, ...(slot == null ? [] : [slot])], "SLT");
+    return { result: { 0: 0, 0xff: "empty", 0xfc: "busy" }[r[3]] ?? r[3],
+             filled: [0, 1, 2, 3, 4, 5, 6, 7].filter(i => r[4] >> i & 1) };
+  }
+  // firmware before 1.4.0 doesn't answer: no PIN fields then
+  // (asked once per link, so the keep-alive ping doesn't wait 1 s each time)
+  async pinInfo() {
+    if (this.noPin) return {};
+    try {
+      const r = await this.query([CMD_MISC, MISC_PIN], "PIN");
+      const v = new DataView(r.buffer, r.byteOffset, r.byteLength);
+      return { pin: v.getUint32(3, true), bleSecurity: !!r[7], bonds: r[8] };
+    } catch { this.noPin = true; return {}; }
+  }
+  yearByte() { return new Date().getFullYear() % 100; }
+}
+
+class HidLink extends UsbLink {
+  constructor(dev) { super(); this.dev = dev; this.kind = "usb"; this.waiter = null; this.onReport = this.onReport.bind(this); }
+  async open() {
+    if (!this.dev.opened) await this.dev.open();
+    this.dev.addEventListener("inputreport", this.onReport);
+  }
+  async close() { this.dev.removeEventListener("inputreport", this.onReport); try { await this.dev.close(); } catch {} }
+  get name() { return this.dev.productName || "USB badge"; }
+  // HID OUT reports are a fixed 64 bytes, report ID 0 in front
+  async write(data, label) {
+    const n = Math.ceil(data.length / 64);
+    for (let i = 0; i < data.length; i += 64) {
+      const c = new Uint8Array(64); c.set(data.subarray(i, i + 64));
+      await withTimeout(this.dev.sendReport(0, c), 2000, "USB write");
+      tx(c, n > 1 ? `${label} ${i / 64 + 1}/${n}` : label);
+    }
+  }
+  onReport(e) { this.gotReply(new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength)); }
+  async upload(pkt) {
+    const p = new Uint8Array(Math.ceil(pkt.length / 64) * 64); p.set(pkt);
+    await this.write(p, "upload");
+  }
+}
+
+// The badge's second USB interface, a COM port. Only the toolkit firmware has
+// one that can be opened on Windows (1.3.0 and later), and it is the same
+// speed as HID. Frames go out as a plain byte stream, unpadded.
+class SerialLink extends UsbLink {
+  constructor(port) { super(); this.dev = this.port = port; this.kind = "serial"; this.waiter = null; this.buf = new Uint8Array(0); }
+  get name() {
+    const i = this.port.getInfo ? this.port.getInfo() : {};
+    return i.usbProductId ? `badge ${hex4(i.usbVendorId)}:${hex4(i.usbProductId)}` : "serial badge";
+  }
+  async open() {
+    // the baud rate is ignored by the badge, but Web Serial insists on one
+    try { await withTimeout(this.port.open({ baudRate: 115200 }), 4000, "serial open"); }
+    catch (e) { if (e.name !== "InvalidStateError") throw e; }  // already open
+    this.reader = this.port.readable.getReader();
+    this.writer = this.port.writable.getWriter();
+    this.pump();
+  }
+  async close() {
+    this.closing = true;
+    try { await this.reader.cancel(); } catch {}
+    try { this.reader.releaseLock(); } catch {}
+    try { this.writer.releaseLock(); } catch {}
+    try { await this.port.close(); } catch {}
+  }
+  async pump() {
+    try {
+      for (;;) {
+        const { value, done } = await this.reader.read();
+        if (done) break;
+        this.feed(value);
+      }
+    } catch {}  // the port went away mid-read
+    if (!this.closing && link === this) lost("serial port closed");
+  }
+  // CDC is a byte stream: a reply can arrive split, or two can arrive together
+  feed(chunk) {
+    const b = new Uint8Array(this.buf.length + chunk.length);
+    b.set(this.buf); b.set(chunk, this.buf.length);
+    this.buf = b;
+    while (this.buf.length >= 64) {
+      this.gotReply(this.buf.subarray(0, 64));
+      this.buf = this.buf.slice(64);
+    }
+  }
+  async write(data, label) {
+    await withTimeout(this.writer.write(data), 2000, "serial write");
+    tx(data, label);
+  }
+  async upload(pkt) {
+    // Unpadded, unlike HID: the firmware stores exactly what arrives. The
+    // "wang" header has to start a fresh USB packet, so let whatever was
+    // written just before go out first.
+    await sleep(50);
+    await this.write(pkt, "upload");
+  }
+}
+
+const hex4 = n => (n ?? 0).toString(16).padStart(4, "0");
+const U = n => BluetoothUUID.canonicalUUID(n);
+const pinRefused = e => e.name === "SecurityError" || /authori|authenti|insufficient|security/i.test(e.message);
+const PIN_HINT = "the badge wants its Bluetooth PIN: pair this device in its Bluetooth settings " +
+                 "(Windows shows an “Add device” notification), then reconnect";
+const dvBytes = v => new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+class BleLink {
+  constructor(dev) { this.dev = dev; this.kind = "ble"; this.waiter = null; this.replyMs = 2500; }
+  get name() { return this.dev.name || "BLE badge"; }
+  // connect + service discovery under one deadline: right after a reboot Windows can
+  // stall in getPrimaryService forever, not just in connect()
+  async open() {
+    try { await withTimeout(this._open(), 12000, "Bluetooth connect"); }
+    catch (e) { try { this.dev.gatt.disconnect(); } catch {} throw e; }
+    // nice to have; never let it block or fail the connect. But the badge refuses
+    // it like every write while its PIN is required and this device isn't paired,
+    // and battery reads still work then, so this is where that shows up first.
+    // attach() waits for this (bounded by the timeouts inside) before asking for
+    // replies, which arrive on these notifications
+    this.listening$ = this._listen().catch(e => {
+      if (!pinRefused(e)) return;
+      this.pinNeeded = true;
+      log(PIN_HINT);
+      refreshUi();
+    });
+  }
+  // f056 notifies the 1-byte ng status after each command (shows up as RX in the
+  // monitor) and, from firmware 1.5.0, the 64-byte replies: in one piece with an MTU
+  // of 67 or more (1.7.0, and the fastble builds before it), in equal parts of 2+
+  // bytes with a smaller MTU
+  async _listen() {
+    if (!this.ngc) return;
+    const n = await withTimeout(this.ngc.service.getCharacteristic(U(0xf056)), 5000, "notify");
+    this.rbuf = [];
+    n.addEventListener("characteristicvaluechanged", e => {
+      const d = new Uint8Array(dvBytes(e.target.value));
+      if (d.length < 2) return rx(d, "ng ack");
+      if (!this.rbuf.length && !/^[A-Z]{3}$/.test(String.fromCharCode(d[0], d[1], d[2]))) return rx(d, "notify");
+      this.rbuf.push(...d);
+      if (this.rbuf.length >= 64) { const r = Uint8Array.from(this.rbuf.slice(0, 64)); this.rbuf = []; this.gotReply(r); }
+    });
+    await withTimeout(n.startNotifications(), 5000, "notify");
+    this.listening = true;
+  }
+  async _open() {
+    const g = await this.dev.gatt.connect();
+    this.legacy = await (await g.getPrimaryService(U(0xfee0))).getCharacteristic(U(0xfee1));
+    try { this.ngc = await (await g.getPrimaryService(U(0xf055))).getCharacteristic(U(0xf057)); } catch { this.ngc = null; }
+    try { this.batt = await (await g.getPrimaryService(U(0x180f))).getCharacteristic(U(0x2a19)); } catch { this.batt = null; }
+    try {
+      const fw = await (await g.getPrimaryService(U(0x180a))).getCharacteristic(U(0x2a26));
+      this.fw = new TextDecoder().decode(await fw.readValue()).split("\0")[0];
+    } catch { this.fw = "?"; }
+  }
+  async close() { try { this.dev.gatt.disconnect(); } catch {} }
+  async ng(payload) {
+    if (!this.ngc) throw new Error("this badge has no ng service (factory firmware?)");
+    const p = Uint8Array.from(payload);
+    await this.write(this.ngc, p);
+    tx(p, ngName(p));
+  }
+  // A badge with its PIN required refuses writes until this device has paired
+  // (ATT error 5). That isn't a lost link, so don't let it look like one.
+  async write(c, p) {
+    try { await withTimeout(c.writeValueWithResponse(p), 3000, "Bluetooth write"); }
+    catch (e) {
+      if (pinRefused(e)) {
+        this.pinNeeded = true; refreshUi();
+        const err = new Error(PIN_HINT);
+        err.name = "PinError";
+        throw err;
+      }
+      throw e;
+    }
+    if (this.pinNeeded) { this.pinNeeded = false; refreshUi(); }  // paired in the meantime
+  }
+  // the full status from firmware 1.5.0 on; before that (no reply on f056) only the
+  // battery level. Asked until the first miss, unless an answer came on this link before.
+  async status() {
+    if (this.listening && !this.noSta) {
+      let s;
+      try { s = parseStatus(await this.query([CMD_MISC, MISC_STATUS], "STA")); this.gotSta = true; }
+      catch (e) { if (e.name !== "TimeoutError" || this.gotSta) throw e; this.noSta = true; }
+      if (s) return { ...s, ...await chipTemp(this), ...await linkInfo(this) };
+    }
+    const s = { firmware: this.fw };
+    if (this.batt) {
+      tx([], "read battery");
+      const v = await withTimeout(this.batt.readValue(), 2000, "Bluetooth read");
+      rx(dvBytes(v), "battery");
+      s.pct = v.getUint8(0);
+    }
+    return s;
+  }
+  async upload(pkt) {
+    const p = new Uint8Array(Math.ceil(pkt.length / 16) * 16); p.set(pkt);
+    for (let i = 0, n = p.length / 16; i < p.length; i += 16) {
+      await this.write(this.legacy, p.subarray(i, i + 16));
+      tx(p.subarray(i, i + 16), `upload ${i / 16 + 1}/${n}`);
+    }
+    // the firmware takes its clock from the header only when the transfer ends, so correct it
+    if (this.ngc) await this.ng(timePayload());
+  }
+  yearByte() { return new Date().getFullYear() & 0xff; }
+}
+for (const m of ["gotReply", "query", "showSlot"]) BleLink.prototype[m] = UsbLink.prototype[m];
+
+// ---------------------------------------------------------------- state
+
+const KIND = { usb: "USB HID", serial: "USB serial", ble: "Bluetooth" };
+const KIND_SHORT = { usb: "HID", serial: "COM", ble: "BT" };
+const onUsb = l => l && l.kind !== "ble";   // HID or serial: a cable, not Bluetooth
+
+let link = null, custom = false, status = {}, busy = Promise.resolve();
+let filled = null;             // filled slot numbers (0-based) from the 'SLT' reply; null = unknown / old firmware
+let rebootPending = false;
+let lastDev = null;            // {kind, dev} of the badge to reconnect to
+let isLost = false, reconnecting = false, attaching = false, inFlight = 0, misses = 0;
+
+// errors that mean the badge is gone, not that it disliked a command
+const linkError = e => ["TimeoutError", "NetworkError", "InvalidStateError", "NotFoundError"].includes(e.name);
+
+// one badge operation at a time: HID replies and GATT writes must not interleave
+function run(label, fn) {
+  const p = busy.then(async () => {
+    if (!link) throw new Error("not connected");
+    inFlight++;
+    try { return await fn(link); } finally { inFlight--; }
+  });
+  busy = p.catch(() => {});
+  p.catch(e => {
+    if (label) log(label + ": " + e.message);
+    if (label && linkError(e)) lost(e.message);
+  });
+  return p;
+}
+
+async function attach(l) {
+  slotWant = slotShown = null;
+  if (attaching) return;
+  attaching = true; refreshUi();
+  try {
+    if (link) { const old = link; link = null; await old.close(); }
+    await l.open();
+    // Ask everything before publishing the link: the keep-alive ping and the
+    // buttons only start once `link` is set, so nothing else writes meanwhile
+    // (two Bluetooth writes at once fail with "GATT operation already in progress").
+    // Over Bluetooth, replies need the f056 notifications running first.
+    if (l.listening$) await l.listening$;
+    let st = {}, cust = false, fil = null;
+    try { st = await l.status(); cust = l.kind === "ble" ? !!l.ngc : true; } catch {}
+    if (cust) try { fil = (await l.showSlot()).filled; } catch {}
+    link = l; isLost = false; misses = 0;
+    lastDev = { kind: l.kind, dev: l.dev };
+    status = st; custom = cust; filled = fil;
+    $("showHint").textContent = "";
+    log(`connected: ${l.name} over ${KIND[l.kind]}${custom ? "" : " (text/image only)"}`);
+    if (custom) afterConnect(l);
+    if (l.kind === "ble")
+      l.dev.addEventListener("gattserverdisconnected", () => { if (link === l) lost("Bluetooth link dropped"); }, { once: true });
+  } finally { attaching = false; refreshUi(); }
+}
+
+// Like badgetool: set the clock on every connect, to the millisecond. Then load
+// the badge's messages, unless the list has edits that weren't sent yet.
+function afterConnect(l) {
+  run(null, async k => { if (k === l) await k.ng(timePayload()); }).catch(() => {});
+  run(null, async k => {
+    if (k !== l || !canRead(k)) return;
+    if (dirty) { log("your list has unsent changes, so the badge's messages weren't loaded: Read from badge loads them"); return; }
+    await readFromBadge(k, true);
+  }).catch(() => {});
+  run(null, async k => {
+    if (k !== l || !custom || k.noOvRead) return;
+    if (ovDirty) { log("your overlay has unsent changes, so the badge's wasn't loaded: Read loads it"); return; }
+    await ovFromBadge(k, true);
+  }).catch(() => {});
+}
+
+async function lost(reason) {
+  if (!link || rebootPending) return;
+  const l = link;
+  link = null; custom = false; status = {}; isLost = true; stopLive();
+  log("badge lost: " + reason);
+  refreshUi();
+  try { await l.close(); } catch {}
+  if (watch) autoReconnect();
+}
+
+async function reconnect() {
+  if (!lastDev || link) return;
+  if (lastDev.kind === "usb") {
+    const ds = await navigator.hid.getDevices();
+    const d = ds.find(d => d === lastDev.dev)
+      || ds.find(d => d.vendorId === VID && d.productId === PID && d.collections.some(c => c.usagePage === 0xff00));
+    if (!d) throw new Error("not on USB");
+    await attach(new HidLink(d));
+  } else if (lastDev.kind === "serial") {
+    // after a reboot the same device comes back as a fresh port object
+    const ps = await navigator.serial.getPorts();
+    const isBadge = p => { const i = p.getInfo(); return i.usbVendorId === VID && i.usbProductId === PID; };
+    const port = ps.find(p => p === lastDev.dev && p.readable !== undefined) || ps.find(isBadge);
+    if (!port) throw new Error("no badge serial port");
+    await attach(new SerialLink(port));
+  } else {
+    await attach(new BleLink(lastDev.dev));
+  }
+  if (!link) throw new Error("no luck");
+}
+
+// keep trying for ~2 minutes; the button retries any time. -> true once connected
+async function autoReconnect(force) {
+  if (reconnecting) return false;
+  reconnecting = true; refreshUi();
+  try {
+    for (let i = 0; i < 24 && !link && (watch || force) && lastDev; i++) {
+      try { await reconnect(); } catch { await sleep(5000); }
+    }
+  } finally { reconnecting = false; refreshUi(); }
+  if (!link && isLost) log("still gone; switch it on / back in range and hit Reconnect");
+  return !!link;
+}
+
+async function detach() {
+  // a stream left on hides the slots until the next reboot or the menu
+  if (live && link) await run("live off", liveOff).catch(() => {});
+  stopLive();
+  lastDev = null; isLost = false;
+  if (link) { const l = link; link = null; await l.close(); }
+  custom = false; status = {}; refreshUi();
+}
+
+async function connectUsb() {
+  if (!navigator.hid) return log("WebHID isn't available here: use desktop Chrome or Edge");
+  const devs = await navigator.hid.requestDevice({ filters: [{ vendorId: VID, productId: PID }] });
+  const d = devs.find(d => d.collections.some(c => c.usagePage === 0xff00)) || devs[0];
+  if (d) await attach(new HidLink(d)).catch(e => log("USB: " + e.message));
+}
+
+async function connectSerial() {
+  if (!navigator.serial) return log("Web Serial isn't available here: use desktop Chrome or Edge");
+  const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: VID, usbProductId: PID }] });
+  await attach(new SerialLink(port)).catch(e => log("serial: " + e.message +
+    " — a port that can be opened on Windows needs firmware 1.3.0 or later"));
+}
+
+async function connectBle() {
+  if (!navigator.bluetooth) return log("Web Bluetooth isn't available here: use Chrome or Edge (https or localhost)");
+  const dev = await navigator.bluetooth.requestDevice({
+    filters: [{ services: [0xf055] }, { services: [0xfee0] }, { name: "LED Badge Magic" }, { namePrefix: "LSLED" }],
+    optionalServices: [0xf055, 0xfee0, 0x180f, 0x180a],
+  });
+  log("connecting to " + (dev.name || dev.id) + " …");
+  await attach(new BleLink(dev)).catch(e => log("Bluetooth: " + e.message));
+}
+
+// after a reboot: USB re-enumerates (~15 s), BLE needs a fresh GATT connect.
+// Only the reset goes through the command queue; the waiting happens outside it.
+async function rebootAndRestore(l) {
+  rebootPending = true;
+  try { await l.ng([CMD_POWER, 2]); } catch {}  // the link may drop before the ack
+  log("badge rebooting …");
+  stopLive();
+  link = null; refreshUi();
+  if (l.kind === "ble") bleComeBack(l);
+  else await l.close();  // the 'connect' handler below re-attaches and restores the clock
+}
+
+async function bleComeBack(l) {
+  await l.close();
+  await sleep(6000);
+  rebootPending = false; isLost = true;
+  if (await autoReconnect(true)) {
+    await run("time", k => k.ng(timePayload())).catch(() => {});
+    log("back up, clock restored");
+  }
+}
+
+if (navigator.hid) {
+  navigator.hid.addEventListener("connect", async e => {
+    const d = e.device;
+    if (link || d.vendorId !== VID || d.productId !== PID) return;
+    if (lastDev && lastDev.kind !== "usb") return;  // don't hijack a Bluetooth or serial session
+    await sleep(1000);
+    if (link) return;
+    await attach(new HidLink(d)).catch(err => log("USB: " + err.message));
+    if (rebootPending && custom) {
+      await run("time", l => l.ng(timePayload())).catch(() => {});
+      log("back up, clock restored");
+    }
+    rebootPending = false;
+  });
+  navigator.hid.addEventListener("disconnect", e => {
+    if (link && link.kind === "usb" && link.dev === e.device) lost("USB badge unplugged");
+  });
+  // reconnect silently to a badge this page was allowed to use before
+  navigator.hid.getDevices().then(ds => {
+    const d = ds.find(d => d.vendorId === VID && d.productId === PID && d.collections.some(c => c.usagePage === 0xff00));
+    if (d && !link) attach(new HidLink(d)).catch(() => {});
+  });
+}
+
+if (navigator.serial) {
+  navigator.serial.addEventListener("connect", async e => {
+    if (link || !lastDev || lastDev.kind !== "serial") return;
+    const i = e.target.getInfo();
+    if (i.usbVendorId !== VID || i.usbProductId !== PID) return;
+    await sleep(1000);
+    if (link) return;
+    await attach(new SerialLink(e.target)).catch(err => log("serial: " + err.message));
+    if (rebootPending && custom) {
+      await run("time", l => l.ng(timePayload())).catch(() => {});
+      log("back up, clock restored");
+    }
+    rebootPending = false;
+  });
+  navigator.serial.addEventListener("disconnect", e => {
+    if (link && link.kind === "serial" && link.port === e.target) lost("badge unplugged");
+  });
+}
+
+// keep-alive: ping every 2 s (status over USB, battery read over Bluetooth); two misses = lost.
+// Off: refresh the status every 6 s without judging. Skipped while anything else is talking.
+let watch = true, tickN = 0;
+setInterval(() => {
+  tickN++;
+  if (!link || rebootPending || inFlight || live) return;
+  if (onUsb(link) && !custom) return;  // factory firmware never answers
+  if (!watch && tickN % 3) return;
+  run(null, async l => { status = await l.status(); misses = 0; refreshUi(); }).catch(e => {
+    if (!watch || !linkError(e)) return;
+    if (++misses >= 2) lost("no answer to keep-alive ping");
+  });
+}, 2000);
+
+// ---------------------------------------------------------------- UI: status + settings
+
+function stat(label, value) { return `<div class="stat"><b>${value}</b><span>${label}</span></div>`; }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+
+function batteryPct(mv) { return Math.max(0, Math.min(100, Math.round((mv - 3300) / 9))); }
+
+function refreshUi() {
+  const c = $("conn");
+  if (link) { c.textContent = `${link.name} · ${KIND_SHORT[link.kind]}`; c.className = "pill ok"; }
+  else if (rebootPending) { c.textContent = "rebooting…"; c.className = "pill warn"; }
+  else if (reconnecting || attaching) { c.textContent = "reconnecting…"; c.className = "pill warn"; }
+  else if (isLost) { c.textContent = "badge lost"; c.className = "pill bad"; }
+  else { c.textContent = "not connected"; c.className = "pill"; }
+  $("btnRe").hidden = !!link || !lastDev || rebootPending;
+  $("btnRe").disabled = reconnecting || attaching;
+  $("btnWatch").classList.toggle("on", watch);
+  $("btnDisc").disabled = !link;
+  $("btnSend").disabled = !link;
+  $("btnPadSend").disabled = !link;
+  $("btnLive").disabled = !link || !custom;
+  document.querySelectorAll("[data-need=custom], #bright button, #splash button, #bleOn button")
+    .forEach(b => b.disabled = !link || !custom);
+  const pinOk = !!link && onUsb(link) && status.pin != null;
+  document.querySelectorAll("[data-need=pin], #bleSec button").forEach(b => b.disabled = !pinOk);
+  document.querySelectorAll("[data-need=read]").forEach(b => b.disabled = !canRead(link));
+  document.querySelectorAll("[data-need=overlay]").forEach(b => b.disabled = !link || !custom);
+  $("pinIn").disabled = !pinOk;
+  $("pinHint").textContent = !link || pinOk ? "(USB only)"
+    : onUsb(link) ? "(needs firmware 1.4.0)" : "(change it over USB)";
+
+  const s = status, st = [];
+  if (link) {
+    if (s.mv != null) st.push(stat(s.charging ? "battery · charging" : "battery", `${batteryPct(s.mv)} % <small>${(s.mv / 1000).toFixed(2)} V</small>`));
+    else if (s.pct != null) st.push(stat("battery", s.pct + " %"));
+    if (s.time) st.push(stat("badge clock", s.time.slice(11)));
+    if (s.chipC != null) st.push(stat("chip temp", `${s.chipC.toFixed(1)} °C`));
+    if (s.mode) st.push(stat("showing", s.streaming ? "live picture" : s.chargingScreen ? "charging screen" : s.mode));
+    if (s.bleName) st.push(stat("Bluetooth name", esc(s.bleName)));
+    if (s.firmware) st.push(stat("firmware", esc(s.firmware)));
+    if (link.kind === "ble" && link.pinNeeded) st.push(stat("Bluetooth PIN", '<small>needed: pair this device first</small>'));
+    else if (link.kind === "ble" && custom && s.mv == null) st.push(stat("more", '<small>clock & settings over Bluetooth need firmware 1.5.0</small>'));
+  }
+  $("stats").innerHTML = st.join("");
+  $("showBox").hidden = !link || !custom || filled == null;
+  $("showSlot").querySelectorAll("button").forEach(b => {
+    b.disabled = !filled || !filled.includes(+b.dataset.v);
+    b.title = b.disabled ? "empty" : "show slot " + (+b.dataset.v + 1);
+  });
+  setSeg("bright", s.brightness);
+  setSeg("splash", s.splashMs == null ? null : s.splashMs ? 1 : 0);
+  setSeg("bleOn", s.bleAlwaysOn == null ? null : s.bleAlwaysOn ? 1 : 0);
+  const cs = $("chgScr");
+  cs.disabled = !link || !custom || s.chargingScreenS == null;
+  cs.title = link && custom && s.chargingScreenS == null ? "needs firmware 1.3.0"
+    : "what the badge shows first when it boots: battery and charging, for this long";
+  if (s.chargingScreenS != null && document.activeElement !== cs) {
+    const v = String(s.chargingScreenS);
+    if (![...cs.options].some(o => o.value === v))  // set elsewhere, e.g. badgetool: slot it in by size
+      cs.add(new Option(v + " s", v), [...cs.options].find(o => +o.value > +v));
+    cs.value = v;
+  }
+  setSeg("bleSec", s.pin == null ? null : s.bleSecurity ? 1 : 0);
+  if (s.pin != null && document.activeElement !== $("pinIn")) $("pinIn").value = String(s.pin).padStart(6, "0");
+  $("bondInfo").textContent = s.bonds == null ? "" : `${s.bonds} device${s.bonds === 1 ? "" : "s"} paired`;
+  if (s.bleName && document.activeElement !== $("bleName")) $("bleName").value = s.bleName;
+  refreshLink(s);
+}
+
+const LINK_INPUTS = ["lkMin", "lkMax", "lkLat", "lkTo", "lkAdvMin", "lkAdvMax", "lkTx"];
+for (const d of TX_LEVELS) $("lkTx").add(new Option((d > 0 ? "+" : "") + d + " dBm", d));
+$("lkTx").value = LINK_DEFAULT.txDbm;
+let linkEdited = false;  // the fields hold something not applied yet: don't overwrite it
+// the timeout has to be longer than (1 + latency) x max interval x 2
+function linkToMin() {
+  const mx = parseFloat($("lkMax").value), lat = parseInt($("lkLat").value, 10);
+  if (isFinite(mx) && isFinite(lat)) $("lkToMin").textContent = fmt((1 + lat) * mx * 2 / 1000);
+}
+LINK_INPUTS.forEach(id => $(id).addEventListener("input", () => { linkEdited = true; linkToMin(); }));
+const fmt = x => String(+x.toFixed(3));
+
+function showLinkFields(k) {
+  $("lkMin").value = fmt(k.connMin * 1.25); $("lkMax").value = fmt(k.connMax * 1.25);
+  $("lkLat").value = k.latency; $("lkTo").value = fmt(k.timeout / 100);
+  $("lkAdvMin").value = fmt(k.advMin * 0.625); $("lkAdvMax").value = fmt(k.advMax * 0.625);
+  $("lkTx").value = k.txDbm;
+  linkToMin();
+}
+function refreshLink(s) {
+  const ok = !!link && custom && !!s.link;
+  LINK_INPUTS.forEach(id => $(id).disabled = !ok);
+  document.querySelectorAll("[data-need=link], #linkPreset button").forEach(b => b.disabled = !ok);
+  $("linkHint").textContent = !link || ok ? "" : custom ? "(needs firmware 1.7.0)" : "";
+  if (!s.link) { $("linkGranted").textContent = ""; setSeg("linkPreset", null); return; }
+  if (!linkEdited) showLinkFields(s.link);
+  const p = Object.entries(LINK_PRESETS).find(([, v]) => v[0] === s.link.connMin && v[1] === s.link.connMax);
+  $("linkPreset").querySelectorAll("button").forEach(b => b.classList.toggle("on", !!p && b.dataset.v === p[0]));
+  const g = s.granted;
+  $("linkGranted").textContent = g
+    ? `connected now: ${fmt(g.interval * 1.25)} ms, latency ${g.latency}, timeout ${fmt(g.timeout / 100)} s`
+    : link && link.kind === "ble" ? "" : "nothing connected over Bluetooth";
+}
+
+// The fields in Bluetooth units, or an error text (the firmware's ble_link_check()).
+function readLinkFields() {
+  const units = (id, step, unit = "ms") => {
+    const x = parseFloat($(id).value), u = Math.round(x / step);
+    const name = { lkMin: "connection interval", lkMax: "connection interval", lkTo: "supervision timeout",
+                   lkAdvMin: "advertising interval", lkAdvMax: "advertising interval" }[id];
+    if (!isFinite(x)) throw `${name}: empty or not a number`;
+    if (Math.abs(u * step - x) > 1e-6) throw `${name}: ${$(id).value} is not a multiple of ${step} ${unit}`;
+    return u;
+  };
+  try {
+    const k = { connMin: units("lkMin", 1.25), connMax: units("lkMax", 1.25), latency: +$("lkLat").value,
+                timeout: units("lkTo", 0.01, "s"),
+                advMin: units("lkAdvMin", 0.625), advMax: units("lkAdvMax", 0.625), txDbm: +$("lkTx").value };
+    if (!(6 <= k.connMin && k.connMin <= k.connMax && k.connMax <= 3200)) return "connection interval: 7.5 ms to 4 s, min not above max";
+    if (!(Number.isInteger(k.latency) && k.latency >= 0 && k.latency <= 499)) return "latency: 0 to 499";
+    if (!(k.timeout >= 10 && k.timeout <= 3200)) return "timeout: 0.1 to 32 s";
+    if (k.timeout * 4 <= (1 + k.latency) * k.connMax)
+      return `timeout must be longer than (1 + latency) x max interval x 2 = ${fmt((1 + k.latency) * k.connMax * 2.5 / 1000)} s`;
+    if (!(32 <= k.advMin && k.advMin <= k.advMax && k.advMax <= 16384)) return "advertising: 20 ms to 10.24 s, min not above max";
+    return k;
+  } catch (e) { return e; }
+}
+
+async function applyLink(k, label) {
+  const u16 = x => [x & 0xff, x >> 8];
+  const payload = [CMD_MISC, MISC_LINK, ...u16(k.connMin), ...u16(k.connMax), ...u16(k.latency),
+                   ...u16(k.timeout), ...u16(k.advMin), ...u16(k.advMax), k.txDbm & 0xff];
+  await run(label, async l => {
+    const oldTx = status.link ? status.link.txDbm : k.txDbm;
+    const r = parseLink(await l.query(payload, "LNK"));
+    if (r.result !== 0) { log("the badge refused it: " + r.result); return; }
+    await l.ng([CMD_SAVE]); await sleep(1000);
+    linkEdited = false;
+    if (k.txDbm !== oldTx) {
+      // The radio power reaches the advertising only after a restart: the
+      // Bluetooth library keeps the value it read when Bluetooth started.
+      log(label + " saved; restarting the badge for the new radio power");
+      await rebootAndRestore(l);
+      return;
+    }
+    l.linkAt = 0;  // ask again now: the client has answered the new interval by then
+    log(label + " saved");
+    try { status = await l.status(); } catch {}
+    refreshUi();
+  }).catch(() => {});
+}
+$("btnLink").onclick = () => {
+  const k = readLinkFields();
+  if (typeof k === "string") return log("Bluetooth link: " + k);
+  applyLink(k, `Bluetooth link ${fmt(k.connMin * 1.25)}-${fmt(k.connMax * 1.25)} ms`);
+};
+$("btnLinkDef").onclick = () => { showLinkFields(LINK_DEFAULT); applyLink(LINK_DEFAULT, "Bluetooth link defaults"); };
+$("linkPreset").onclick = e => {
+  const v = e.target.dataset.v;
+  if (!v || !status.link) return;
+  const k = { ...status.link, connMin: LINK_PRESETS[v][0], connMax: LINK_PRESETS[v][1] };
+  if (k.timeout * 4 <= (1 + k.latency) * k.connMax) k.timeout = LINK_DEFAULT.timeout;
+  showLinkFields(k);
+  applyLink(k, `Bluetooth link ${v}`);
+};
+
+function setSeg(id, v) { $(id).querySelectorAll("button").forEach(b => b.classList.toggle("on", v != null && +b.dataset.v === +v)); }
+
+async function saveSetting(label, payload, reboot) {
+  await run(label, async l => {
+    await l.ng(payload); await sleep(200);
+    await l.ng([CMD_SAVE]); await sleep(1000);
+    log(label + " saved");
+    if (reboot) await rebootAndRestore(l);
+    else { try { status = await l.status(); } catch {} refreshUi(); }
+  }).catch(() => {});  // run() already logged it
+}
+
+$("bright").onclick = e => { const v = e.target.dataset.v; if (v != null) { status.brightness = +v; refreshUi(); saveSetting("brightness " + v, [CMD_MISC, MISC_BRIGHTNESS, +v]); } };
+$("splash").onclick = e => { const v = e.target.dataset.v; if (v != null) saveSetting("startup animation", [CMD_MISC, MISC_SPLASH, +v ? 50 : 0, 0]); };
+$("chgScr").onchange = e => {
+  const v = +e.target.value;
+  status.chargingScreenS = v;
+  e.target.blur();
+  saveSetting("charging screen " + (v === 0 ? "off" : v === 255 ? "until a button" : v + " s"),
+              [CMD_MISC, MISC_CHARGING, v]);
+};
+$("bleOn").onclick =e => { const v = e.target.dataset.v; if (v != null) saveSetting("Bluetooth always-on " + (+v ? "on" : "off"), [CMD_BLE, 0, +v], true); };
+$("btnName").onclick = () => {
+  const n = $("bleName").value.trim();
+  if (!n || !/^[\x20-\x7e]{1,20}$/.test(n)) return log("name: 1-20 plain ASCII characters");
+  saveSetting(`name "${n}"`, [CMD_BLE, 1, ...[...n].map(c => c.charCodeAt(0))], true);
+};
+// security, PIN and bonds are saved by the badge itself (no CMD_SAVE) and only over USB
+async function pinCommand(label, payload) {
+  await run(label, async l => {
+    await l.ng(payload); await sleep(1000);
+    log(label);
+    try { status = await l.status(); } catch {}
+    refreshUi();
+  }).catch(() => {});
+}
+$("bleSec").onclick = e => {
+  const v = e.target.dataset.v;
+  if (v != null) pinCommand(+v ? "Bluetooth PIN required: devices pair with it once" : "Bluetooth PIN off: anyone in range can connect",
+                            [CMD_MISC, MISC_SECURITY, +v]);
+};
+function setPin(n) {
+  if (!confirm(`Set the PIN to ${String(n).padStart(6, "0")}? Every paired device has to pair again ` +
+               "(remove the badge in its Bluetooth settings first).")) return;
+  pinCommand("PIN set, pairings removed", [CMD_MISC, MISC_PIN, n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, n >>> 24]);
+}
+$("btnPin").onclick = () => {
+  const t = $("pinIn").value.trim();
+  if (!/^[0-9]{6}$/.test(t)) return log("PIN: 6 digits (Bluetooth passkeys always have 6)");
+  setPin(+t);
+};
+$("btnPinRnd").onclick = () => setPin(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000);
+$("btnForget").onclick = () => {
+  if (confirm("Forget every paired device? They have to pair again with the PIN."))
+    pinCommand("paired devices forgotten", [CMD_MISC, MISC_FORGET_BONDS]);
+};
+for (let i = 0; i < 8; i++) $("showSlot").insertAdjacentHTML("beforeend", `<button data-v="${i}">${i + 1}</button>`);
+// Drag across the buttons and the badge follows your finger. At most 10 jumps a
+// second, and only ever the newest one: a fast swipe would otherwise queue a
+// command per button and the badge would still be working through them long
+// after you let go. The status read that follows a jump waits for the end.
+const SLOT_EVERY_MS = 100;
+let slotWant = null, slotShown = null, slotBusy = false, slotAt = 0, slotRest = false;
+
+// force: a fresh press always goes out, even for the slot we last sent. The
+// badge's own button steps slots too, so what we last sent is not where it is.
+// Repeats are only swallowed while the finger is sliding across the buttons.
+function wantSlot(n, force) {
+  if (n === slotWant && !force) return;
+  if (force) slotShown = null;
+  slotWant = n;
+  pumpSlot();
+}
+
+function pumpSlot() {
+  if (slotBusy || !link) return;
+  if (slotWant === null || slotWant === slotShown) return void restSlot();
+  const wait = SLOT_EVERY_MS - (Date.now() - slotAt);
+  if (wait > 0) return void setTimeout(pumpSlot, wait);
+  const n = slotWant;
+  slotShown = n; slotBusy = true; slotAt = Date.now();
+  run("show slot", async l => {
+    const r = await l.showSlot(n);
+    filled = r.filled;
+    $("showHint").textContent = r.result === 0 ? `slot ${n + 1}; the button steps on from there`
+      : r.result === "empty" ? `slot ${n + 1} is empty`
+      : r.result === "busy" ? "busy: a game, a live picture or switched off" : "badge said " + r.result;
+    refreshUi();
+  }).catch(() => {}).then(() => { slotBusy = false; pumpSlot(); });
+}
+
+// once the finger is up and the last jump is through, catch the status up
+function restSlot() {
+  if (!slotRest || slotBusy) return;
+  slotRest = false;
+  run(null, async l => { status = await l.status(); refreshUi(); }).catch(() => {});
+}
+
+{
+  const seg = $("showSlot");
+  const at = (x, y) => {
+    const el = document.elementFromPoint(x, y);
+    const b = el && el.closest && el.closest("#showSlot button");
+    return b && !b.disabled ? +b.dataset.v : null;
+  };
+  let dragging = false;
+  seg.addEventListener("pointerdown", e => {
+    const n = at(e.clientX, e.clientY);
+    if (n === null) return;
+    dragging = true; slotRest = true;
+    try { seg.setPointerCapture(e.pointerId); } catch {}
+    e.preventDefault();          // no text selection, no page scroll while dragging
+    wantSlot(n, true);
+  });
+  seg.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    const n = at(e.clientX, e.clientY);
+    if (n !== null) wantSlot(n);
+  });
+  const stop = e => {
+    if (!dragging) return;
+    dragging = false;
+    try { seg.releasePointerCapture(e.pointerId); } catch {}
+    pumpSlot();
+  };
+  seg.addEventListener("pointerup", stop);
+  seg.addEventListener("pointercancel", stop);
+  // a pointer press already did its work above; this is Enter or Space on a button
+  seg.onclick = e => { if (e.detail === 0 && e.target.dataset.v != null) { slotRest = true; wantSlot(+e.target.dataset.v, true); } };
+}
+$("btnTime").onclick = () => run("time", async l => { await l.ng(timePayload()); log("clock set"); });
+$("btnReboot").onclick = () => run("reboot", rebootAndRestore);
+$("btnOff").onclick = () => run("power off", async l => {
+  rebootPending = true;
+  try { await l.ng([CMD_POWER, 0]); } catch {}
+  log("badge switched off (top button switches it on)");
+  await l.close(); link = null; custom = false; status = {}; rebootPending = false; stopLive(); refreshUi();
+});
+$("btnUsb").onclick = () => connectUsb().catch(e => e.name !== "NotFoundError" && log(e.message));
+$("btnSerial").onclick = () => connectSerial().catch(e => e.name !== "NotFoundError" && log(e.message));
+$("btnBle").onclick = () => connectBle().catch(e => e.name !== "NotFoundError" && log(e.message));
+$("btnDisc").onclick = detach;
+$("btnTrafReset").onclick = () => traffic.reset();
+$("btnTrafLog").onclick = () => {
+  traffic.showLog = !traffic.showLog; store.set("trafLog", traffic.showLog);
+  $("btnTrafLog").classList.toggle("on", traffic.showLog); traffic.render();
+};
+$("btnRe").onclick = () => reconnect().catch(e => { log("reconnect: " + e.message); refreshUi(); });
+$("btnWatch").onclick = () => {
+  watch = !watch; misses = 0; store.set("watch", watch); refreshUi();
+  log("keep-alive " + (watch ? "on" : "off"));
+  if (watch && isLost && !link) autoReconnect();
+};
+
+// ---------------------------------------------------------------- messages
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("badge." + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("badge." + k, JSON.stringify(v)); } catch {} },
+};
+let slots = store.get("slots", [{ text: "Hello!", font: "thin", mode: 0, speed: 4, blink: false, border: false }]);
+{ // the font used to be one for all slots
+  const f = store.get("font", "thin");
+  slots.forEach(s => { if (!FONTS.includes(s.font)) s.font = FONTS.includes(f) ? f : "thin"; });
+}
+let selected = 0;
+// edited since the last send or read: then connecting doesn't load the badge's messages over them
+let dirty = store.get("dirty", false);
+const setDirty = v => { dirty = v; store.set("dirty", v); };
+
+function slotData(s) {
+  // pixels are centred like badgetool does, unless center = false (exact, as read back)
+  if (s.pixels != null) return toBlocks(pixelRows(s.pixels), s.center !== false);
+  return textBlocks(s.text || " ", s.font || "thin");
+}
+
+// config.toml 'pixels': one line per row, '#' is lit, anything else dark.
+// Fewer than 11 rows are centred, like badgetool.py does it.
+function pixelRows(src) {
+  let lines = String(src).split("\n");
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  if (!lines.length) lines = [""];
+  lines = lines.slice(0, ROWS);
+  const w = Math.max(1, ...lines.map(l => l.length));
+  const img = lines.map(l => Array.from({ length: w }, (_, x) => l[x] === "#"));
+  const blank = () => Array(w).fill(false);
+  const top = (ROWS - img.length) >> 1;
+  return [...Array.from({ length: top }, blank), ...img,
+          ...Array.from({ length: ROWS - img.length - top }, blank)];
+}
+
+const padPixels = () => pad.map(r => r.map(v => v ? "#" : ".").join("")).join("\n");
+
+function renderSlots() {
+  const box = $("slots");
+  box.innerHTML = "";
+  slots.forEach((s, i) => {
+    const el = document.createElement("div");
+    el.className = "slot" + (i === selected ? " sel" : "");
+    const pix = s.pixels != null, img = !pix && !!s.image;
+    el.innerHTML = `<span class="n">${i + 1}</span>
+      <input type="text" value="${esc(pix || img ? "" : s.text || "")}" ${pix || img ? "disabled" : ""}
+             placeholder="${pix ? "a drawing, not text" : img ? "image " + esc(s.image) + " (not readable here)" : "text"}">
+      <button title="remove" ${slots.length < 2 ? "disabled" : ""}>✕</button>
+      <div class="opts">
+        ${pix ? '<button class="toPad" title="put this drawing on the draw pad">edit</button>' : ""}
+        ${pix || img ? '<button class="toText" title="drop the drawing and type text again">text</button>'
+                     : '<button class="toDraw" title="turn this text into a drawing on the draw pad">draw</button>'}
+        ${pix || img ? "" : `<select class="font" title="font">${FONTS.map(f => `<option value="${f}" ${f === s.font ? "selected" : ""}>${FONT_NAMES[f]}</option>`).join("")}</select>`}
+        <select class="mode">${SLOT_MODES.map((m, j) => `<option value="${j}" ${j === s.mode ? "selected" : ""}>${m}</option>`).join("")}</select>
+        <span>speed</span><input type="range" min="0" max="7" value="${s.speed}"><span>${s.speed}</span>
+        <label class="chk"><input type="checkbox" ${s.blink ? "checked" : ""}>blink</label>
+        <label class="chk"><input type="checkbox" ${s.border ? "checked" : ""}>border</label>
+      </div>`;
+    const [txt, del] = el.querySelectorAll(":scope > input, :scope > button");
+    const sel = el.querySelector("select.mode"), fsel = el.querySelector("select.font"), rng = el.querySelector("input[type=range]");
+    const [blink, border] = el.querySelectorAll("input[type=checkbox]");
+    const changed = () => { store.set("slots", slots); setDirty(true); select(i, false); };
+    el.addEventListener("focusin", () => select(i, true));
+    el.addEventListener("click", () => select(i, true));
+    txt.oninput = () => { s.text = txt.value; changed(); };
+    sel.onchange = () => { s.mode = +sel.value; changed(); };
+    if (fsel) fsel.onchange = () => { s.font = fsel.value; changed(); };
+    rng.oninput = () => { s.speed = +rng.value; rng.nextElementSibling.textContent = rng.value; changed(); };
+    blink.onchange = () => { s.blink = blink.checked; changed(); };
+    border.onchange = () => { s.border = border.checked; changed(); };
+    const btn = c => el.querySelector("." + c);
+    if (btn("toPad")) btn("toPad").onclick = ev => { ev.stopPropagation(); select(i, true); padFromSlot(i); };
+    if (btn("toDraw")) btn("toDraw").onclick = ev => { ev.stopPropagation(); textToDrawing(i); };
+    if (btn("toText")) btn("toText").onclick = ev => {
+      ev.stopPropagation();
+      delete s.pixels; delete s.image; delete s.invert; delete s.center;
+      store.set("slots", slots); setDirty(true); renderSlots(); select(i, false);
+      log(`slot ${i + 1} takes text again`);
+    };
+    del.onclick = ev => { ev.stopPropagation(); slots.splice(i, 1); selected = Math.min(selected, slots.length - 1); store.set("slots", slots); setDirty(true); renderSlots(); select(selected, false); };
+    box.appendChild(el);
+  });
+}
+
+function select(i, rerender) {
+  if (i !== selected) { selected = i; if (rerender) document.querySelectorAll(".slot").forEach((e, j) => e.classList.toggle("sel", j === i)); }
+  $("btnPadTo").textContent = "→ slot " + (selected + 1);
+  const s = slots[selected];
+  sim.set(blocksToRows(slotData(s)), s);
+}
+
+// The pad is 44 columns, a slot can be wider; put what fits on the pad.
+function padFromSlot(i) {
+  const rows = pixelRows(slots[i].pixels);
+  pad = Array.from({ length: ROWS }, (_, y) => Array.from({ length: COLS },
+        (_, x) => !!(rows[y] && rows[y][x])));
+  drawPad();
+  $("pad").scrollIntoView({ block: "center", behavior: "smooth" });
+  log(rows[0].length > COLS
+      ? `slot ${i + 1} is ${rows[0].length} columns wide; the pad holds the first ${COLS}`
+      : `slot ${i + 1} is on the draw pad; "→ slot ${i + 1}" puts it back`);
+}
+
+// Text becomes the very pixels it was showing, so the badge looks the same.
+function textToDrawing(i) {
+  const s = slots[i];
+  const rows = blocksToRows(textBlocks(s.text || " ", s.font || "thin"));
+  if (rows[0].length > COLS)
+    return log(`"${s.text}" is ${rows[0].length} columns wide, wider than the ${COLS}-column draw pad`);
+  s.pixels = rows.map(r => r.map(v => v ? "#" : ".").join("")).join("\n");
+  s.center = false;
+  store.set("slots", slots); setDirty(true); renderSlots(); select(i, false);
+  padFromSlot(i);
+}
+
+$("btnAdd").onclick = () => {
+  if (slots.length >= 8) return log("the badge has 8 slots");
+  slots.push({ text: "", font: slots[slots.length - 1]?.font || "thin", mode: 0, speed: 4, blink: false, border: false });
+  selected = slots.length - 1; store.set("slots", slots); setDirty(true); renderSlots(); select(selected, false);
+  document.querySelectorAll(".slot input[type=text]")[selected].focus();
+};
+$("btnPadTo").onclick = () => {
+  const s = slots[selected];
+  delete s.image; delete s.invert;
+  s.pixels = padPixels(); s.center = false;
+  store.set("slots", slots); setDirty(true); renderSlots(); select(selected, false);
+  log(`the drawing is slot ${selected + 1}` + (s.text ? `; its text "${s.text}" is kept` : ""));
+};
+
+// --- config.toml, the same file badgetool.py uploads
+
+// Enough TOML for that file: [[message]] tables holding strings (including the
+// ''' blocks 'pixels' uses), integers and booleans. Other tables are skipped.
+function parseToml(src) {
+  const lines = src.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const out = { message: [] };
+  let cur = out;  // top-level keys; a [table] we don't know swaps in a scratch one
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line || line[0] === "#") continue;
+    if (line.startsWith("[[")) {
+      const end = line.indexOf("]]");
+      if (end < 0) throw new Error(`line ${i + 1}: unfinished [[table]]`);
+      cur = {};
+      if (line.slice(2, end).trim() === "message") out.message.push(cur);
+      continue;
+    }
+    if (line[0] === "[") { cur = {}; continue; }
+    const eq = line.indexOf("=");
+    if (eq < 1) throw new Error(`line ${i + 1}: expected key = value`);
+    const v = tomlValue(line.slice(eq + 1).trim(), lines, i);
+    const key = line.slice(0, eq).trim().replace(/^["']|["']$/g, "");
+    if (!(cur === out && key === "message")) cur[key] = v.value;
+    i = v.line;
+  }
+  return out;
+}
+
+function tomlValue(rest, lines, i) {
+  const ml = rest.slice(0, 3);
+  if (ml === "'''" || ml === '"""') {
+    const body = rest.slice(3), first = body.indexOf(ml);
+    if (first >= 0) return { value: body.slice(0, first), line: i };
+    const parts = body === "" ? [] : [body];  // a newline right after the opener drops out
+    for (i++; i < lines.length; i++) {
+      const c = lines[i].indexOf(ml);
+      if (c < 0) { parts.push(lines[i]); continue; }
+      if (c > 0) parts.push(lines[i].slice(0, c));
+      return { value: parts.join("\n"), line: i };
+    }
+    throw new Error(`unfinished ${ml} string`);
+  }
+  if (rest[0] === "'") {
+    const end = rest.indexOf("'", 1);
+    if (end < 0) throw new Error("unfinished ' string");
+    return { value: rest.slice(1, end), line: i };
+  }
+  if (rest[0] === '"') {
+    let s = "", j = 1;
+    for (; j < rest.length && rest[j] !== '"'; j++) {
+      if (rest[j] !== "\\") { s += rest[j]; continue; }
+      const c = rest[++j];
+      if (c === "u") { s += String.fromCharCode(parseInt(rest.substr(j + 1, 4), 16)); j += 4; }
+      else s += c === "n" ? "\n" : c === "t" ? "\t" : c === "r" ? "\r" : c;
+    }
+    if (j >= rest.length) throw new Error('unfinished " string');
+    return { value: s, line: i };
+  }
+  const bare = rest.split("#")[0].trim();
+  if (bare === "true" || bare === "false") return { value: bare === "true", line: i };
+  return { value: bare !== "" && !isNaN(Number(bare)) ? Number(bare) : bare, line: i };
+}
+
+function slotsFromToml(src) {
+  const cfg = parseToml(src), msgs = cfg.message;
+  const notes = [];
+  if (!msgs.length) throw new Error("no [[message]] blocks in it");
+  if (msgs.length > 8) throw new Error(`${msgs.length} messages, the badge has 8 slots`);
+  const out = msgs.map((m, i) => {
+    const mode = SLOT_MODES.indexOf(String(m.mode === undefined ? "left" : m.mode));
+    if (mode < 0) throw new Error(`message ${i + 1}: mode "${m.mode}" is not one of ${SLOT_MODES.join(", ")}`);
+    const speed = m.speed === undefined ? 4 : m.speed;
+    if (!Number.isInteger(speed) || speed < 0 || speed > 7)
+      throw new Error(`message ${i + 1}: speed is 0 to 7, not ${JSON.stringify(m.speed)}`);
+    const font = m.font === undefined ? "thin" : String(m.font);
+    if (!FONTS.includes(font)) throw new Error(`message ${i + 1}: font "${font}" is not one of ${FONTS.join(", ")}`);
+    const s = { text: "", font, mode, speed, blink: !!m.blink, border: !!m.border };
+    if (m.pixels !== undefined) {
+      if (m.center === false) s.center = false;
+      const rows = String(m.pixels).replace(/\s+$/, "").split("\n");
+      if (rows.length > ROWS) throw new Error(`message ${i + 1}: pixels has ${rows.length} rows, the badge has ${ROWS}`);
+      s.pixels = rows.join("\n");
+    } else if (m.image !== undefined) {
+      s.image = String(m.image);
+      if (m.invert) s.invert = true;
+      notes.push(`slot ${i + 1}: image "${s.image}" stays empty, a browser cannot read it from the file`);
+    } else {
+      s.text = String(m.text === undefined ? "" : m.text);
+    }
+    return s;
+  });
+  if (cfg.brightness !== undefined) notes.push("the file's brightness was ignored: set it under Settings");
+  return { slots: out, notes };
+}
+
+function tomlFromSlots(list) {
+  const str = s => '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n") + '"';
+  let out = "# written by the badge web panel, upload it with: badgetool.py upload config.toml\n";
+  for (const s of list) {
+    out += "\n[[message]]\n";
+    if (s.pixels != null) out += "pixels = '''\n" + s.pixels + "\n'''\n" + (s.center === false ? "center = false\n" : "");
+    else if (s.image) out += "image = " + str(s.image) + "\n" + (s.invert ? "invert = true\n" : "");
+    else out += "text = " + str(s.text || "") + "\n" + (s.font && s.font !== "thin" ? "font = " + str(s.font) + "\n" : "");
+    out += "mode = " + str(SLOT_MODES[s.mode] || "left") + "\n";
+    out += `speed = ${s.speed}\nblink = ${!!s.blink}\nborder = ${!!s.border}\n`;
+  }
+  return out;
+}
+
+function useSlots(list, what) {
+  slots = list; selected = 0; store.set("slots", slots); setDirty(what !== "read from the badge");
+  renderSlots(); select(0, false);
+  log(`${slots.length} slot${slots.length > 1 ? "s" : ""} ${what}`);
+}
+
+$("btnTomlIn").onclick = () => $("tomlFile").click();
+$("tomlFile").onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = "";  // so picking the same file again still fires
+  if (!f) return;
+  try {
+    const r = slotsFromToml(await f.text());
+    useSlots(r.slots, "loaded from " + f.name);
+    r.notes.forEach(log);
+  } catch (err) { log(f.name + ": " + err.message); }
+};
+$("btnTomlOut").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([tomlFromSlots(slots)], { type: "text/plain" }));
+  a.download = "config.toml";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  log(`${slots.length} slot${slots.length > 1 ? "s" : ""} written to config.toml`);
+};
+
+// The slots you edit are kept in this browser anyway; this is a copy to come
+// back to, so trying something out does not lose them.
+function stashHint() {
+  const v = store.get("saved", null);
+  $("stashHint").textContent = v && v.at ? "kept " + new Date(v.at).toLocaleString() : "nothing kept yet";
+  $("btnStashLoad").disabled = !v;
+}
+$("btnStash").onclick = () => {
+  store.set("saved", { at: Date.now(), slots });
+  stashHint();
+  log(`${slots.length} slot${slots.length > 1 ? "s" : ""} kept in this browser`);
+};
+$("btnStashLoad").onclick = () => {
+  const v = store.get("saved", null);
+  if (!v || !v.slots || !v.slots.length) return log("nothing kept in this browser yet");
+  useSlots(v.slots, "brought back from " + new Date(v.at).toLocaleString());
+};
+// grey-demos firmware v38+ (older firmware doesn't answer: asked until the first miss on a link)
+const canRead = l => custom && l && !l.noRead;
+async function readFromBadge(l, quiet) {
+  let list;
+  try { list = await slotsFromBadge(l); }
+  catch (e) {
+    if (e.name !== "TimeoutError") throw e;
+    l.noRead = true; refreshUi();
+    if (!quiet) log("reading back needs the grey-demos firmware (v38 or later)");
+    return;
+  }
+  if (!list) { if (!quiet) log("the badge has no messages stored"); return; }
+  useSlots(list, "read from the badge");
+  const n = list.filter(s => s.pixels != null).length;
+  if (n) log(`${n} of them as drawings: sent by another app (or before firmware v38), so their text isn't known`);
+}
+$("btnRead").onclick = () => run("read", l => readFromBadge(l, false));
+$("btnSend").onclick = () => run("upload", async l => {
+  await liveOff(l);
+  const data = slots.map(s => ({ ...s, data: slotData(s) }));
+  await l.upload(legacyPacket(data, l.yearByte()));
+  log(`sent ${data.length} message${data.length > 1 ? "s" : ""}`);
+  setDirty(false);
+  if (canRead(l)) {
+    try { await textsSave(l, data.map(s => ({ data: s.data, text: s.pixels != null || s.image ? null : s.text || "", font: s.font }))); }
+    catch (e) { if (e.name === "TimeoutError") { l.noRead = true; refreshUi(); } else log(e.message); }
+  }
+  if (filled != null) { await sleep(500); try { filled = (await l.showSlot()).filled; } catch {} refreshUi(); }
+});
+
+// ---------------------------------------------------------------- overlay editor
+
+const OV_FONTS = ["mini", "4x6", "dandy", "slim", "thin"];
+let ov = store.get("overlay", { every: 8, items: [{ text: "{time}", font: "mini", x: 8, y: 3, outline: true }] });
+let ovSel = 0, ovDrag = null;
+// changed since the last send or read: then connecting doesn't load the badge's overlay over it
+let ovDirty = store.get("ovDirty", false);
+const ovSave = (edited = true) => { store.set("overlay", ov); if (edited) { ovDirty = true; store.set("ovDirty", true); } };
+// an item is a text (text, font) or, read back without its text, a picture (pix)
+const ovBuilt = it => {
+  if (it.pix) return { item: it.pix };
+  try { return { item: overlayItem(it.text, it.font) }; } catch (e) { return { err: e.message }; }
+};
+
+function ovRenderList() {
+  const box = $("ovItems");
+  box.innerHTML = "";
+  ov.items.forEach((it, i) => {
+    const el = document.createElement("div");
+    el.className = "ovItem" + (i === ovSel ? " sel" : "");
+    el.innerHTML = `<span>${i + 1}</span>
+      <input type="text" value="${esc(it.pix ? "" : it.text)}" ${it.pix ? "disabled" : ""}
+             placeholder="${it.pix ? "a picture: its text isn't known (sent before firmware v40)" : "text, or {time}"}">
+      <select title="font" ${it.pix ? "hidden" : ""}>${OV_FONTS.map(f => `<option ${f === it.font ? "selected" : ""}>${f}</option>`).join("")}</select>
+      <span>x</span><input type="number" class="ox" min="-44" max="44" value="${it.x}">
+      <span>y</span><input type="number" class="oy" min="-11" max="11" value="${it.y}">
+      <label class="chk"><input type="checkbox" ${it.outline ? "checked" : ""}>outline</label>
+      <button title="remove" ${ov.items.length < 2 ? "disabled" : ""}>✕</button>
+      <span class="err"></span>`;
+    const [txt, ox, oy] = el.querySelectorAll("input[type=text], input[type=number]");
+    const fs = el.querySelector("select"), chk = el.querySelector("input[type=checkbox]"), del = el.querySelector("button");
+    const changed = () => { ovSave(); ovDraw(); ovLive(); };
+    el.addEventListener("focusin", () => ovSelect(i));
+    el.addEventListener("click", () => ovSelect(i));
+    txt.oninput = () => {
+      it.text = txt.value;
+      if (/\{time\}/.test(it.text) && it.font !== "mini") { it.font = "mini"; fs.value = "mini"; }
+      changed();
+    };
+    fs.onchange = () => { it.font = fs.value; changed(); };
+    const num = (inp, lo, hi, k) => inp.oninput = () => {
+      const v = parseInt(inp.value, 10);
+      if (Number.isInteger(v)) { it[k] = Math.max(lo, Math.min(hi, v)); changed(); }
+    };
+    num(ox, -44, 44, "x"); num(oy, -11, 11, "y");
+    chk.onchange = () => { it.outline = chk.checked; changed(); };
+    del.onclick = ev => {
+      ev.stopPropagation();
+      ov.items.splice(i, 1); ovSel = Math.min(ovSel, ov.items.length - 1);
+      ovSave(); ovRenderList(); ovDraw(); ovLive();
+    };
+    box.appendChild(el);
+  });
+  ovDraw();
+}
+function ovSelect(i) {
+  if (i === ovSel) return;
+  ovSel = i;
+  document.querySelectorAll(".ovItem").forEach((e, j) => e.classList.toggle("sel", j === i));
+  ovDraw();
+}
+// keep the number fields in step while dragging
+function ovSyncFields() {
+  document.querySelectorAll(".ovItem").forEach((e, j) => {
+    const [ox, oy] = e.querySelectorAll("input[type=number]");
+    if (document.activeElement !== ox) ox.value = ov.items[j].x;
+    if (document.activeElement !== oy) oy.value = ov.items[j].y;
+  });
+}
+
+// the screen as the badge shows it: a dim stand-in for the demo behind, the
+// selected text lit with its outline dark, the other texts faint where they'd show
+function ovScreen() {
+  const lv = Array.from({ length: ROWS }, (_, y) => Array.from({ length: COLS }, (_, x) => (x + y * 2) % 9 < 3 ? 2 : 1));
+  const errs = [];
+  const put = (i, bright) => {
+    const it = ov.items[i], b = ovBuilt(it);
+    if (b.err) { errs[i] = b.err; return; }
+    const cols = overlayItemCols(b.item);
+    const at = (x, y, v) => { if (x >= 0 && x < COLS && y >= 0 && y < ROWS) lv[y][x] = v; };
+    if (bright && it.outline)
+      cols.forEach((c, cx) => { for (let r = 0; r < 16; r++) if (c >> r & 1)
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) at(it.x + cx + dx, it.y + r + dy, 0); });
+    cols.forEach((c, cx) => { for (let r = 0; r < 16; r++) if (c >> r & 1) at(it.x + cx, it.y + r, bright ? 15 : 8); });
+  };
+  ov.items.forEach((_, i) => { if (i !== ovSel) put(i, false); });
+  if (ov.items[ovSel]) put(ovSel, true);
+  return { lv, errs };
+}
+function ovDraw() {
+  const { lv, errs } = ovScreen();
+  const c = $("ovPad"), ctx = c.getContext("2d"), cw = c.width / COLS, ch = c.height / ROWS;
+  ctx.clearRect(0, 0, c.width, c.height);
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const v = lv[y][x] / 15;
+    ctx.fillStyle = v ? `rgba(255,77,61,${0.06 + 0.94 * v * v})` : "#1a0f0d";
+    ctx.beginPath();
+    ctx.arc((x + .5) * cw, (y + .5) * ch, Math.min(cw, ch) * .36, 0, 7);
+    ctx.fill();
+  }
+  document.querySelectorAll(".ovItem .err").forEach((e, j) => e.textContent = errs[j] || "");
+  let hint = "";
+  if (!errs.some(Boolean)) {
+    const n = overlayBlob(ov.items.map(it => ({ item: ovBuilt(it).item, ...it })), ov.every).length;
+    hint = `${n} of ${OVERLAY_BLOB_MAX} bytes` + (n > OVERLAY_BLOB_MAX ? ": too much, shorten the texts" : "");
+  }
+  $("ovHint").textContent = hint;
+}
+function ovBlobNow() {
+  const built = ov.items.map(it => ({ ...ovBuilt(it), it }));
+  const bad = built.findIndex(b => b.err);
+  if (bad >= 0) throw new Error(`text ${bad + 1}: ${built[bad].err}`);
+  const blob = overlayBlob(built.map(b => ({ item: b.item, x: b.it.x, y: b.it.y, outline: b.it.outline })), ov.every);
+  if (blob.length > OVERLAY_BLOB_MAX) throw new Error(`${blob.length} bytes, the badge keeps ${OVERLAY_BLOB_MAX}: shorten the texts`);
+  return blob;
+}
+async function ovSend(l, quiet) {
+  const blob = ovBlobNow();
+  await l.ng([CMD_MISC, MISC_OVERLAY, ...blob]);
+  ovDirty = false; store.set("ovDirty", false);
+  if (!l.noOvRead)   // the texts too, so they come back on reading (v40+)
+    try { await storeWrite(l, ovtextsBlob(blob, ov.items.map(it => ({ text: it.pix ? null : it.text, font: it.pix ? "" : it.font }))), MISC_OVTEXTS, "OVT"); }
+    catch (e) { if (e.name === "TimeoutError") l.noOvRead = true; else log(e.message); }
+  if (!quiet) log(`overlay sent (${ov.items.length} text${ov.items.length > 1 ? "s" : ""}): the bottom button shows and hides it`);
+}
+// what the badge has now -> the editor (texts where the kept texts still go with it)
+async function ovFromBadge(l, quiet) {
+  let blob;
+  try { blob = await overlayRead(l); }
+  catch (e) {
+    if (e.name !== "TimeoutError") throw e;
+    l.noOvRead = true;
+    if (!quiet) log("reading the overlay back needs the grey-demos firmware, v40 or later");
+    return;
+  }
+  if (!blob.length) { if (!quiet) log("the badge has no overlay"); return; }
+  const got = overlayParse(blob), kept = ovtextsParse(await storeRead(l, MISC_OVTEXTS, "OVT").catch(() => new Uint8Array(0)));
+  const texts = kept && kept.crc === crc32(blob) && kept.items.length === got.items.length ? kept.items : null;
+  ov = { every: got.every, items: got.items.map((g, k) => texts && texts[k].text != null && OV_FONTS.includes(texts[k].font)
+    ? { text: texts[k].text, font: texts[k].font, x: g.x, y: g.y, outline: g.outline }
+    : { pix: g.item, x: g.x, y: g.y, outline: g.outline }) };
+  ovSel = 0; ovSave(false); ovDirty = false; store.set("ovDirty", false);
+  $("ovEvery").value = ov.every; ovRenderList();
+  const n = ov.items.filter(it => it.pix).length;
+  log("overlay read from the badge" + (n ? `; ${n} as pictures (sent before firmware v40, so the text isn't known)` : ""));
+}
+let ovTimer = null;
+function ovLive() {
+  if (!$("ovLive").checked || !link || !custom || ovDrag) return;
+  clearTimeout(ovTimer);
+  ovTimer = setTimeout(() => run("overlay", l => ovSend(l, true)).catch(() => {}), 400);
+}
+
+// pixel under the pointer
+function ovPixel(e) {
+  const r = $("ovPad").getBoundingClientRect();
+  return { x: Math.floor((e.clientX - r.left) / r.width * COLS), y: Math.floor((e.clientY - r.top) / r.height * ROWS) };
+}
+// the text under a pixel, the selected one first
+function ovHit(p) {
+  const order = [ovSel, ...ov.items.map((_, i) => i).filter(i => i !== ovSel)];
+  for (const i of order) {
+    const it = ov.items[i], b = ovBuilt(it);
+    if (b.err) continue;
+    if (p.x >= it.x - 1 && p.x <= it.x + b.item.w && p.y >= it.y - 1 && p.y <= it.y + b.item.h) return i;
+  }
+  return -1;
+}
+$("ovPad").addEventListener("pointerdown", e => {
+  const p = ovPixel(e), hit = ovHit(p), i = hit >= 0 ? hit : ovSel;
+  if (!ov.items[i]) return;
+  if (i !== ovSel) { ovSel = i; ovRenderList(); }
+  const it = ov.items[i];
+  // grabbed where it was hit; anywhere else the text jumps to put its corner there
+  ovDrag = { dx: hit >= 0 ? p.x - it.x : 0, dy: hit >= 0 ? p.y - it.y : 0 };
+  if (hit < 0) { it.x = p.x; it.y = p.y; ovSyncFields(); ovDraw(); }
+  $("ovPad").setPointerCapture(e.pointerId);
+  $("ovPad").classList.add("drag");
+});
+$("ovPad").addEventListener("pointermove", e => {
+  if (!ovDrag) return;
+  const p = ovPixel(e), it = ov.items[ovSel];
+  const x = Math.max(-44, Math.min(44, p.x - ovDrag.dx)), y = Math.max(-11, Math.min(11, p.y - ovDrag.dy));
+  if (x !== it.x || y !== it.y) { it.x = x; it.y = y; ovSyncFields(); ovDraw(); }
+});
+const ovDrop = () => {
+  if (!ovDrag) return;
+  ovDrag = null;
+  $("ovPad").classList.remove("drag");
+  ovSave(); ovLive();
+};
+$("ovPad").addEventListener("pointerup", ovDrop);
+$("ovPad").addEventListener("pointercancel", ovDrop);
+$("ovEvery").value = ov.every;
+$("ovEvery").oninput = () => {
+  const v = parseInt($("ovEvery").value, 10);
+  if (v >= 1 && v <= 255) { ov.every = v; ovSave(); ovDraw(); ovLive(); }
+};
+$("btnOvAdd").onclick = () => {
+  if (ov.items.length >= 8) return log("the overlay takes up to 8 texts");
+  ov.items.push({ text: "", font: "mini", x: 0, y: 0, outline: false });
+  ovSel = ov.items.length - 1; ovSave(); ovRenderList();
+  document.querySelectorAll(".ovItem input[type=text]")[ovSel].focus();
+};
+$("btnOvSend").onclick = () => run("overlay", l => ovSend(l, false));
+$("btnOvRead").onclick = () => run("overlay", l => ovFromBadge(l, false));
+$("btnOvOff").onclick = () => run("overlay", async l => { await l.ng([CMD_MISC, MISC_OVERLAY]); log("overlay removed"); });
+$("ovLive").checked = store.get("ovLive", false);
+$("ovLive").onchange = () => { store.set("ovLive", $("ovLive").checked); ovLive(); };
+setInterval(() => { if (ov.items.some(it => /\{time\}/.test(it.text))) ovDraw(); }, 1000);  // the clock ticks
+ovRenderList();
+
+// ---------------------------------------------------------------- LED preview
+
+function drawLeds(canvas, frame, dimAll) {
+  const ctx = canvas.getContext("2d"), cw = canvas.width / COLS, ch = canvas.height / ROWS;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const on = frame[y][x] && !dimAll;
+    ctx.fillStyle = on ? "#ff4d3d" : "#2a1714";
+    if (on) { ctx.shadowColor = "#ff4d3d"; ctx.shadowBlur = cw * 0.6; } else ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.arc((x + .5) * cw, (y + .5) * ch, Math.min(cw, ch) * .36, 0, 7); ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+}
+
+// Rough simulation of the slot animations: good enough to judge width and speed.
+// Widths arrive in 8-column blocks, so a picture that fills the display is 48
+// columns with 4 blank ones. The firmware's page_count() drops that last blank
+// part-page, and get_x_offset() centres anything that fits in one page by that
+// count (since 1.7.0; before, 48 stored columns were never centred), so follow
+// both here, or the preview scrolls things the badge holds still.
+const sim = {
+  rows: null, slot: null, t: 0, last: 0,
+  set(rows, slot) { this.rows = rows; this.slot = slot; this.t = 0; },
+  lit(x) { for (let y = 0; y < ROWS; y++) if (this.rows[y][x]) return true; return false; },
+  pages() {
+    const w = this.rows[0].length, n = Math.ceil(w / COLS);
+    if (n <= 1 || w % COLS === 0) return n;
+    for (let x = (n - 1) * COLS; x < w; x++) if (this.lit(x)) return n;
+    return n - 1;
+  },
+  centerX() {
+    if (this.pages() > 1) return 0;   // more than one page: hard left
+    let content = 0;
+    for (let x = 0; x < this.rows[0].length; x++) if (this.lit(x)) content = x + 1;
+    return content < COLS ? (COLS - content) >> 1 : 0;
+  },
+  frame() {
+    const R = this.rows, s = this.slot, w = R[0].length;
+    const f = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
+    const mode = SLOT_MODES[s.mode];
+    const put = (dx, dy) => { for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) { const sx = x - dx, sy = y - dy; if (sx >= 0 && sx < w && sy >= 0 && sy < ROWS && R[sy][sx]) f[y][x] = true; } };
+    const centerX = this.centerX(), pages = this.pages();
+    const scroll = w + COLS;   // ani_scroll_x counts the stored width, padding included
+    if (mode === "left" || mode === "fast") put(COLS - (this.t % scroll), 0);
+    else if (mode === "right") put((this.t % scroll) - w, 0);
+    else if (mode === "up") put(centerX, ROWS - (this.t % (ROWS * 3)));
+    else if (mode === "down") put(centerX, (this.t % (ROWS * 3)) - ROWS);
+    else if (pages > 1) put(-COLS * (Math.floor(this.t / COLS) % pages), 0);  // ani_fixed pages
+    else put(centerX, 0);
+    if (s.border) for (let x = 0; x < COLS; x++) { f[0][x] = f[ROWS - 1][x] = (x + this.t) % 4 < 2; }
+    return f;
+  },
+};
+function tick(now) {
+  if (sim.rows && !live) {
+    const s = sim.slot, step = (SLOT_MODES[s.mode] === "fast" ? 25 : 170 - s.speed * 20);
+    if (now - sim.last > step) { sim.t++; sim.last = now; }
+    drawLeds($("matrix"), sim.frame(), s.blink && Math.floor(now / 500) % 2);
+  }
+  requestAnimationFrame(tick);
+}
+
+// ---------------------------------------------------------------- draw pad + live stream
+
+let pad = store.get("pad", null) || Array.from({ length: ROWS }, () => Array(COLS).fill(false));
+let live = false, liveDirty = false, liveSending = false;
+
+function drawPad() { drawLeds($("pad"), pad, false); if (live) { drawLeds($("matrix"), pad, false); pushLive(); } store.set("pad", pad); }
+
+function padCols() {
+  const out = [CMD_STREAM_BM];
+  for (let x = 0; x < COLS; x++) { let c = 0; for (let y = 0; y < ROWS; y++) if (pad[y][x]) c |= 1 << y; out.push(c & 0xff, c >> 8); }
+  return out;
+}
+
+// coalesce: send the latest pad when the previous write is done
+async function pushLive() {
+  liveDirty = true;
+  if (liveSending) return;
+  liveSending = true;
+  while (liveDirty && live && link) {
+    liveDirty = false;
+    await run("live", l => l.ng(padCols())).catch(() => {});
+  }
+  liveSending = false;
+}
+
+// End Live on the badge too, from inside run(): otherwise it keeps showing the
+// last frame over the slots.
+async function liveOff(l) {
+  if (!live) return;
+  stopLive();
+  try { await l.ng([CMD_STREAM_SET, 1]); } catch {}
+}
+
+function stopLive(send) {
+  if (!live) return;
+  live = false; $("btnLive").classList.remove("on");
+  if (send && link) run("live off", l => l.ng([CMD_STREAM_SET, 1]));
+}
+
+$("btnLive").onclick = () => {
+  if (live) return stopLive(true);
+  live = true; $("btnLive").classList.add("on");
+  run("live", l => l.ng([CMD_STREAM_SET, 0])).then(() => drawPad(), () => stopLive());
+};
+
+{
+  const c = $("pad"); let paint = null;
+  const cell = e => { const r = c.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / r.width * COLS), Math.floor((e.clientY - r.top) / r.height * ROWS)]; };
+  c.addEventListener("pointerdown", e => {
+    const [x, y] = cell(e); if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return;
+    c.setPointerCapture(e.pointerId); paint = !pad[y][x]; pad[y][x] = paint; drawPad();
+  });
+  c.addEventListener("pointermove", e => {
+    if (paint == null) return;
+    const [x, y] = cell(e);
+    if (x >= 0 && x < COLS && y >= 0 && y < ROWS && pad[y][x] !== paint) { pad[y][x] = paint; drawPad(); }
+  });
+  c.addEventListener("pointerup", () => paint = null);
+  c.addEventListener("pointercancel", () => paint = null);
+}
+$("btnClear").onclick = () => { pad = pad.map(r => r.map(() => false)); drawPad(); };
+$("btnFill").onclick = () => { pad = pad.map(r => r.map(() => true)); drawPad(); };
+$("btnInvert").onclick = () => { pad = pad.map(r => r.map(v => !v)); drawPad(); };
+$("btnPadSend").onclick = () => run("upload", async l => {
+  await liveOff(l);
+  await l.upload(legacyPacket([{ data: toBlocks(pad, false), mode: 4, speed: 4, blink: false, border: false }], l.yearByte()));
+  log("drawing sent (replaces all slots)");
+});
+
+// image: scale to 11 rows high, dark = lit (like badgetool image), centred / cropped to 44
+$("btnImg").onclick = () => $("imgFile").click();
+$("imgFile").onchange = async () => {
+  const f = $("imgFile").files[0]; if (!f) return;
+  const bmp = await createImageBitmap(f);
+  const w = Math.max(1, Math.round(bmp.width * ROWS / bmp.height));
+  const cv = new OffscreenCanvas(w, ROWS), ctx = cv.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, ROWS);
+  ctx.drawImage(bmp, 0, 0, w, ROWS);
+  const px = ctx.getImageData(0, 0, w, ROWS).data;
+  const off = w > COLS ? (w - COLS) >> 1 : 0, padL = w < COLS ? (COLS - w) >> 1 : 0;
+  pad = Array.from({ length: ROWS }, (_, y) => Array.from({ length: COLS }, (_, x) => {
+    const sx = x - padL + off; if (sx < 0 || sx >= w) return false;
+    const i = (y * w + sx) * 4; return (px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11) < 128;
+  }));
+  $("imgFile").value = ""; drawPad();
+};
+
+watch = store.get("watch", true);
+traffic.showLog = store.get("trafLog", true);
+$("btnTrafLog").classList.toggle("on", traffic.showLog); traffic.render();
+renderSlots(); select(0, false); drawPad(); stashHint(); refreshUi(); requestAnimationFrame(tick);
+</script>
+</body>
+</html>

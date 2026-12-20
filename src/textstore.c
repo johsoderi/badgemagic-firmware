@@ -21,8 +21,12 @@
  *  4 info    status 0 = there are texts (1 = none), then len u16, crc u32
  *  5 clear
  *
- * Kept in its own 4 KB of code flash just below the uploaded clip (the
- * firmware itself is limited to 380 KB, see badge.ld), apart from the
+ * ng misc 17 - the overlay's texts, the same steps (answered 'O' 'V' 'T'),
+ * in their own 4 KB just below: what the overlay (misc 12, kept as pixels)
+ * was made from, so an app can show it as text again
+ *
+ * Kept in their own 4 KB of code flash each, just below the uploaded clip
+ * (the firmware itself is limited to 376 KB, see badge.ld), apart from the
  * messages, so no other app can overwrite it by mistake. Runs in the USB
  * interrupt like userclip.c, with the LEDs paused round each flash operation.
  */
@@ -40,28 +44,29 @@ struct txt_hdr {
 	uint32_t magic, len, crc, pad;
 };
 
-static int up_active;
+static int up_active;		/* an upload in progress, into up_base */
+static uint32_t up_base;
 static uint16_t up_len;
 extern uint32_t flash_wbuf[32];	/* userclip.c's: never both at once */
 #define wbuf flash_wbuf
 
-static const struct txt_hdr *hdr(void)
+static const struct txt_hdr *hdr(uint32_t base)
 {
-	return (const struct txt_hdr *)TXT_ADDR;
+	return (const struct txt_hdr *)base;
 }
 
-static int txt_valid(void)
+static int txt_valid(uint32_t base)
 {
-	const struct txt_hdr *h = hdr();
+	const struct txt_hdr *h = hdr(base);
 	return h->magic == MAGIC && h->len && h->len <= TXT_MAX;
 }
 
-static int erase(void)
+static int erase(uint32_t base)
 {
 	uint32_t irq;
 	leds_pause();
 	SYS_DisableAllIrq(&irq);
-	int r = FLASH_ROM_ERASE(TXT_ADDR, TXT_SIZE);
+	int r = FLASH_ROM_ERASE(base, TXT_SIZE);
 	SYS_RecoverIrq(irq);
 	leds_resume();
 	return r;
@@ -121,7 +126,7 @@ uint8_t slots_read_cmd(uint8_t *val, uint16_t len)
 	return 0;
 }
 
-uint8_t texts_cmd(uint8_t *val, uint16_t len)
+static uint8_t texts_at(uint32_t base, const char *tag, uint8_t *val, uint16_t len)
 {
 	if (len < 1)
 		return -2;
@@ -135,28 +140,29 @@ uint8_t texts_cmd(uint8_t *val, uint16_t len)
 		up_len = u16(v);
 		if (!up_len || up_len > TXT_MAX) { st = -1; break; }
 		up_active = 0;
-		if (erase()) { st = -3; break; }
+		if (erase(base)) { st = -3; break; }
 		up_active = 1;
+		up_base = base;
 		break;
 	case 1: {		/* data */
-		if (!up_active) { st = -4; break; }
+		if (!up_active || up_base != base) { st = -4; break; }
 		if (len < 2) { st = -2; break; }
 		uint16_t off = u16(v);
 		int n = len - 2;
 		if ((off & 3) || (n & 3) || n > (int)sizeof(wbuf)
 		    || off + n > ((up_len + 3) & ~3u)) { st = -1; break; }
-		if (n && write(TXT_ADDR + HDR + off, v + 2, n))
+		if (n && write(base + HDR + off, v + 2, n))
 			st = -3;
 		break;
 	}
 	case 2: {		/* end */
-		if (!up_active) { st = -4; break; }
+		if (!up_active || up_base != base) { st = -4; break; }
 		if (len < 4) { st = -2; break; }
 		up_active = 0;
 		uint32_t crc = v[0] | v[1] << 8 | v[2] << 16 | (uint32_t)v[3] << 24;
-		if (crc32((const uint8_t *)TXT_ADDR + HDR, up_len) != crc) { st = -5; break; }
+		if (crc32((const uint8_t *)base + HDR, up_len) != crc) { st = -5; break; }
 		struct txt_hdr h = { MAGIC, up_len, crc, 0 };
-		if (write(TXT_ADDR, &h, sizeof(h)) || !txt_valid())
+		if (write(base, &h, sizeof(h)) || !txt_valid(base))
 			st = -3;
 		break;
 	}
@@ -164,28 +170,38 @@ uint8_t texts_cmd(uint8_t *val, uint16_t len)
 		if (len < 3) { st = -2; break; }
 		uint16_t off = u16(v);
 		int n = v[2] > 56 ? 56 : v[2];
-		if (!txt_valid()) { st = 1; break; }
-		if (off + n > hdr()->len) { st = -1; break; }
-		reply("TXT", 3, 0, (const uint8_t *)TXT_ADDR + HDR + off, n);
+		if (!txt_valid(base)) { st = 1; break; }
+		if (off + n > hdr(base)->len) { st = -1; break; }
+		reply(tag, 3, 0, (const uint8_t *)base + HDR + off, n);
 		return 0;
 	}
 	case 4: {		/* info */
 		uint8_t d[6] = { 0 };
-		if (txt_valid()) {
-			d[0] = hdr()->len;
-			d[1] = hdr()->len >> 8;
-			memcpy(d + 2, &hdr()->crc, 4);
+		if (txt_valid(base)) {
+			d[0] = hdr(base)->len;
+			d[1] = hdr(base)->len >> 8;
+			memcpy(d + 2, &hdr(base)->crc, 4);
 		}
-		reply("TXT", 4, txt_valid() ? 0 : 1, d, sizeof(d));
+		reply(tag, 4, txt_valid(base) ? 0 : 1, d, sizeof(d));
 		return 0;
 	}
 	case 5:			/* clear */
 		up_active = 0;
-		st = erase() ? -3 : 0;
+		st = erase(base) ? -3 : 0;
 		break;
 	default:
 		st = -1;
 	}
-	reply("TXT", step, st, NULL, 0);
+	reply(tag, step, st, NULL, 0);
 	return st;
+}
+
+uint8_t texts_cmd(uint8_t *val, uint16_t len)
+{
+	return texts_at(TXT_ADDR, "TXT", val, len);
+}
+
+uint8_t ovtexts_cmd(uint8_t *val, uint16_t len)
+{
+	return texts_at(OVT_ADDR, "OVT", val, len);
 }
