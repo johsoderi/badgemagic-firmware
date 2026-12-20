@@ -37,7 +37,8 @@ extern volatile uint16_t fb_grey[4][44];
 extern uint8_t grey_lut[16];
 void grey_lut_update(void);
 /* The overlay (badgetool 'overlay', stored by main.c): pixels drawn at full
- * brightness over the demos and clips, in the corner KEY2 cycles to */
+ * brightness over the demos and clips, where the app put it; KEY2 shows and
+ * hides it */
 #define OVERLAY_MAX_W 44
 #define OVERLAY_BLOB_MAX 224
 extern uint16_t overlay_cols[OVERLAY_MAX_W];	/* the item now shown, bit y = row y */
@@ -48,6 +49,8 @@ extern uint8_t overlay_outline;		/* dark ring round the pixels */
 /* main.c keeps what badgetool sent (and saves it) */
 extern uint8_t *const overlay_blob;
 extern volatile uint8_t overlay_blob_len;
+extern volatile uint8_t overlay_shown;	/* KEY2's on/off, kept over power-off */
+void overlay_shown_save(void);
 uint8_t overlay_set(const uint8_t *val, uint16_t len);
 /* demos.c */
 int overlay_blob_check(const uint8_t *b, int len);
@@ -58,20 +61,22 @@ static inline void vis_put_column(int x, const uint8_t *levels, int rows)
 	uint16_t p0 = 0, p1 = 0, p2 = 0, p3 = 0;
 	uint16_t ov = 0, dark = 0;
 	if (overlay_on) {
-		int i = x - overlay_x;
+		/* overlay_x/y can put it partly off the screen, either side */
+		int i = x - overlay_x, oy = overlay_y;
 		if (i >= 0 && i < overlay_w)
-			ov = overlay_cols[i] << overlay_y;
+			ov = oy >= 0 ? overlay_cols[i] << oy : overlay_cols[i] >> -oy;
 		if (overlay_outline) {
 			/* every pixel next to one of the overlay's (8 ways) */
-			uint16_t m = 0;
+			uint32_t m = 0;
 			for (int j = i - 1; j <= i + 1; j++)
 				if (j >= 0 && j < overlay_w)
 					m |= overlay_cols[j];
-			/* one spare bit at the bottom keeps the row above the
-			 * top one when the overlay is not at the top edge */
-			uint32_t d = (uint32_t)m << (overlay_y + 1);
+			/* 4 spare bits at the bottom keep the rows just above
+			 * the screen, so a row above it still darkens row 0 */
+			int s = oy + 4;
+			uint32_t d = s >= 0 ? m << s : m >> -s;
 			d |= d << 1 | d >> 1;
-			dark = (uint16_t)(d >> 1) & ~ov;
+			dark = (uint16_t)(d >> 4) & ~ov;
 		}
 	}
 	for (int y = 0; y < rows; y++) {

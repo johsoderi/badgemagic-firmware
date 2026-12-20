@@ -1297,17 +1297,18 @@ void reload_bmlist()
  * the game highscore.
  *  - the last display mode chosen (ANIMATION, a text style, a demo or a
  *    clip), so the badge boots back into it
- *  - the overlay drawn over the demos and clips (badgetool 'overlay'; KEY2
- *    short there cycles its place), in the format demos.c reads, see
- *    overlay_blob_check()
+ *  - the overlay drawn over the demos and clips (badgetool 'overlay'), in
+ *    the format demos.c reads, see overlay_blob_check(), and whether KEY2
+ *    last showed or hid it
  *  - what the clock needs across power-off (rtc.c) */
 #define PERSIST_OFFS     (0x7E00)
 #define LAST_MODE_MAGIC  (0x4C)	/* 'L' */
-#define OVERLAY_MAGIC    (0x50)	/* 'P': v2, items with live fields */
+#define OVERLAY_MAGIC    (0x52)	/* 'R': v4, each item with its x, y and outline */
+#define OVERLAY_SHOWN    (0x53)	/* 'S' in ov_shown: KEY2 last showed it */
 
 struct persist {
 	uint8_t lm_magic, lm_kind, lm_id, lm_check;
-	uint8_t ov_magic, ov_len, ov_check, ov_pad;
+	uint8_t ov_magic, ov_len, ov_check, ov_shown;
 	uint8_t ov_blob[OVERLAY_BLOB_MAX];
 	struct rtc_persist clock;
 };
@@ -1321,6 +1322,7 @@ static uint8_t last_kind = 0xFF, last_id = 0xFF;
 /* demos.c draws from these */
 uint8_t *const overlay_blob = persist.p.ov_blob;
 volatile uint8_t overlay_blob_len;
+volatile uint8_t overlay_shown;
 
 static uint8_t last_mode_check(uint8_t kind, uint8_t id)
 {
@@ -1368,9 +1370,17 @@ uint8_t overlay_set(const uint8_t *val, uint16_t len)
 	for (int i = 0; i < len; i++)
 		overlay_blob[i] = val[i];
 	overlay_blob_len = len;
+	if (len)
+		overlay_shown = 1;	/* just sent: show it */
 	overlay_changed();
 	tmos_set_event(common_taskid, PERSIST_SAVE);
 	return 0;
+}
+
+/* KEY2 showed or hid it (task context) */
+void overlay_shown_save(void)
+{
+	persist_save_now();
 }
 
 /* write the whole page as it is now (task context) */
@@ -1380,6 +1390,7 @@ void persist_save_now()
 	persist.p.ov_magic = OVERLAY_MAGIC;
 	persist.p.ov_len = len;
 	persist.p.ov_check = blob_check(overlay_blob, len);
+	persist.p.ov_shown = overlay_shown ? OVERLAY_SHOWN : 0;
 	persist_write();
 }
 
@@ -1406,7 +1417,8 @@ static void boot_last_mode()
 	    && p->ov_check == blob_check(p->ov_blob, p->ov_len)
 	    && overlay_blob_check(p->ov_blob, p->ov_len)) {
 		overlay_blob_len = p->ov_len;
-	} else {	/* none, or the old pixels-only format: start empty */
+		overlay_shown = p->ov_shown == OVERLAY_SHOWN;
+	} else {	/* none, or an older format: start empty */
 		p->ov_magic = 0xFF;
 		p->ov_len = 0;
 		overlay_blob_len = 0;

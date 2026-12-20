@@ -2,7 +2,7 @@ ENTRY( _start )
 
 MEMORY
 {
-	FLASH (rx) : ORIGIN = 0x00000000, LENGTH = 384K	/* 0x60000-0x6FFFF: the uploaded clip, see src/userclip.h */ 
+	FLASH (rx) : ORIGIN = 0x00000000, LENGTH = 380K	/* 0x5F000: the texts (src/textstore.h), 0x60000-0x6FFFF: the uploaded clip (src/userclip.h) */ 
 	RAM (xrw) : ORIGIN = 0x20003800, LENGTH = 32K
 }
 

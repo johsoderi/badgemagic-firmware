@@ -1,5 +1,5 @@
 # badgetool.py: from https://github.com/Timon-sys/badgemagic-toolkit (Apache-2.0),
-# changed for the grey-demos branch: fonts, overlay, clip, sprite, clock sync.
+# changed for the grey-demos branch: fonts, overlay, clip, sprite, read, clock sync.
 """badgetool - one tool for CH582 / LS32 LED name badges.
 
 Run without arguments for an interactive menu, or use a command:
@@ -45,6 +45,7 @@ import argparse
 import asyncio
 import datetime
 import io
+import json
 import os
 import shutil
 import struct
@@ -1795,10 +1796,13 @@ def overlay_render(text, font):
     return img
 
 
-def overlay_blob(items, every):
+def overlay_blob(items, every, places=None):
+    """v4 (firmware v39+): every_s n_items, then per item x y flags w h
+    n_segs and its segments. places: (x, y, outline) per item."""
+    places = places or [(0, 0, False)] * len(items)
     blob = bytearray([every, len(items)])
-    for w, h, segs in items:
-        blob += bytes([w, h, len(segs)])
+    for (w, h, segs), (x, y, outline) in zip(items, places):
+        blob += bytes([x & 0xFF, y & 0xFF, 1 if outline else 0, w, h, len(segs)])
         for t, x, y, cols in segs:
             blob += bytes([t, x, y])
             if t == 0:
@@ -1809,7 +1813,9 @@ def overlay_blob(items, every):
     return bytes(blob)
 
 
-def overlay_preview(item):
+def overlay_preview(item, ox=0, oy=0, outline=False):
+    """the item where it goes on the 44 x 11 screen: # lit, o the dark
+    outline, . the demo behind"""
     w, h, segs = item
     now = datetime.datetime.now()
     grid = [[False] * w for _ in range(h)]
@@ -1835,9 +1841,25 @@ def overlay_preview(item):
                     for r in (1, 3):
                         grid[y + r][xx] = True
                     xx += 2
-    for row in grid:
-        print("".join("#" if p else "." for p in row))
-    print(f"{w} x {h} px")
+    lit = [[False] * 44 for _ in range(11)]
+    for r in range(h):
+        for c in range(w):
+            if grid[r][c] and 0 <= oy + r < 11 and 0 <= ox + c < 44:
+                lit[oy + r][ox + c] = True
+    # the outline: next to an item pixel (8 ways), also one just off screen
+    dark = [[False] * 44 for _ in range(11)]
+    if outline:
+        for r in range(h):
+            for c in range(w):
+                if grid[r][c]:
+                    for dr in (-1, 0, 1):
+                        for dc in (-1, 0, 1):
+                            R, C = oy + r + dr, ox + c + dc
+                            if 0 <= R < 11 and 0 <= C < 44 and not lit[R][C]:
+                                dark[R][C] = True
+    for R in range(11):
+        print("".join("#" if lit[R][C] else "o" if dark[R][C] else "." for C in range(44)))
+    print(f"{w} x {h} px at x {ox}, y {oy}" + (", outlined" if outline else ""))
 
 
 def cmd_overlay(a):
@@ -1846,13 +1868,33 @@ def cmd_overlay(a):
     else:
         if not 1 <= a.every <= 255:
             sys.exit("overlay: --every is 1-255 seconds")
+        n = len(a.text)
+
+        def per_text(vals, name):
+            if len(vals) == 1:
+                return vals * n
+            if len(vals) != n:
+                sys.exit(f"overlay: give --{name} once (for every text) or once per text ({n})")
+            return vals
+        xs, ys = per_text(a.x, "x"), per_text(a.y, "y")
+        if not all(-44 <= x <= 44 for x in xs) or not all(-11 <= y <= 11 for y in ys):
+            sys.exit("overlay: --x is -44 to 44 and --y -11 to 11 (off the screen in part is fine)")
+        if a.outline is None:
+            outl = [False] * n
+        elif not a.outline:
+            outl = [True] * n           # --outline alone: all of them
+        else:
+            if not all(1 <= k <= n for k in a.outline):
+                sys.exit(f"overlay: --outline takes text numbers 1-{n}")
+            outl = [k + 1 in a.outline for k in range(n)]
+        places = list(zip(xs, ys, outl))
         items = [overlay_item(t, a.font) for t in a.text]
-        blob = overlay_blob(items, a.every)
+        blob = overlay_blob(items, a.every, places)
         if a.preview:
             for i, it in enumerate(items):
-                if len(items) > 1:
-                    print(f"item {i + 1}:")
-                overlay_preview(it)
+                if n > 1:
+                    print(f"text {i + 1}:")
+                overlay_preview(it, *places[i])
             print(f"{len(blob)} of {OVERLAY_BLOB_MAX} bytes")
             return
     b = open_one(a)
@@ -1861,8 +1903,8 @@ def cmd_overlay(a):
     if blob:
         n = len(a.text)
         turns = f", {n} items taking turns every {a.every} s" if n > 1 else ""
-        print(f"overlay set{turns}: in a demo or clip, short-press the bottom "
-              "button to move it around")
+        print(f"overlay set{turns}, shown: in a demo or clip, the bottom button "
+              "hides and shows it")
     else:
         print("overlay removed")
 
@@ -2614,6 +2656,187 @@ def preview_blocks(data, width=None):
                       for x in range(cols)))
 
 
+# ------------------------------------------------------------ reading back
+# The badge keeps the messages as pixels; firmware v38+ can send them back
+# (misc 14) and keeps the texts they were made from (misc 15), with a CRC of
+# each message's pixels, so a reader can tell whether the text still fits
+# (another app may have changed the messages since). The texts format is
+# ours; the badge doesn't look inside:
+#   'B' 'T' 1 n, then per slot: crc32 u32 (of the slot's 11-byte blocks),
+#   kind u8 (0 = not text: a picture, 1 = text), font: len u8 + ASCII,
+#   text: len u16 + UTF-8
+
+MISC_SLOTS, MISC_TEXTS = 14, 15
+TEXTS_MAX = 4096 - 16
+
+
+def texts_blob(entries):
+    """entries: per uploaded slot (data, text or None, font)"""
+    import zlib
+    out = bytearray(b"BT\x01" + bytes([len(entries)]))
+    for data, text, font in entries:
+        t = (text or "").encode("utf-8")
+        f = (font or "").encode("ascii")
+        out += struct.pack("<IB", zlib.crc32(data) & 0xFFFFFFFF, 1 if text is not None else 0)
+        out += bytes([len(f)]) + f + struct.pack("<H", len(t)) + t
+    return bytes(out)
+
+
+def texts_parse(blob):
+    """-> list of (crc, text or None, font); [] if it isn't ours"""
+    if len(blob) < 4 or blob[:3] != b"BT\x01":
+        return []
+    out, i = [], 4
+    try:
+        for _ in range(blob[3]):
+            crc, kind = struct.unpack_from("<IB", blob, i)
+            i += 5
+            f = blob[i + 1:i + 1 + blob[i]].decode("ascii")
+            i += 1 + blob[i]
+            n = struct.unpack_from("<H", blob, i)[0]
+            t = blob[i + 2:i + 2 + n].decode("utf-8")
+            i += 2 + n
+            out.append((crc, t if kind == 1 else None, f))
+    except (struct.error, IndexError, UnicodeDecodeError):
+        return []
+    return out
+
+
+def _texts(b, step, payload=b""):
+    r = b.ng_query(bytes([CMD_MISC, MISC_TEXTS, step]) + payload, b"TXT")
+    if r[3] != step:
+        raise RuntimeError("the badge answered out of step")
+    return struct.unpack("b", r[4:5])[0], r
+
+
+def texts_save(b, entries):
+    """Keep the texts on the badge after an upload; quietly skipped on
+    firmware without it (or another kind of badge)."""
+    import zlib
+    if getattr(b, "kind", None) != "custom":
+        return
+    blob = texts_blob(entries)
+    if len(blob) > TEXTS_MAX:
+        print("(the texts are too long to keep on the badge; reading back will "
+              "show them as pictures)")
+        return
+    try:
+        time.sleep(0.3)         # let the badge finish saving the messages
+        st, _ = _texts(b, 0, struct.pack("<H", len(blob)))
+        if st:
+            raise RuntimeError(st)
+        padded = blob + b"\0" * (-len(blob) % 4)
+        for off in range(0, len(padded), 128):
+            st, _ = _texts(b, 1, struct.pack("<H", off) + padded[off:off + 128])
+            if st:
+                raise RuntimeError(st)
+        st, _ = _texts(b, 2, struct.pack("<I", zlib.crc32(blob) & 0xFFFFFFFF))
+        if st:
+            raise RuntimeError(st)
+    except Exception:
+        print("(the texts weren't kept on the badge: firmware v38 or later "
+              "keeps them for reading back)")
+
+
+def slots_read(b):
+    """-> list of 8 dicts (data, mode, speed, blink, border) or None per slot,
+    or None if no messages are stored"""
+    def get(off, n):
+        out = b""
+        while n > 0:
+            k = min(56, n)
+            r = b.ng_query(bytes([CMD_MISC, MISC_SLOTS]) + struct.pack("<HB", off, k), b"SLT")
+            if r[4]:
+                raise RuntimeError(f"the badge refused the read ({struct.unpack('b', r[4:5])[0]})")
+            out += r[5:5 + k]
+            off += k
+            n -= k
+        return out
+    hdr = get(0, 64)
+    if hdr[:4] != b"wang":
+        return None
+    slots, off = [], 64
+    for i in range(8):
+        groups = hdr[16 + 2 * i] << 8 | hdr[17 + 2 * i]
+        if not groups:
+            slots.append(None)
+            continue
+        slots.append({"data": get(off, groups * 11), "mode": hdr[8 + i] & 0x0F,
+                      "speed": hdr[8 + i] >> 4, "blink": bool(hdr[6] >> i & 1),
+                      "border": bool(hdr[7] >> i & 1)})
+        off += groups * 11
+    return slots
+
+
+def texts_read(b):
+    st, r = _texts(b, 4)
+    if st:
+        return []
+    n = struct.unpack_from("<H", r, 5)[0]
+    blob = b""
+    while len(blob) < n:
+        k = min(56, n - len(blob))
+        st, r = _texts(b, 3, struct.pack("<HB", len(blob), k))
+        if st:
+            return []
+        blob += r[5:5 + k]
+    return texts_parse(blob)
+
+
+def blocks_pixels(data):
+    """11-byte blocks -> the '#'/'.' rows toml 'pixels' takes, every column"""
+    n = len(data) // 11
+    return ["".join("#" if data[(x // 8) * 11 + r] & (0x80 >> (x % 8)) else "."
+                    for x in range(n * 8)) for r in range(ROWS)]
+
+
+def cmd_read(a):
+    import zlib
+    b = open_one(a)
+    try:
+        slots = slots_read(b)
+    except Exception:
+        b.close()
+        sys.exit("read: the badge didn't answer (firmware v38 or later reads back)")
+    texts = texts_read(b) if slots else []
+    b.close()
+    if not slots or not any(slots):
+        print("no messages stored")
+        return
+    toml = []
+    for i, sl in enumerate(slots):
+        if not sl:
+            continue
+        mode = SLOT_MODES[sl["mode"]] if sl["mode"] < len(SLOT_MODES) else str(sl["mode"])
+        extra = (", blink" if sl["blink"] else "") + (", border" if sl["border"] else "")
+        known = texts[i] if i < len(texts) else None
+        text = known[1] if known and known[0] == zlib.crc32(sl["data"]) & 0xFFFFFFFF else None
+        font = known[2] if text is not None else None
+        head = f"slot {i + 1}: {mode}, speed {sl['speed']}{extra}"
+        m = [f'mode = "{mode}"', f"speed = {sl['speed']}"]
+        if sl["blink"]:
+            m.append("blink = true")
+        if sl["border"]:
+            m.append("border = true")
+        if text is not None:
+            print(f"{head}, font {font}: {text!r}")
+            m.insert(0, "text = " + json.dumps(text, ensure_ascii=False))
+            if font and font != "thin":
+                m.append(f'font = "{font}"')
+        else:
+            print(f"{head} (pixels{'' if not texts else ', not from a known text'}):")
+            px = blocks_pixels(sl["data"])
+            for r in px:
+                print("  " + r[:88])
+            m.insert(0, "pixels = \'\'\'\n" + "\n".join(px) + "\n\'\'\'")
+            m.insert(1, "center = false")
+        toml.append("[[message]]\n" + "\n".join(m) + "\n")
+    if a.toml:
+        with open(a.toml, "w", encoding="utf-8") as f:
+            f.write("\n".join(toml))
+        print(f"written to {a.toml} (badgetool.py upload {a.toml} sends it back)")
+
+
 def cmd_text(a):
     """Render with the Badge Magic app font and upload, like the app does.
     Works over USB HID and Bluetooth; replaces all slots."""
@@ -2626,6 +2849,7 @@ def cmd_text(a):
         return
     b = open_one(a)
     b.upload_slots(slots)
+    texts_save(b, [(sl["data"], m, a.font) for sl, m in zip(slots, a.messages)])
     b.close()
     via = ("Bluetooth" if isinstance(b, BleBadge)
            else "USB serial" if isinstance(b, SerialBadge) else "USB")
@@ -2655,7 +2879,8 @@ def toml_data(m, path, font):
         img = [[c == "#" for c in l.ljust(w)] for l in lines]
         top = (ROWS - len(img)) // 2
         img = [[False] * w] * top + img + [[False] * w] * (ROWS - len(img) - top)
-        return to_column_groups(img)[0]
+        # center = false: exactly these columns (as 'read --toml' writes them)
+        return to_column_groups(img, bool(m.get("center", True)))[0]
     if "image" in m:
         pic = os.path.join(os.path.dirname(os.path.abspath(path)), m["image"])
         if not os.path.exists(pic):
@@ -2674,12 +2899,19 @@ def cmd_upload(a):
     msgs = cfg.get("message", [])
     if not 1 <= len(msgs) <= 8:
         sys.exit(f"{a.file}: needs 1 to 8 [[message]] blocks")
-    slots = [make_slot(toml_data(m, a.file, getattr(a, "font", "thin")),
+    for m in msgs:      # a message may name its own font (as 'read --toml' writes)
+        if m.get("font", "thin") not in FONTS:
+            sys.exit(f"{a.file}: unknown font {m['font']!r} ({', '.join(FONTS)})")
+    slots = [make_slot(toml_data(m, a.file, m.get("font", getattr(a, "font", "thin"))),
                        m.get("mode", "left"),
                        toml_speed(m, a.file), bool(m.get("blink", False)),
                        bool(m.get("border", False))) for m in msgs]
     b = open_one(a)
     b.upload_slots(slots)
+    texts_save(b, [(sl["data"],
+                    m.get("text", "") if "pixels" not in m and "image" not in m else None,
+                    m.get("font", getattr(a, "font", "thin")))
+                   for sl, m in zip(slots, msgs)])
     b.close()
     via = ("Bluetooth" if isinstance(b, BleBadge)
            else "USB serial" if isinstance(b, SerialBadge) else "USB")
@@ -3206,10 +3438,18 @@ def main():
     s.add_argument("--dry-run", action="store_true", help="don't upload")
     s.set_defaults(f=cmd_sprite)
     s = sub.add_parser("overlay", help="text or a clock drawn over the demos and clips (bottom "
-                       "button: where); kept apart from the messages")
+                       "button: on/off); kept apart from the messages")
     s.add_argument("text", nargs="*", help="one or more texts, taking turns; {time} = a live "
                    "HH:MM:SS clock (mini font)")
     s.add_argument("--every", type=int, default=8, help="seconds each text shows (default 8)")
+    s.add_argument("--x", type=int, nargs="+", default=[0], help="left edge in pixels, 0-43, "
+                   "once for all texts or once per text (default 0; negative or past the edge "
+                   "puts part of it off the screen)")
+    s.add_argument("--y", type=int, nargs="+", default=[0], help="top edge in pixels, 0-10, "
+                   "once for all texts or once per text (default 0)")
+    s.add_argument("--outline", type=int, nargs="*", metavar="N",
+                   help="a dark ring round the pixels: alone for every text, or the "
+                        "numbers of the texts that get one (e.g. --outline 2)")
     s.add_argument("--font", choices=["mini", "4x6", "dandy", "slim", "thin"], default="mini")
     s.add_argument("--off", action="store_true", help="remove the overlay")
     s.add_argument("--preview", action="store_true", help="only show the pixels")
@@ -3255,6 +3495,10 @@ def main():
                         "fit = thin if the message fits on the screen, otherwise 4x6 "
                         "(with 1 px word spaces if that makes it fit)")
     s.set_defaults(f=cmd_text)
+    s = sub.add_parser("read", help="what the 8 message slots hold: the text if this tool or the "
+                       "web app sent it, otherwise the pixels (firmware v38+)")
+    s.add_argument("--toml", metavar="FILE", help="also write them as a config.toml for 'upload'")
+    s.set_defaults(f=cmd_read)
     s = sub.add_parser("upload"); s.add_argument("file")
     s.add_argument("--font", choices=FONTS, default="thin"); s.set_defaults(f=cmd_upload)
     s = sub.add_parser("image"); s.add_argument("file")

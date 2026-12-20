@@ -33,7 +33,9 @@ static uint16_t up_frames, up_ms, up_extra;
 static char up_name[12];
 static uint16_t erased;			/* blocks erased this upload, bit per 4 KB */
 static int up_active;
-static uint32_t wbuf[32];		/* 128 bytes a step, aligned for FLASH_ROM_WRITE */
+uint32_t flash_wbuf[32];		/* 128 bytes a step, aligned for FLASH_ROM_WRITE;
+					 * textstore.c shares it */
+#define wbuf flash_wbuf
 
 static const struct uclip_hdr *hdr_flash(void)
 {

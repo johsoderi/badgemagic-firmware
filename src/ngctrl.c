@@ -2,6 +2,7 @@
 #include "demos.h"
 #include "rtc.h"
 #include "userclip.h"
+#include "textstore.h"
 
 #include "CH58xBLE_LIB.h"
 #include "CH583SFR.h"
@@ -413,6 +414,8 @@ uint8_t misc(uint8_t *val, uint16_t len)
 		cfg_overlay_v1,	/* 11 */
 		cfg_overlay,	/* 12 */
 		uclip_cmd,	/* 13: the uploaded clip, see userclip.c */
+		slots_read_cmd,	/* 14: read the messages back, see textstore.c */
+		texts_cmd,	/* 15: the texts they were made from */
 	};
 
 	uint8_t fn = val[0];

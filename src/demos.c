@@ -1344,12 +1344,15 @@ static int is_text_style(int d)
 	return d >= DEMO_TXT_GLIDE && d <= DEMO_TXT_FADE;
 }
 
-/* ---- overlay: KEY2 short in the demos and clips cycles where it shows:
- * off, then left, centre and right of the top, the middle and the bottom,
- * each first plain and then with a dark outline, then off again.
+/* ---- overlay: KEY2 short in the demos and clips shows and hides it (and
+ * the badge remembers which, see main.c).
  *
- * What it shows comes from badgetool as a blob (kept by main.c):
- *   every_s n_items, then per item  w h n_segs, then per segment
+ * What it shows and where comes from the app as a blob (kept by main.c):
+ *   every_s n_items, then per item
+ *     x y flags w h n_segs   (x, y: int8, where the item's top-left corner
+ *                            goes, off the screen allowed; flags bit 0: a
+ *                            dark outline round it)
+ *   then per segment
  *     type x y  and for type 0 (pixels): n_cols, n_cols x u16 LE
  *                   for type 1 ({time}): nothing, HH:MM:SS drawn here
  * Positions are within the item, bit y of a column = row y. With more than
@@ -1359,8 +1362,8 @@ volatile uint8_t overlay_w, overlay_h;
 volatile uint8_t overlay_on;
 int8_t overlay_x, overlay_y;
 uint8_t overlay_outline;
-static uint8_t overlay_pos;	/* 0 off, 1-18 as above */
-#define OVERLAY_POSITIONS 18
+#define OV_HDR     2		/* every_s n_items */
+#define OV_ITEM    6		/* x y flags w h n_segs */
 #define SEG_PIXELS 0
 #define SEG_TIME   1
 #define TIME_W     27		/* HH:MM:SS: 6 digits x 3, 2 colons, 7 gaps */
@@ -1378,14 +1381,17 @@ static const uint8_t time_digits[10][3] = {
 /* Walk a blob; returns 1 if every item and segment is inside its bounds */
 int overlay_blob_check(const uint8_t *b, int len)
 {
-	if (len < 2 || b[0] == 0 || b[1] == 0 || b[1] > 8)
+	if (len < OV_HDR || b[0] == 0 || b[1] == 0 || b[1] > 8)
 		return 0;
-	int i = 2;
+	int i = OV_HDR;
 	for (int it = 0; it < b[1]; it++) {
-		if (i + 3 > len)
+		if (i + OV_ITEM > len)
 			return 0;
-		int w = b[i], h = b[i + 1], n = b[i + 2];
-		i += 3;
+		int8_t ix = b[i], iy = b[i + 1];
+		if (ix < -OVERLAY_MAX_W || ix > W || iy < -H || iy > H || (b[i + 2] & ~1))
+			return 0;
+		int w = b[i + 3], h = b[i + 4], n = b[i + 5];
+		i += OV_ITEM;
 		if (w == 0 || w > OVERLAY_MAX_W || h == 0 || h > H)
 			return 0;
 		for (int sg = 0; sg < n; sg++) {
@@ -1418,12 +1424,7 @@ static int8_t ov_item = -1, ov_sec = -1;	/* what overlay_cols holds now */
 
 static void overlay_place(void)
 {
-	int spot = overlay_pos ? (overlay_pos - 1) / 2 : 0;	/* 0-8 */
-	int col = spot % 3, row = spot / 3;
-	overlay_x = col == 0 ? 0 : col == 1 ? (W - overlay_w) / 2 : W - overlay_w;
-	overlay_y = row == 0 ? 0 : row == 1 ? (H - overlay_h) / 2 : H - overlay_h;
-	overlay_outline = overlay_pos && (overlay_pos - 1) % 2 == 1;	/* the 2nd of each pair */
-	overlay_on = overlay_pos && overlay_w;
+	overlay_on = overlay_shown && overlay_blob_len && overlay_w;
 }
 
 static void draw_time(int x, int y, int hh, int mm, int ss)
@@ -1445,10 +1446,10 @@ static void draw_time(int x, int y, int hh, int mm, int ss)
 static void overlay_compose(int item, int hh, int mm, int ss)
 {
 	const uint8_t *b = overlay_blob;
-	int i = 2;
+	int i = OV_HDR;
 	for (int it = 0; it < item; it++) {	/* skip to it */
-		int n = b[i + 2];
-		i += 3;
+		int n = b[i + 5];
+		i += OV_ITEM;
 		for (int sg = 0; sg < n; sg++) {
 			int type = b[i];
 			i += 3;
@@ -1456,9 +1457,13 @@ static void overlay_compose(int item, int hh, int mm, int ss)
 				i += 1 + 2 * b[i];
 		}
 	}
-	int w = b[i], h = b[i + 1], n = b[i + 2];
-	i += 3;
+	int8_t ix = b[i], iy = b[i + 1];
+	int fl = b[i + 2], w = b[i + 3], h = b[i + 4], n = b[i + 5];
+	i += OV_ITEM;
 	overlay_w = 0;		/* hidden while it's built */
+	overlay_x = ix;
+	overlay_y = iy;
+	overlay_outline = fl & 1;
 	memset(overlay_cols, 0, sizeof(overlay_cols));
 	for (int sg = 0; sg < n; sg++) {
 		int type = b[i], x = b[i + 1], y = b[i + 2];
@@ -1480,7 +1485,7 @@ static void overlay_compose(int item, int hh, int mm, int ss)
 static void overlay_tick(void)
 {
 	int len = overlay_blob_len;
-	if (!overlay_pos || len == 0)
+	if (!overlay_shown || len == 0)
 		return;
 	uint16_t yr, mo, dy, hh, mm, ss;
 	rtc_get_time(&yr, &mo, &dy, &hh, &mm, &ss);	/* by the crystal */
@@ -1503,11 +1508,12 @@ void overlay_changed(void)
 	}
 }
 
-static void overlay_cycle(void)
+static void overlay_toggle(void)
 {
 	if (!overlay_blob_len)
 		return;		/* nothing stored */
-	overlay_pos = (overlay_pos + 1) % (OVERLAY_POSITIONS + 1);
+	overlay_shown = !overlay_shown;
+	overlay_shown_save();
 	overlay_place();
 	ov_item = ov_sec = -1;
 	overlay_tick();
@@ -1561,14 +1567,13 @@ void demos_start(int which)
 
 	/* KEY1 (top): short exits, held cycles the brightness like in the
 	 * normal text animation. KEY2 (by the USB port): short goes to the next
-	 * message in the text styles and moves the overlay round the corners in
-	 * the other demos and clips, held switches the badge off. Every start
-	 * is without the overlay. */
-	overlay_pos = 0;
+	 * message in the text styles and shows or hides the overlay in the
+	 * other demos and clips, held switches the badge off. */
 	overlay_w = 0;
+	ov_item = ov_sec = -1;
 	overlay_place();
 	btn_onOnePress(KEY1, demos_exit);
-	btn_onOnePress(KEY2, is_text_style(cur) ? text_skip : overlay_cycle);
+	btn_onOnePress(KEY2, is_text_style(cur) ? text_skip : overlay_toggle);
 	btn_onLongPress(KEY1, cycle_brightness);
 	btn_onLongPress(KEY2, combo_off);
 #if HW_KEY_COUNT == 4

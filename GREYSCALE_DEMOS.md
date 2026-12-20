@@ -64,7 +64,7 @@ The same in Animation, every text style, every demo and every clip:
 | | short press | hold |
 |---|---|---|
 | top button (away from USB) | back to the menu | brightness (4 levels) |
-| bottom button (next to USB) | next message; in demos and clips: next overlay position | switch off |
+| bottom button (next to USB) | next message; in demos and clips: overlay on/off | switch off |
 
 Presses made during boot are dropped. The badge remembers the mode it was in
 (a text style, a demo, a clip) and boots straight back into it.
@@ -94,20 +94,42 @@ to 15 % off. This branch keeps the time differently:
 Text or a live clock on top of the demos and clips:
 
     python badgetool.py overlay "{time}"
-    python badgetool.py overlay "Johannes" "{time}" --every 5
-    python badgetool.py overlay "Hej!" --font dandy
+    python badgetool.py overlay "{time}" --x 17 --y 7 --outline
+    python badgetool.py overlay "Johannes" "{time}" --x 0 17 --y 0 7 --outline 2 --every 5
+    python badgetool.py overlay "Hej!" --font dandy --x -2 --preview
     python badgetool.py overlay --off
 
 `{time}` is a live HH:MM:SS clock. With several texts they take turns,
-`--every` seconds each. The overlay starts hidden; the bottom button steps it
-through 18 positions (top, middle, bottom x left, centre, right, each plain
-and with a dark outline) and off again. It's stored in EEPROM, up to 224
+`--every` seconds each. `--x` and `--y` put a text's top-left corner
+anywhere, partly off the screen too: give them once for all texts, or once
+per text. `--outline` draws a dark ring round the pixels, for every text, or
+only the ones numbered (`--outline 2`). `--preview` shows them on the 44x11
+screen without sending.
+
+Sending an overlay shows it. The bottom button hides and shows it, and the
+badge remembers which across power-off. It's stored in EEPROM, up to 224
 bytes.
+
+## Reading the messages back
+
+The badge stores the 8 messages as pixels, so reading them back gives
+pictures. To get the words back too, badgetool (and the web app) also keep
+the texts they send on the badge, with the font and a checksum of each
+message's pixels:
+
+    python badgetool.py read
+    python badgetool.py read --toml mine.toml     # and 'upload mine.toml' later
+
+A slot whose pixels still match comes back as its text; one changed since by
+another app (the phone app, say) comes back as pixels. `--toml` writes both
+kinds as a `config.toml` for `upload`: text with its font, or the exact
+pixels (`center = false`). The texts live in their own 4 KB of flash
+(0x5F000), apart from the messages, so no other app overwrites them.
 
 ## Uploaded clip
 
 One clip of up to 64 KB lives in its own flash area (0x60000-0x6FFFF; the
-firmware is limited to 384 KB by `src/badge.ld`) and shows up last in Demos
+firmware is limited to 380 KB by `src/badge.ld`) and shows up last in Demos
 under its name.
 
 From a video or GIF:
@@ -206,8 +228,8 @@ button.
 `tools/badgetool.py` comes from
 [Timon-sys/badgemagic-toolkit](https://github.com/Timon-sys/badgemagic-toolkit)
 (Apache-2.0), extended for this branch: the text fonts, `overlay`, `clip`,
-`sprite`, setting the time to the millisecond, and the clock sync on every
-command (`--no-clock-sync` skips it).
+`sprite`, `read`, setting the time to the millisecond, and the clock sync on
+every command (`--no-clock-sync` skips it).
 
     pip install hidapi pillow          # and ffmpeg on PATH for clip
     python tools/badgetool.py text "Hello" --font dandy --speed 6
@@ -232,8 +254,10 @@ Misc commands added on this branch:
 | misc | meaning |
 |---|---|
 | time | as before, plus optional milliseconds (uint16le at payload byte 7) |
-| 12 | overlay: `every_s n_items`, then per item `w h n_segs` and segments (`type x y`; type 0: pixel columns, type 1: the live clock) |
+| 12 | overlay: `every_s n_items`, then per item `x y flags w h n_segs` (x, y int8; flags bit 0 = outline) and its segments (`type x y`; type 0: pixel columns, type 1: the live clock) |
 | 13 | uploaded clip: step 0 begin (len, frames, ms, name, optional extra length), 1 data (up to 128 bytes), 2 end (CRC-32), 3 delete, 4 info |
+| 14 | read the messages: `off u16, n u8` (up to 56), replies the stored bytes (the legacy `wang` header, then the bitmaps) |
+| 15 | the texts: step 0 begin (len), 1 data (up to 128 bytes), 2 end (CRC-32), 3 read (off, n), 4 info, 5 clear; the content is badgetool's format (`texts_blob` in `tools/badgetool.py`) |
 
 Clip format, per frame, pixels row-major (y * 44 + x), relative to the
 previous frame (the first relative to black): `0x00-0x7F` = byte + 1 pixels
