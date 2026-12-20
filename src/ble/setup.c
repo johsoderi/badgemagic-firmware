@@ -1,3 +1,4 @@
+#include "../rtc.h"
 #include <memory.h>
 #include <stdlib.h>
 
@@ -90,7 +91,7 @@ void tmos_clockInit(void)
 	sys_safe_access_enable();
 	R8_CK32K_CONFIG |= RB_CLK_INT32K_PON;
 	sys_safe_access_disable();
-	lsi_calib();
+	rtc_calibrate_lsi();	/* interrupts off: they spoil the measurement */
 
 	/* The RTC sits in the always-on domain and survives resets and shutdown
 	 * as long as the battery holds, so only reset it when it is unset (after
@@ -99,7 +100,7 @@ void tmos_clockInit(void)
 	uint16_t y, mo, d, h, mi, s;
 	RTC_GetTime(&y, &mo, &d, &h, &mi, &s);
 	if (y < 2025)
-		RTC_InitTime(2020, 1, 1, 0, 0, 0);
+		rtc_set(2020, 1, 1, 0, 0, 0);
 	TMOS_TimerInit(0);
 }
 

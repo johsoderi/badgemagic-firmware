@@ -22,6 +22,8 @@
 #include "power.h"
 #include "data.h"
 #include "config.h"
+#include "rtc.h"
+#include "fontmini.h"
 #include "debug.h"
 
 #include "ble/setup.h"
@@ -47,23 +49,25 @@ enum MODES {
 };
 
 static int menu_cursor=0;
-#define MENU_ITEMS_COUNT 7
+#define MENU_ITEMS_COUNT 8
 static const char *menu_labels[] = {
-	"ANIMATION",
-	"BT-PAIRING",
-	"CLOCK MODE",
-	"GAMES",
-	"DEMOS",
-	"SECURITY",
-	"OFF"
+	"Animation",
+	"Text",
+	"BT-Pairing",
+	"Clock Mode",
+	"Games",
+	"Demos",
+	"Security",
+	"Off"
 };
 #define MENU_IDX_ANIMATION 0
-#define MENU_IDX_BLE       1
-#define MENU_IDX_CLOCK     2
-#define MENU_IDX_GAMES     3
-#define MENU_IDX_DEMOS     4
-#define MENU_IDX_SECURITY  5
-#define MENU_IDX_OFF       6
+#define MENU_IDX_TEXT      1
+#define MENU_IDX_BLE       2
+#define MENU_IDX_CLOCK     3
+#define MENU_IDX_GAMES     4
+#define MENU_IDX_DEMOS     5
+#define MENU_IDX_SECURITY  6
+#define MENU_IDX_OFF       7
 
 #define ANI_BASE_SPEED_T      (200000) // uS
 #define ANI_MARQUE_SPEED_T    (100000) // uS
@@ -84,6 +88,7 @@ static const char *menu_labels[] = {
 #define SHOW_SLOT_REQ		(1 << 8)
 #define AFTER_RX		(1 << 9)
 #define BATT_CHECK		(1 << 10)
+#define PERSIST_SAVE		(1 << 11)
 
 /* Low-battery cutoff: every BATT_CHECK_T the battery is read, and after
  * LOW_BATT_COUNT readings in a row under LOW_BATT_MV the badge shows the
@@ -178,6 +183,8 @@ int streaming_enabled;
 __HIGH_CODE
 
 static void mode_setup_normal();
+static void boot_last_mode();
+static void persist_load();
 static void low_batt_off();
 static void show_slot_now();
 static void after_rx();
@@ -190,6 +197,7 @@ static void disp_stopwatch();
 void return_to_menu();
 static void enter_games_submenu(void);
 static void enter_demos_submenu(void);
+static void enter_text_submenu(void);
 static void enter_security_submenu();
 static void bt_pairing_bypass();
 
@@ -357,12 +365,18 @@ static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
 		return events ^ SHOW_SLOT_REQ;
 	}
 
+	if (events & PERSIST_SAVE) {
+		persist_save_now();
+		return events ^ PERSIST_SAVE;
+	}
+
 	if (events & AFTER_RX) {
 		after_rx();
 		return events ^ AFTER_RX;
 	}
 
 	if (events & BATT_CHECK) {
+		rtc_discipline();	/* keep the clock on the crystal's time */
 		static int low;
 		int mv = batt_raw2mv(batt_raw());
 		if (charging_status() || mv < LOW_BATT_NO_CELL_MV || mv >= LOW_BATT_MV)
@@ -560,19 +574,32 @@ static void fb_puts(char *s, int len, int col, int row)
 	}
 }
 
-static void fb_putchar_small(char c, int col, int row)
+/* menu text: the mini font (the games keep font3x5), spaced by width
+ * like badgetool does: blank columns trimmed, one between letters, a space
+ * 2 px. Returns the width drawn (without the gap after). */
+static int fb_putchar_small(char c, int col, int row)
 {
-    for (int i = 0; i < 4; i++) {
-        if (col + i >= LED_COLS) break;
-        fb[col + i] = (fb[col + i] & ~(0x1f << row)) | (font3x5[c - ' '][i] << row);
+    if (c == ' ')
+        return 2;
+    if (c < ' ' || c > '~')
+        c = '?';
+    const uint8_t *g = font_mini[c - ' '];
+    int x0 = 0, x1 = 2;
+    while (x0 < 2 && !g[x0])
+        x0++;
+    while (x1 > x0 && !g[x1])
+        x1--;
+    for (int i = x0; i <= x1; i++, col++) {
+        if (col >= LED_COLS) break;
+        fb[col] = (fb[col] & ~(0x1f << row)) | (g[i] << row);
     }
+    return x1 - x0 + 1;
 }
 
 static void fb_puts_small(char *s, int len, int col, int row)
 {
     while (*s && len--) {
-        fb_putchar_small(*s, col, row);
-        col += 4;
+        col += fb_putchar_small(*s, col, row) + (*s != ' ');
         s++;
     }
 }
@@ -593,7 +620,7 @@ static void disp_passkey(uint32_t code)
 static void disp_clock()
 {
     uint16_t year, month, day, hour, minute, second;
-    RTC_GetTime(&year, &month, &day, &hour, &minute, &second);
+    rtc_get_time(&year, &month, &day, &hour, &minute, &second);
     fb_clear();
 
     char buf[6];
@@ -603,6 +630,8 @@ static void disp_clock()
     buf[3] = '0' + minute / 10;
     buf[4] = '0' + minute % 10;
     buf[5] = '\0';
+    if (rtc_time_quality() < RTC_Q_ESTIMATE)	/* not to be trusted: see rtc.h */
+        buf[0] = buf[1] = buf[3] = buf[4] = '-';
 
     fb_puts(buf, 5, 2, 2);
 }
@@ -682,10 +711,9 @@ void bt_pairing_refresh()
 static void menu_select(){
     switch (menu_cursor) {
         case MENU_IDX_ANIMATION:
+            remember_mode(MODE_KIND_ANIMATION, 0);
             mode = NORMAL;
-            btn_onOnePress(KEY1, NULL);
-            btn_onOnePress(KEY2, bm_transition);
-            mode_setup_normal();
+            mode_setup_normal();	/* sets the keys too */
             break;
         case MENU_IDX_BLE:
 			enter_bt_pairing();
@@ -695,6 +723,9 @@ static void menu_select(){
             break;
         case MENU_IDX_GAMES:
             enter_games_submenu();
+            break;
+        case MENU_IDX_TEXT:
+            enter_text_submenu();
             break;
         case MENU_IDX_DEMOS:
             enter_demos_submenu();
@@ -766,8 +797,8 @@ static void disp_clock_submenu()
     else
         fb_putchar_small('>', 0, 6);
 
-    fb_puts_small("TIME", 4, 4, 0);
-    fb_puts_small("STOPWATCH", 9, 4, 6);
+    fb_puts_small("Time", 4, 4, 0);
+    fb_puts_small("Stopwatch", 9, 4, 6);
 }
 
 static void clock_submenu_nav()
@@ -809,8 +840,8 @@ static void disp_security_submenu()
     else
         fb_putchar_small('>', 0, 6);
 
-    fb_puts_small("ENABLE", 6, 4, 0);
-    fb_puts_small("DISABLE", 7, 4, 6);
+    fb_puts_small("Enable", 6, 4, 0);
+    fb_puts_small("Disable", 7, 4, 6);
 }
 
 static void security_submenu_nav()
@@ -884,7 +915,7 @@ static int games_submenu_sel = 0;
 static void disp_games_submenu(void)
 {
     fb_clear();
-    static const char *labels[] = { "SNAKE", "FLAPPY", "PONG" };
+    static const char *labels[] = { "Snake", "Flappy", "Pong" };
 
     int page  = games_submenu_sel / 2;
     int item0 = page * 2;
@@ -899,6 +930,12 @@ static void disp_games_submenu(void)
             fb_putchar_small('>', 0, 6);
         fb_puts_small((char *)labels[item1], strlen(labels[item1]), 4, 6);
     }
+}
+
+static void games_submenu_up(void)
+{
+    games_submenu_sel = (games_submenu_sel + GAMES_COUNT - 1) % GAMES_COUNT;
+    disp_games_submenu();
 }
 
 static void games_submenu_nav(void)
@@ -929,7 +966,8 @@ static void enter_games_submenu(void)
     games_submenu_sel = 0;
     stop_all_animation();
 
-    btn_onOnePress(KEY1, games_submenu_nav);
+    /* like the main menu: KEY1 (top) up, KEY2 (by the USB port) down */
+    btn_onOnePress(KEY1, games_submenu_up);
     btn_onOnePress(KEY2, games_submenu_nav);
 #if HW_KEY_COUNT == 4
     auxbtn_onOnePress(KEY3, games_submenu_select);
@@ -947,36 +985,50 @@ static const struct {
     const char *label;
     int demo;			/* enum demo_id */
 } demos_menu[] = {
-    { "TEXT",      DEMO_TEXT },
-    { "MANDEL",    DEMO_MANDEL },
-    { "FIRE",      DEMO_FIRE },
-    { "PLASMA",    DEMO_PLASMA },
-    { "STARFIELD", DEMO_STARS },
-    { "LISSAJOUS", DEMO_LISSA },
-    { "AURORA",    DEMO_AURORA },
-    { "LIFE",      DEMO_LIFE },
-    { "MATRIX",    DEMO_MATRIX },
-    { "LAVA LAMP", DEMO_LAVA },
+    { "Mandel",    DEMO_MANDEL },
+    { "Fire",      DEMO_FIRE },
+    { "Starfield", DEMO_STARS },
+    { "Lissajous", DEMO_LISSA },
+    { "Life",      DEMO_LIFE },
+    { "Matrix",    DEMO_MATRIX },
+    { "Lava Lamp", DEMO_LAVA },
 };
-#define DEMOS_MENU_COUNT (sizeof(demos_menu) / sizeof(demos_menu[0]))
+#define DEMOS_FIXED_COUNT (sizeof(demos_menu) / sizeof(demos_menu[0]))
+/* then one entry per video clip, see demos.h */
+#define DEMOS_MENU_COUNT (DEMOS_FIXED_COUNT + clips_count())	/* the uploaded one comes and goes */
 static int demos_submenu_sel = 0;
+
+static const char *demos_label(int i)
+{
+    if (i >= (int)DEMOS_FIXED_COUNT)
+        return clip_name(i - DEMOS_FIXED_COUNT);
+    return demos_menu[i].label;
+}
 
 static void disp_demos_submenu(void)
 {
     fb_clear();
+    if (demos_submenu_sel >= (int)DEMOS_MENU_COUNT)	/* the uploaded clip went */
+        demos_submenu_sel = 0;
     int item0 = (demos_submenu_sel / 2) * 2;
     int item1 = item0 + 1;
 
     if (demos_submenu_sel == item0)
         fb_putchar_small('>', 0, 0);
-    fb_puts_small((char *)demos_menu[item0].label,
-                  strlen(demos_menu[item0].label), 4, 0);
+    fb_puts_small((char *)demos_label(item0),
+                  strlen(demos_label(item0)), 4, 0);
     if (item1 < (int)DEMOS_MENU_COUNT) {
         if (demos_submenu_sel == item1)
             fb_putchar_small('>', 0, 6);
-        fb_puts_small((char *)demos_menu[item1].label,
-                      strlen(demos_menu[item1].label), 4, 6);
+        fb_puts_small((char *)demos_label(item1),
+                      strlen(demos_label(item1)), 4, 6);
     }
+}
+
+static void demos_submenu_up(void)
+{
+    demos_submenu_sel = (demos_submenu_sel + DEMOS_MENU_COUNT - 1) % DEMOS_MENU_COUNT;
+    disp_demos_submenu();
 }
 
 static void demos_submenu_nav(void)
@@ -989,7 +1041,10 @@ static void demos_submenu_select(void)
 {
     mode = GAME;
     stop_all_animation();
-    demos_start(demos_menu[demos_submenu_sel].demo);
+    if (demos_submenu_sel >= (int)DEMOS_FIXED_COUNT)
+        demos_start_clip(demos_submenu_sel - DEMOS_FIXED_COUNT);
+    else
+        demos_start(demos_menu[demos_submenu_sel].demo);
 }
 
 static void enter_demos_submenu(void)
@@ -997,7 +1052,8 @@ static void enter_demos_submenu(void)
     demos_submenu_sel = 0;
     stop_all_animation();
 
-    btn_onOnePress(KEY1, demos_submenu_nav);
+    /* like the main menu: KEY1 (top) up, KEY2 (by the USB port) down */
+    btn_onOnePress(KEY1, demos_submenu_up);
     btn_onOnePress(KEY2, demos_submenu_nav);
 #if HW_KEY_COUNT == 4
     auxbtn_onOnePress(KEY3, demos_submenu_select);
@@ -1008,6 +1064,80 @@ static void enter_demos_submenu(void)
 #endif
 
     disp_demos_submenu();
+}
+
+/* Text submenu: the stored messages in different grey-level styles. The
+ * last style used stays selected until the badge restarts. */
+static const struct {
+    const char *label;
+    int demo;
+} text_menu[] = {
+    { "Glide",   DEMO_TXT_GLIDE },
+    { "Wave",    DEMO_TXT_WAVE },
+    { "Shine",   DEMO_TXT_SHINE },
+    { "Glitch",  DEMO_TXT_GLITCH },
+    { "Burn",    DEMO_TXT_BURN },
+    { "Decode",  DEMO_TXT_DECODE },
+    { "Type",    DEMO_TXT_TYPE },
+    { "Pulse",   DEMO_TXT_PULSE },
+    { "Fade",    DEMO_TXT_FADE },
+};
+#define TEXT_MENU_COUNT ((int)(sizeof(text_menu) / sizeof(text_menu[0])))
+static int text_submenu_sel = 0;
+
+static void disp_text_submenu(void)
+{
+    fb_clear();
+    int item0 = (text_submenu_sel / 2) * 2;
+    int item1 = item0 + 1;
+
+    if (text_submenu_sel == item0)
+        fb_putchar_small('>', 0, 0);
+    fb_puts_small((char *)text_menu[item0].label,
+                  strlen(text_menu[item0].label), 4, 0);
+    if (item1 < TEXT_MENU_COUNT) {
+        if (text_submenu_sel == item1)
+            fb_putchar_small('>', 0, 6);
+        fb_puts_small((char *)text_menu[item1].label,
+                      strlen(text_menu[item1].label), 4, 6);
+    }
+}
+
+static void text_submenu_up(void)
+{
+    text_submenu_sel = (text_submenu_sel + TEXT_MENU_COUNT - 1) % TEXT_MENU_COUNT;
+    disp_text_submenu();
+}
+
+static void text_submenu_down(void)
+{
+    text_submenu_sel = (text_submenu_sel + 1) % TEXT_MENU_COUNT;
+    disp_text_submenu();
+}
+
+static void text_submenu_select(void)
+{
+    mode = GAME;
+    stop_all_animation();
+    demos_start(text_menu[text_submenu_sel].demo);
+}
+
+static void enter_text_submenu(void)
+{
+    stop_all_animation();
+
+    /* like the main menu: KEY1 (top) up, KEY2 (by the USB port) down */
+    btn_onOnePress(KEY1, text_submenu_up);
+    btn_onOnePress(KEY2, text_submenu_down);
+#if HW_KEY_COUNT == 4
+    auxbtn_onOnePress(KEY3, text_submenu_select);
+    auxbtn_onOnePress(KEY4, return_to_menu);
+#else
+    btn_onLongPress(KEY1, text_submenu_select);
+    btn_onLongPress(KEY2, return_to_menu);
+#endif
+
+    disp_text_submenu();
 }
 
 void return_to_menu()
@@ -1115,9 +1245,10 @@ static void low_batt_off()
 	poweroff();
 }
 
-/* KEY1 + KEY2 held for 1 s, from any screen: the same as menu -> OFF.
- * poweroff() waits for KEY1 to be released before arming the wake-up. */
-static void combo_off()
+/* KEY1 + KEY2 held for 1 s, from any screen, and holding KEY2 in the demos
+ * and text styles: the same as menu -> OFF. poweroff() waits for KEY1 to be
+ * released before arming the wake-up. */
+void combo_off()
 {
 	streaming_enabled = 0;
 	demos_stop();
@@ -1160,9 +1291,149 @@ void reload_bmlist()
 	usb_irq_release(usb);
 }
 
-/* Long-press KEY1 in normal mode cycles the 4 brightness levels.
- * Runs in TMOS task context, so writing the config to EEPROM is safe. */
-static void cycle_brightness()
+/* Kept in its own EEPROM page (not in badge_cfg: a new field there would
+ * change its layout, and every badge's saved settings would fail their check
+ * and fall back to defaults). 0x7C00-0x7DFF is the config, the 0x7F00 page
+ * the game highscore.
+ *  - the last display mode chosen (ANIMATION, a text style, a demo or a
+ *    clip), so the badge boots back into it
+ *  - the overlay drawn over the demos and clips (badgetool 'overlay'; KEY2
+ *    short there cycles its place), in the format demos.c reads, see
+ *    overlay_blob_check()
+ *  - what the clock needs across power-off (rtc.c) */
+#define PERSIST_OFFS     (0x7E00)
+#define LAST_MODE_MAGIC  (0x4C)	/* 'L' */
+#define OVERLAY_MAGIC    (0x50)	/* 'P': v2, items with live fields */
+
+struct persist {
+	uint8_t lm_magic, lm_kind, lm_id, lm_check;
+	uint8_t ov_magic, ov_len, ov_check, ov_pad;
+	uint8_t ov_blob[OVERLAY_BLOB_MAX];
+	struct rtc_persist clock;
+};
+static union {		/* EEPROM_READ/WRITE want it 4-byte aligned */
+	uint32_t w[(sizeof(struct persist) + 3) / 4];
+	struct persist p;
+} persist;
+_Static_assert(sizeof(persist) <= EEPROM_PAGE_SIZE, "persist page");
+static uint8_t last_kind = 0xFF, last_id = 0xFF;
+
+/* demos.c draws from these */
+uint8_t *const overlay_blob = persist.p.ov_blob;
+volatile uint8_t overlay_blob_len;
+
+static uint8_t last_mode_check(uint8_t kind, uint8_t id)
+{
+	return (uint8_t)(LAST_MODE_MAGIC ^ (kind * 31) ^ (id * 7) ^ 0x5A);
+}
+
+static uint8_t blob_check(const uint8_t *b, int len)
+{
+	uint8_t c = 0x3C ^ len;
+	for (int i = 0; i < len; i++)
+		c = (uint8_t)((c << 1 | c >> 7) ^ b[i]);
+	return c;
+}
+
+/* task context only: a page erase and a ~250-byte write */
+static void persist_write()
+{
+	leds_pause();
+	if (!EEPROM_ERASE(PERSIST_OFFS, EEPROM_PAGE_SIZE))
+		EEPROM_WRITE(PERSIST_OFFS, persist.w, sizeof(persist.w));
+	leds_resume();
+}
+
+/* Called when a mode starts; writes only when it differs from the saved one */
+void remember_mode(int kind, int id)
+{
+	if (kind == last_kind && id == last_id)
+		return;
+	last_kind = kind;
+	last_id = id;
+	persist.p.lm_magic = LAST_MODE_MAGIC;
+	persist.p.lm_kind = kind;
+	persist.p.lm_id = id;
+	persist.p.lm_check = last_mode_check(kind, id);
+	persist_write();
+}
+
+/* ng misc 12 (USB ISR): the overlay blob, see overlay_blob_check(); empty
+ * removes it. Shown at once, saved from the task. */
+uint8_t overlay_set(const uint8_t *val, uint16_t len)
+{
+	if (len > OVERLAY_BLOB_MAX || (len && !overlay_blob_check(val, len)))
+		return -1;
+	overlay_blob_len = 0;		/* hide while it changes */
+	for (int i = 0; i < len; i++)
+		overlay_blob[i] = val[i];
+	overlay_blob_len = len;
+	overlay_changed();
+	tmos_set_event(common_taskid, PERSIST_SAVE);
+	return 0;
+}
+
+/* write the whole page as it is now (task context) */
+void persist_save_now()
+{
+	int len = overlay_blob_len;
+	persist.p.ov_magic = OVERLAY_MAGIC;
+	persist.p.ov_len = len;
+	persist.p.ov_check = blob_check(overlay_blob, len);
+	persist_write();
+}
+
+/* the same, from the task soon (any context) */
+void persist_save_later()
+{
+	tmos_set_event(common_taskid, PERSIST_SAVE);
+}
+
+/* read the page and let the clock correct for the time off; before the
+ * demos or anything showing the time start */
+static void persist_load()
+{
+	EEPROM_READ(PERSIST_OFFS, persist.w, sizeof(persist.w));
+	rtc_boot(&persist.p.clock);
+}
+
+/* Load both, then boot into the remembered mode; ANIMATION if there is
+ * none (or it no longer exists, e.g. after flashing fewer clips) */
+static void boot_last_mode()
+{
+	struct persist *p = &persist.p;	/* loaded by persist_load() */
+	if (p->ov_magic == OVERLAY_MAGIC && p->ov_len <= OVERLAY_BLOB_MAX
+	    && p->ov_check == blob_check(p->ov_blob, p->ov_len)
+	    && overlay_blob_check(p->ov_blob, p->ov_len)) {
+		overlay_blob_len = p->ov_len;
+	} else {	/* none, or the old pixels-only format: start empty */
+		p->ov_magic = 0xFF;
+		p->ov_len = 0;
+		overlay_blob_len = 0;
+	}
+	if (p->lm_magic == LAST_MODE_MAGIC
+	    && p->lm_check == last_mode_check(p->lm_kind, p->lm_id)) {
+		last_kind = p->lm_kind;
+		last_id = p->lm_id;
+		if (last_kind == MODE_KIND_DEMO && last_id < DEMO_COUNT
+		    && last_id != DEMO_VIDEO) {
+			mode = GAME;
+			demos_start(last_id);
+			return;
+		}
+		if (last_kind == MODE_KIND_CLIP && last_id < clips_count()) {
+			mode = GAME;
+			demos_start_clip(last_id);
+			return;
+		}
+	}
+	mode_setup_normal();
+}
+
+/* Long-press KEY1 in normal mode, and in the demos and text styles, cycles
+ * the 4 brightness levels. Runs in TMOS task context, so writing the config
+ * to EEPROM is safe. */
+void cycle_brightness()
 {
 	badge_cfg.led_brightness =
 		(badge_cfg.led_brightness + 1) & (BRIGHTNESS_LEVELS - 1);
@@ -1174,12 +1445,13 @@ static void mode_setup_normal()
 	/* Also reached from handle_after_rx(), which used to leave `mode` at
 	 * MENU so the badge kept drawing the menu after an upload. */
 	mode = NORMAL;
-	/* KEY1 short is still menu_up when we come from the menu (boot, or an
-	 * upload while in it) and would draw the menu over the text. */
-	btn_onOnePress(KEY1, NULL);
+	/* The same keys as the demos and text styles: KEY1 (top) short exits
+	 * to the menu, held cycles the brightness; KEY2 (by the USB port)
+	 * short goes to the next message, held switches the badge off. */
+	btn_onOnePress(KEY1, return_to_menu);
 	btn_onOnePress(KEY2, bm_transition);
 	btn_onLongPress(KEY1, cycle_brightness);
-	btn_onLongPress(KEY2, return_to_menu);
+	btn_onLongPress(KEY2, combo_off);
 	reload_bmlist();
 	bmlist_gohead();          /* show bank 1 after an upload */
 	start_normal_animation();
@@ -1237,8 +1509,8 @@ static void show_slot_now()
 static void disp_ble_off()
 {
     fb_clear();
-    fb_puts_small("BLUETOOTH", 9, 4, 0);
-    fb_puts_small("OFF", 3, 4, 6);
+    fb_puts_small("Bluetooth", 9, 4, 0);
+    fb_puts_small("Off", 3, 4, 6);
 }
 
 /* An upload finished. Over USB this is called from the USB ISR, and the work
@@ -1345,9 +1617,10 @@ int main()
 	demos_init();
 	stop_all_animation();
 
-	/* Boot straight into the text slots instead of the menu (KEY2 long
-	 * still opens the menu). */
-	mode_setup_normal();
+	/* Boot straight into the last display mode (the text slots at first)
+	 * instead of the menu. */
+	persist_load();
+	boot_last_mode();
 	while (1) {
 		TMOS_SystemProcess();
 		fb_lock = 0;

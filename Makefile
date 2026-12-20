@@ -102,6 +102,9 @@ src/pong.c \
 src/mandel.c \
 src/fire.c \
 src/demos.c \
+src/rtc.c \
+src/fontmini.c \
+src/userclip.c \
 
 # Aux buttons (KEY3/KEY4) only exist on 4-key hardware
 ifeq ($(KEY_COUNT), 4)
@@ -184,7 +187,7 @@ CFLAGS += -MMD -MP
 # LDFLAGS
 #######################################
 # link script
-LDSCRIPT = CH5xx_ble_firmware_library/Ld/Link.ld 
+LDSCRIPT = src/badge.ld 
 
 # libraries
 LIBS = -lc -lm -lnosys \

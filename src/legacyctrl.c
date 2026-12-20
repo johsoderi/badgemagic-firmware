@@ -1,3 +1,4 @@
+#include "rtc.h"
 #include "data.h"
 #include "power.h"
 #include "leddrv.h"
@@ -90,7 +91,7 @@ int legacy_ble_rx(uint8_t *val, uint16_t len)
 		int blen = snprintf(buf, sizeof(buf), "BLE: transfer complete\n");
 		cdc_tx_poll((uint8_t *)buf, blen, 10);
 		data_legacy_t *d = (data_legacy_t *)data;
-		RTC_InitTime(2000 + ((d->timestamp[0] - 208 + 256) % 256), d->timestamp[1], d->timestamp[2], d->timestamp[3], d->timestamp[4], d->timestamp[5]);
+		rtc_set(2000 + ((d->timestamp[0] - 208 + 256) % 256), d->timestamp[1], d->timestamp[2], d->timestamp[3], d->timestamp[4], d->timestamp[5]);
 		data_flatSave(data, data_len);
 		free(data);
 		data = NULL;

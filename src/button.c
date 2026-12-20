@@ -37,6 +37,18 @@ void btn_init()
 
 void btn_init_task(void)
 {
+	/* The scan runs from early boot, before there is a task to hand presses
+	 * to, so the press that woke the badge (usually long enough to count as
+	 * a long press) and any key on the charging screen were left pending
+	 * and fired along with the next real press: KEY1 short in a demo
+	 * exited to the menu and the stale long press then selected the menu
+	 * item. Drop them, and ignore a key still held until it's released. */
+	comboPending = false;
+	for (int i = 0; i < KEY_INDEX; i++) {
+		onePressPending[i] = false;
+		longPressPending[i] = false;
+		blocked[i] = true;	/* cleared by the scan once the key is up */
+	}
 	button_task_id = TMOS_ProcessEventRegister(btn_task);
 }
 

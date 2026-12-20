@@ -1,4 +1,4 @@
-# Greyscale, demos and macOS USB (branch `grey-demos`)
+# Greyscale, demos, text styles and a clock (branch `grey-demos`)
 
 Firmware for the 11x44 CH582M badge, based on upstream `b2137f0` (the last
 single-image version, before the dual-slot OTA layout) plus the
@@ -9,21 +9,182 @@ patches. On top of that:
   for, which macOS rejects (babble error, enumeration fails).
 - **16 grey levels** per pixel, for streaming and on the badge, at the same
   ~91 Hz refresh. The brightness setting scales grey levels too.
-- **DEMOS menu** with ten visuals that run on the badge: TEXT (smooth
-  sub-pixel scrolling of the stored messages), MANDEL, FIRE, PLASMA, STARFIELD,
-  LISSAJOUS, AURORA, LIFE, MATRIX and LAVA LAMP. Any button goes back.
+- **Text styles**: the stored messages shown in nine animated styles.
+- **Demos**: visuals that run on the badge, video clips built into the
+  firmware, and one clip you upload yourself (made from a video, a GIF or a
+  sprite sheet).
+- **Overlay**: your own text or a live clock drawn over the demos and clips.
+- **A clock that keeps time**: crystal-accurate while the badge is on, and
+  corrected for the time it was off.
+- **The same buttons everywhere**, and the badge boots into the mode it was
+  last in.
 
-Tested on a B1144C_240525 board (USB-C, 2 buttons) with a MacBook Pro.
+Tested on two boards with a MacBook Pro: B1144C_240525 (USB-C, 2 buttons) and
+B1144_221028 (micro-USB, 2 buttons).
+
+`tools/badgetool.py` is the PC side for everything here (see
+[badgetool](#badgetool) below).
+
+## Menu
+
+The menu uses a 3x5 font, proportional, in title case.
+
+| Entry | What's in it |
+|---|---|
+| Animation | the stored messages with their own animation (as stock) |
+| Text | the text styles below |
+| Demos | Mandel, Fire, Starfield, Lissajous, Life, Matrix, Lava Lamp, then the built-in clips, then the uploaded clip |
+
+### Text styles
+
+| Style | |
+|---|---|
+| Glide | smooth sub-pixel scrolling |
+| Wave | scrolls along a sine wave |
+| Shine | a light sweeps across the letters |
+| Glitch | scrolls with glitches and flicker |
+| Burn | the text burns: flames rise off the letters |
+| Decode | random characters settle into the text |
+| Type | typed out letter by letter, with a cursor |
+| Pulse | the text breathes in brightness |
+| Fade | the text fades in and out |
+
+- Scrolling styles run continuously, with a 24 px gap between messages, at the
+  stock animation's speed for the message's speed setting
+  (px/s = 40 / (8 - speed)).
+- Shine, Glitch and Burn stay still and centred when the message fits on the
+  screen, and scroll when it doesn't.
+- Decode, Type, Pulse and Fade never scroll: a long message is shown a page at
+  a time, broken between words. The speed setting sets their tempo.
+
+### Buttons
+
+The same in Animation, every text style, every demo and every clip:
+
+| | short press | hold |
+|---|---|---|
+| top button (away from USB) | back to the menu | brightness (4 levels) |
+| bottom button (next to USB) | next message; in demos and clips: next overlay position | switch off |
+
+Presses made during boot are dropped. The badge remembers the mode it was in
+(a text style, a demo, a clip) and boots straight back into it.
+
+## Clock
+
+The badge's RTC runs on the internal 32 kHz RC oscillator, which measured up
+to 15 % off. This branch keeps the time differently:
+
+- **While on**, the time comes from the 32 MHz crystal (SysTick), and the RTC
+  is put back on time from it every 10 minutes when it's off by more than a
+  quarter second (TMOS runs on the RTC, so it isn't rewritten more often).
+- **While off**, only the RTC runs. At switch-off the badge notes the time; at
+  the next start it corrects for the time off with the off-speed it has
+  learned. It learns that speed from each time it is set after an off period
+  of 10 minutes or more.
+- **Setting the time**: badgetool sets it, to the millisecond, at the start of
+  every command, so plugging in and running anything puts the clock right.
+- Until the time can be trusted (never set, or off before the off-speed was
+  learned) the clock shows `--:--:--`.
+- `RTC_InitTime()` could hang the badge when called from the USB interrupt;
+  the time is now loaded with interrupts off and bounded retries
+  (`src/rtc.c`).
+
+## Overlay
+
+Text or a live clock on top of the demos and clips:
+
+    python badgetool.py overlay "{time}"
+    python badgetool.py overlay "Johannes" "{time}" --every 5
+    python badgetool.py overlay "Hej!" --font dandy
+    python badgetool.py overlay --off
+
+`{time}` is a live HH:MM:SS clock. With several texts they take turns,
+`--every` seconds each. The overlay starts hidden; the bottom button steps it
+through 18 positions (top, middle, bottom x left, centre, right, each plain
+and with a dark outline) and off again. It's stored in EEPROM, up to 224
+bytes.
+
+## Uploaded clip
+
+One clip of up to 64 KB lives in its own flash area (0x60000-0x6FFFF; the
+firmware is limited to 384 KB by `src/badge.ld`) and shows up last in Demos
+under its name.
+
+From a video or GIF:
+
+    python badgetool.py clip video.mp4 --name "Waves" --start 3 --seconds 8 --fps 15
+    python badgetool.py clip --info
+    python badgetool.py clip --remove
+
+From a sprite sheet (or the frames of an animated GIF):
+
+    python badgetool.py sprite sheet.png --list
+    python badgetool.py sprite sheet.png --name "Runner" --run 3,4,5,4 --jump 6 \
+        --rotate 90 --script "run 1s; jump" --negative --preview test.gif --dry-run
+
+- `--list` shows the sprites it found, numbered.
+- `--script` steps: `run [s]`, `jump [s]`, `stand [s]`.
+- `--rotate 90/270` turns the stage on its side (11 wide, 44 tall), for
+  sprites taller than 11 px.
+- `--invert` flips the sprites' shades; `--negative` gives a lit background
+  with dark sprites.
+- `--preview FILE.gif` and `--dry-run` show it without a badge.
+
+A clock can go behind the sprite, drawn live by the badge, only on background
+pixels, so the sprite covers it when it passes:
+
+    --clock [--clock-seconds] [--clock-font dandy|slim|thin|4x6|mini]
+            [--clock-top 2] [--clock-gap 1] [--clock-x 0]
+
+Hours over minutes (and seconds), as the stage is held. And the loop can be
+locked to the clock:
+
+    --sync 10
+
+makes the loop exactly 10 s, with the first jump taking off on :00, :10,
+:20 ... The badge then picks and times each frame from the clock, so it never
+drifts away. The run before the jump is lengthened to fill the loop, so the
+run cycle is never broken.
+
+## Built-in clips
+
+`tools/mkclip.py` turns a video into a clip that's built into the firmware:
+
+    python tools/mkclip.py clip.mp4 --name "Waves" --start 3 --seconds 8 --fps 20
+    python tools/mkclip.py --list
+    python tools/mkclip.py --remove "Waves"
+
+It writes `src/clips/`, which is ignored by git: clips may be copyrighted, so
+none are included. The firmware builds fine without any.
+`tools/muybridge.py` makes one from Muybridge's public-domain *The Horse in
+Motion*.
+
+## Fonts
+
+badgetool's `text`, `overlay` and `sprite --clock` take `--font`:
+
+| font | |
+|---|---|
+| thin | badgemagic.exe's font (default) |
+| app | the Badge Magic app's 8x11 font |
+| blocky | johsoderi's block font |
+| slim | condensed, 4 px wide |
+| 4x6 | X11 misc-fixed 4x6 (public domain, Janne V. Kujala) |
+| dandy | Dandy from Aleksi Eeben's Vortex Font Book (shared for use in other projects); 4 and 7 redrawn 3 px wide |
+| mini | 3x5 minifont, also the menu font |
+| fit | thin if the message fits on the screen, else 4x6 |
 
 ## Build
 
 Same toolchain as upstream CI (MounRiver `riscv-none-embed-` GCC). For the
-2-button USB-C board this was tested on:
+2-button boards:
 
-    BUILD_DIR=build KEY_COUNT=2 LED_T_PB6=1 make
+    BUILD_DIR=build KEY_COUNT=2 LED_T_PB6=1 make    # USB-C, B1144C_240525
+    BUILD_DIR=build KEY_COUNT=2 make                # micro-USB, B1144_221028
 
-`LED_T_PB6=1` is the toolkit's option for REV2 boards with LED line T on PB6.
-Without it, those boards show two dark columns and a flickering row.
+`LED_T_PB6=1` is the toolkit's option for boards with LED line T on PB6.
+Without it, those boards show two dark columns and a flickering row; with it,
+boards with line T on PB23 (like the micro-USB one) show the same fault.
 
 ## Flash
 
@@ -40,6 +201,18 @@ get back into ISP mode (a single lit pixel). If the badge stays dark after
 flashing, it is still in the bootloader: short C3 briefly without holding a
 button.
 
+## badgetool
+
+`tools/badgetool.py` comes from
+[Timon-sys/badgemagic-toolkit](https://github.com/Timon-sys/badgemagic-toolkit)
+(Apache-2.0), extended for this branch: the text fonts, `overlay`, `clip`,
+`sprite`, setting the time to the millisecond, and the clock sync on every
+command (`--no-clock-sync` skips it).
+
+    pip install hidapi pillow          # and ffmpeg on PATH for clip
+    python tools/badgetool.py text "Hello" --font dandy --speed 6
+    python tools/badgetool.py time
+
 ## Streaming protocol (USB HID, toolkit "ng" frames)
 
     b"NG" + uint16le(len) + payload, in 64-byte HID OUT reports (report ID 0)
@@ -53,6 +226,20 @@ button.
 A pixel of level L is lit for L/15 of its time slot. That's linear in light,
 not in perceived brightness, so map pictures through a gamma of about 2.2:
 the visible steps are mostly at the bottom (0, 1, 2, 4, 8, 15).
+
+Misc commands added on this branch:
+
+| misc | meaning |
+|---|---|
+| time | as before, plus optional milliseconds (uint16le at payload byte 7) |
+| 12 | overlay: `every_s n_items`, then per item `w h n_segs` and segments (`type x y`; type 0: pixel columns, type 1: the live clock) |
+| 13 | uploaded clip: step 0 begin (len, frames, ms, name, optional extra length), 1 data (up to 128 bytes), 2 end (CRC-32), 3 delete, 4 info |
+
+Clip format, per frame, pixels row-major (y * 44 + x), relative to the
+previous frame (the first relative to black): `0x00-0x7F` = byte + 1 pixels
+unchanged; `0x80-0xFF` = (byte & 0x7F) + 1 new 4-bit levels follow, two per
+byte, high nibble first. An uploaded clip may end with an extra block for the
+clock and sync (see `src/demos.c`).
 
 ## Video player
 

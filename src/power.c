@@ -1,3 +1,4 @@
+#include "rtc.h"
 #include <CH58x_common.h>
 
 #include "power.h"
@@ -13,6 +14,9 @@ void poweroff()
 	 * brightness. */
 	PFIC_DisableIRQ(TMR0_IRQn);
 	leds_releaseall();
+
+	/* the time off starts from the crystal's time and is noted, see rtc.c */
+	rtc_poweroff();
 
 	/* On 2-key hardware OFF is chosen with a KEY1 long-press, so KEY1 is
 	 * still held down right here. Arming a rising-edge wake on it would
@@ -56,7 +60,7 @@ static int16_t adc_calib;
 
 void power_init()
 {
-	Calibration_LSI(Level_128);
+	rtc_calibrate_lsi();
 	GPIOA_ModeCfg(GPIO_Pin_5, GPIO_ModeIN_Floating);
 	ADC_ExtSingleChSampInit(SampleFreq_3_2, ADC_PGA_0);
 

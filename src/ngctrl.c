@@ -1,4 +1,7 @@
 #include "ngctrl.h"
+#include "demos.h"
+#include "rtc.h"
+#include "userclip.h"
 
 #include "CH58xBLE_LIB.h"
 #include "CH583SFR.h"
@@ -14,6 +17,12 @@
 
 /* Replies go back the way the request came in: HID, CDC or BLE (f056) */
 static void (*ng_reply)(uint8_t *buf, uint8_t len) = hiddev_reply;
+
+/* for handlers in other files (userclip.c): reply the way this command came */
+void ng_send_reply(uint8_t *buf, uint8_t len)
+{
+	ng_reply(buf, len);
+}
 
 /* Set while a USB frame is being handled (in the USB ISR). The BLE PIN and
  * the security switch are only changed from USB: whoever has the badge on a
@@ -199,8 +208,9 @@ static uint8_t cfg_set_time(uint8_t *val, uint16_t len)
 	if (y < 2020 || y > 2099 || val[2] < 1 || val[2] > 12 || val[3] < 1 || val[3] > 31
 	    || val[4] > 23 || val[5] > 59 || val[6] > 59)
 		return -1;
-	RTC_InitTime(y, val[2], val[3], val[4], val[5], val[6]);
-	return 0;
+	/* optional: milliseconds (u16) at 7 */
+	uint16_t ms = len >= 9 ? val[7] | (val[8] << 8) : 0;
+	return rtc_set_ms(y, val[2], val[3], val[4], val[5], val[6], ms) ? -3 : 0;
 }
 
 /* Replies with one 64-byte report: 'B' 'A' 'T' raw_lo raw_hi mv_lo mv_hi
@@ -246,7 +256,7 @@ static uint8_t cfg_status(uint8_t *val, uint16_t len)
 	r[8] = badge_cfg.reset_rx;
 	r[9] = badge_cfg.ble_security;
 	tmos_memcpy(&r[10], badge_cfg.ble_devname, 20);
-	RTC_GetTime(&y, &mo, &d, &h, &mi, &sec);
+	rtc_get_time(&y, &mo, &d, &h, &mi, &sec);
 	r[30] = y & 0xff; r[31] = y >> 8;
 	r[32] = mo; r[33] = d; r[34] = h; r[35] = mi; r[36] = sec;
 	r[37] = raw & 0xff; r[38] = raw >> 8;
@@ -368,6 +378,20 @@ static uint8_t cfg_ble_link(uint8_t *val, uint16_t len)
 	return (uint8_t)ret;
 }
 
+/* 11: the first overlay format (pixels only), no longer taken */
+static uint8_t cfg_overlay_v1(uint8_t *val, uint16_t len)
+{
+	return -1;
+}
+
+/* 12: the overlay over the demos and clips, as described at
+ * overlay_blob_check() in demos.c; no payload removes it. Kept across
+ * power-off, apart from the messages. No reply. */
+static uint8_t cfg_overlay(uint8_t *val, uint16_t len)
+{
+	return overlay_set(val, len);
+}
+
 uint8_t misc(uint8_t *val, uint16_t len)
 {
 	PRINT(__func__);
@@ -386,6 +410,9 @@ uint8_t misc(uint8_t *val, uint16_t len)
 		cfg_forget_bonds,
 		cfg_show_slot,
 		cfg_ble_link,
+		cfg_overlay_v1,	/* 11 */
+		cfg_overlay,	/* 12 */
+		uclip_cmd,	/* 13: the uploaded clip, see userclip.c */
 	};
 
 	uint8_t fn = val[0];

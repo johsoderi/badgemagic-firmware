@@ -1,0 +1,367 @@
+/* The badge's clock.
+ *
+ * The RTC counts the chip's internal 32 kHz RC oscillator (the board has no
+ * 32 kHz crystal), which is only as good as its calibration and wanders with
+ * temperature. Two things here:
+ *
+ * 1. Setting it without hanging. WCH's RTC_InitTime() opens the "safe
+ *    access" window and then writes the RTC mode register, which only takes
+ *    inside that window, with interrupts on, and then waits without a limit
+ *    for the load to show. The LED tick (TMR0, top priority, thousands of
+ *    times a second) now and then lands inside the window; the write is
+ *    dropped and it spins forever - in the USB interrupt when the time is
+ *    set over USB, which froze the whole badge. Here interrupts are off just
+ *    around each window + write, every wait has a limit, and a load that
+ *    didn't take is tried again.
+ *
+ * 2. Keeping time right while the badge is on. WCH's Calibration_LSI()
+ *    times the oscillator in software, so an interrupt in the middle spoils
+ *    it: recalibrating every 30 s with the display running left the clock
+ *    15-20 % fast or slow for each 30 s (measured with badgetool drift).
+ *    Writing the RTC often is no way out either: TMOS uses it as its own
+ *    clock. So while the badge runs, the time comes from SysTick, which
+ *    counts the 60 MHz system clock off the 32 MHz crystal: the time at the
+ *    last setting plus the crystal's count since (rtc_get_time()). The RTC
+ *    itself is only written when the time is set, when the badge switches
+ *    off (rtc_poweroff(), so the time off starts right), and every 10 minutes
+ *    if it has wandered more than a quarter second.
+ *
+ * 3. The time off. Switched off, only the RTC runs, on the RC oscillator,
+ *    and in shutdown that runs at a different speed than it was calibrated
+ *    to (one badge: 14 % slow over an hour). So the badge notes when it
+ *    switched off; the next time the clock is set after a start, it compares
+ *    how long it really was off with what the RTC counted and keeps that
+ *    ratio (rate_ppm); from then on each start corrects the time off by it.
+ *    rtc_time_quality() says how far to trust the result.
+ */
+#include "rtc.h"
+#include "CH58x_common.h"
+
+#define WAIT_LOOPS 20000	/* > 2 periods of the 32 kHz clock at 60 MHz */
+#define TRIES 5
+#define TICKS_2S (1ULL << 16)	/* the RTC's 32K counter rolls over every 2 s */
+#define TICKS_DAY (43200ULL * TICKS_2S)
+
+/* wait for the 32 kHz clock pin to read high (RTC_InitTime does the same,
+ * so the load lines up with the RTC's clock) */
+static int wait_32k_high(void)
+{
+	for (int i = 0; i < WAIT_LOOPS; i++) {
+		uint8_t a = R8_CK32K_CONFIG & RB_32K_CLK_PIN;
+		uint8_t b = R8_CK32K_CONFIG & RB_32K_CLK_PIN;
+		if (a == b && a)
+			return 0;
+	}
+	return -1;
+}
+
+static void load(uint32_t trig, uint8_t bit)
+{
+	uint32_t irq;
+	SYS_DisableAllIrq(&irq);
+	sys_safe_access_enable();
+	R32_RTC_TRIG = trig;
+	R8_RTC_MODE_CTRL |= bit;
+	sys_safe_access_disable();
+	SYS_RecoverIrq(irq);
+}
+
+/* load days and the 2 s + 32K counters */
+static int rtc_load(uint32_t day, uint32_t lo)
+{
+	for (int tr = 0; tr < TRIES; tr++) {
+		if (wait_32k_high())
+			continue;
+		load(day, RB_RTC_LOAD_HI);
+		int ok = 0;
+		for (int i = 0; i < WAIT_LOOPS; i++)
+			if ((R32_RTC_CNT_DAY & 0x3FFF) == (day & 0x3FFF)) {
+				ok = 1;
+				break;
+			}
+		if (!ok)
+			continue;
+		load(lo, RB_RTC_LOAD_LO);
+		return 0;
+	}
+	return -1;
+}
+
+/* ---- the crystal reference */
+
+static void systick_start(void)
+{
+	if (SysTick->CTLR & SysTick_CTLR_STE)
+		return;
+	/* free running, counting up from HCLK, no reload, no interrupt */
+	SysTick->CMP = ~0ULL;
+	SysTick->CTLR = SysTick_CTLR_INIT | SysTick_CTLR_STCLK | SysTick_CTLR_STE;
+}
+
+static uint64_t systick_now(void)
+{
+	uint32_t hi, lo;
+	volatile uint32_t *c = (volatile uint32_t *)&SysTick->CNT;
+	do {
+		hi = c[1];
+		lo = c[0];
+	} while (hi != c[1]);
+	return (uint64_t)hi << 32 | lo;
+}
+
+/* the RTC as one count of 32K ticks since its start */
+static uint64_t rtc_ticks(void)
+{
+	uint32_t d, s, t;
+	do {
+		d = R32_RTC_CNT_DAY & 0x3FFF;
+		s = R16_RTC_CNT_2S;
+		t = R16_RTC_CNT_32K;
+	} while (d != (R32_RTC_CNT_DAY & 0x3FFF) || s != R16_RTC_CNT_2S);
+	return d * TICKS_DAY + s * TICKS_2S + t;
+}
+
+static int anchored;
+
+#define RTC_P_MAGIC 0x52	/* 'R' */
+#define LEARN_MIN_OFF (600ULL * 32768)	/* learn only from 10+ min off */
+static struct rtc_persist *pst;	/* main.c's, from rtc_boot() */
+static int quality = RTC_Q_UNKNOWN;
+/* what the first setting after a start learns from */
+static int lc_valid;
+static uint64_t lc_off, lc_counted, lc_sys;
+static uint64_t a_sys, a_rtc;	/* a moment: SysTick count, RTC ticks then */
+
+/* take the RTC as it is now as the reference (boot) */
+static void anchor_to_rtc(void)
+{
+	uint32_t irq;
+	systick_start();
+	SYS_DisableAllIrq(&irq);
+	a_rtc = rtc_ticks();
+	a_sys = systick_now();
+	anchored = 1;
+	SYS_RecoverIrq(irq);
+}
+
+/* now, in RTC ticks (32768 a second), by the crystal */
+static uint64_t now_ticks(void)
+{
+	if (!anchored)
+		anchor_to_rtc();
+	uint32_t irq;
+	SYS_DisableAllIrq(&irq);
+	uint64_t hz = GetSysClock();
+	uint64_t dsys = systick_now() - a_sys;
+	uint64_t t = a_rtc + dsys * 32768 / hz;
+	/* move the reference up once a day so the product above can't
+	 * overflow (it would after ~50 days) */
+	if (dsys > 86400 * hz) {
+		a_sys += dsys;
+		a_rtc = t;
+	}
+	SYS_RecoverIrq(irq);
+	return t;
+}
+
+/* RTC ticks -> date, the way RTC_GetTime() does it */
+static void ticks_to_date(uint64_t t, uint16_t *py, uint16_t *pmon, uint16_t *pd,
+			  uint16_t *ph, uint16_t *pm, uint16_t *ps)
+{
+	uint32_t day = t / TICKS_DAY;
+	uint32_t sec = (uint32_t)(t % TICKS_DAY) / 32768;
+	uint16_t y = BEGYEAR, mon = 0;
+	while (day >= YearLength(y)) {
+		day -= YearLength(y);
+		y++;
+	}
+	while (day >= monthLength(IsLeapYear(y), mon)) {
+		day -= monthLength(IsLeapYear(y), mon);
+		mon++;
+	}
+	*py = y;
+	*pmon = mon + 1;
+	*pd = day + 1;
+	*ph = sec / 3600;
+	*pm = sec % 3600 / 60;
+	*ps = sec % 60;
+}
+
+uint32_t rtc_ms_of_day(void)
+{
+	return (uint32_t)((now_ticks() % TICKS_DAY) * 1000 / 32768);
+}
+
+void rtc_get_time(uint16_t *py, uint16_t *pmon, uint16_t *pd,
+		  uint16_t *ph, uint16_t *pm, uint16_t *ps)
+{
+	ticks_to_date(now_ticks(), py, pmon, pd, ph, pm, ps);
+}
+
+/* write the crystal's time into the RTC if they differ by more than
+ * max_err ticks; task context */
+static void sync(int64_t max_err)
+{
+	uint64_t t = now_ticks();
+	int64_t err = (int64_t)(rtc_ticks() - t);
+	if (err > max_err || err < -max_err) {
+		uint64_t want = now_ticks();	/* again: the read above took a moment */
+		rtc_load(want / TICKS_DAY, (uint32_t)(want % TICKS_DAY));
+	}
+}
+
+
+void rtc_discipline(void)
+{
+	static int n;
+	if (!anchored) {
+		anchor_to_rtc();
+		return;
+	}
+	if (++n >= 20) {	/* called every 30 s: every 10 min */
+		n = 0;
+		sync(32768 / 4);
+	}
+}
+
+static uint8_t pst_check(const struct rtc_persist *p)
+{
+	const uint8_t *b = (const uint8_t *)p;
+	uint8_t c = 0x5A;
+	for (unsigned i = 0; i < sizeof(*p); i++)
+		if (i != 2)	/* the check byte itself */
+			c = (uint8_t)((c << 1 | c >> 7) ^ b[i]);
+	return c;
+}
+
+static void pst_seal(void)
+{
+	pst->magic = RTC_P_MAGIC;
+	pst->check = pst_check(pst);
+}
+
+int rtc_time_quality(void)
+{
+	return quality;
+}
+
+void rtc_boot(struct rtc_persist *p)
+{
+	pst = p;
+	if (p->magic != RTC_P_MAGIC || p->check != pst_check(p)) {
+		p->flags = 0;
+		p->rate_ppm = 0;
+	}
+	anchor_to_rtc();
+	uint64_t raw = a_rtc;
+	uint16_t y, mo, d, h, mi, s;
+	ticks_to_date(raw, &y, &mo, &d, &h, &mi, &s);
+	uint64_t off = (uint64_t)p->off_hi << 32 | p->off_lo;
+
+	if (y < 2025) {
+		quality = RTC_Q_UNKNOWN;	/* the RTC started over */
+	} else if ((p->flags & RTC_P_OFF) && raw >= off) {
+		uint64_t counted = raw - off;
+		lc_off = off;
+		lc_counted = counted;
+		lc_sys = a_sys;
+		lc_valid = 1;
+		quality = RTC_Q_GUESS;
+		if ((p->flags & RTC_P_RATE) && p->rate_ppm > 0) {
+			uint64_t t = off + counted * 1000000 / (uint64_t)p->rate_ppm;
+			if (!rtc_load(t / TICKS_DAY, (uint32_t)(t % TICKS_DAY))) {
+				uint32_t irq;
+				SYS_DisableAllIrq(&irq);
+				a_rtc = t;
+				a_sys = systick_now();
+				SYS_RecoverIrq(irq);
+				quality = RTC_Q_ESTIMATE;
+			}
+		}
+	} else {
+		quality = RTC_Q_GUESS;	/* e.g. a reset without switching off */
+	}
+	if (p->flags & RTC_P_OFF) {	/* used: a stale one must not count again */
+		p->flags &= ~RTC_P_OFF;
+		pst_seal();
+		persist_save_later();
+	}
+}
+
+/* the clock was just set to set_ticks: learn the off-speed if this is the
+ * first setting after a time off */
+static void learn(uint64_t set_ticks)
+{
+	if (!lc_valid || !pst)
+		return;
+	lc_valid = 0;
+	uint64_t since = (systick_now() - lc_sys) * 32768 / GetSysClock();
+	int64_t true_off = (int64_t)(set_ticks - since - lc_off);
+	if (true_off < (int64_t)LEARN_MIN_OFF)
+		return;
+	int64_t rate = (int64_t)(lc_counted * 1000000 / (uint64_t)true_off);
+	if (rate < 500000 || rate > 1500000)
+		return;		/* not believable: something else happened */
+	if (pst->flags & RTC_P_RATE)
+		rate = (rate + pst->rate_ppm) / 2;	/* settle over a few */
+	pst->rate_ppm = (int32_t)rate;
+	pst->flags |= RTC_P_RATE;
+	pst_seal();
+	persist_save_later();
+}
+
+void rtc_poweroff(void)
+{
+	sync(32768 / 100);	/* 10 ms: the time off starts right */
+	if (!pst)
+		return;
+	uint64_t t = now_ticks();
+	pst->off_lo = (uint32_t)t;
+	pst->off_hi = (uint32_t)(t >> 32);
+	pst->flags |= RTC_P_OFF;
+	pst_seal();
+	persist_save_now();
+}
+
+int rtc_set(uint16_t y, uint16_t mon, uint16_t d, uint16_t h, uint16_t m, uint16_t s)
+{
+	return rtc_set_ms(y, mon, d, h, m, s, 0);
+}
+
+int rtc_set_ms(uint16_t y, uint16_t mon, uint16_t d, uint16_t h, uint16_t m,
+	       uint16_t s, uint16_t ms)
+{
+	uint32_t day = 0;
+	for (uint16_t yr = BEGYEAR; yr < y; yr++)
+		day += YearLength(yr);
+	for (uint16_t mo = 1; mo < mon; mo++)
+		day += monthLength(IsLeapYear(y), mo - 1);
+	day += d - 1;
+	if (ms > 999)
+		ms = 999;
+	uint32_t sec2 = (h % 24) * 1800 + m * 30 + s / 2;
+	uint32_t lo = sec2 << 16 | (((s & 1) * 1000u + ms) * 32768 / 1000);
+
+	int r = rtc_load(day, lo);
+	if (!r) {	/* the new time is the reference from now */
+		uint64_t t = day * TICKS_DAY + lo;
+		uint32_t irq;
+		systick_start();
+		SYS_DisableAllIrq(&irq);
+		a_rtc = t;
+		a_sys = systick_now();
+		anchored = 1;
+		SYS_RecoverIrq(irq);
+		learn(t);
+		quality = RTC_Q_SET;
+	}
+	return r;
+}
+
+void rtc_calibrate_lsi(void)
+{
+	uint32_t irq;
+	SYS_DisableAllIrq(&irq);
+	Calibration_LSI(Level_128);
+	SYS_RecoverIrq(irq);
+}

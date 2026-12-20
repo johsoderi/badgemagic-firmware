@@ -23,4 +23,6 @@ uint8_t slots_filled(void);			/* main.c */
 int ng_usb_rx(uint8_t *buf, uint16_t len);
 int ng_cdc_rx(uint8_t *buf, uint16_t len);
 
+void ng_send_reply(uint8_t *buf, uint8_t len);
+
 #endif /* __NG_CTRL_H__ */
