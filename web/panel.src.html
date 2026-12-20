@@ -47,6 +47,14 @@ details.linkbox summary { cursor: pointer; padding: 4px 0; }
 .ovItem input[type=text] { flex: 1; min-width: 140px; width: auto; }
 .ovItem input[type=number] { width: 62px; }
 .ovItem .err { color: var(--accent); flex-basis: 100%; }
+#clipSrc { display: block; margin: 0 auto 8px; border-radius: 6px;
+  touch-action: none; cursor: grab; background: #000; }
+#clipSrc.drag { cursor: grabbing; }
+#clipPad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px; margin-bottom: 8px; }
+.cliprow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--dim); margin-top: 8px; }
+.cliprow input[type=number] { width: 72px; }
+.cliprow input[type=text] { width: 130px; }
+progress { width: 100%; height: 8px; accent-color: var(--accent); }
 #pad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px;
   touch-action: none; cursor: crosshair; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
@@ -170,6 +178,37 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <span class="hint grow" id="ovHint"></span>
     </div>
     <p class="hint">Drag a text on the picture to place it; part of it can hang off the edge. <code>{time}</code> is a live clock (mini font). On the badge the bottom button shows and hides the overlay. Needs the grey-demos firmware, v40 or later.</p>
+  </section>
+
+  <section class="card">
+    <div class="row" style="margin-bottom:8px">
+      <h2 class="grow" style="margin:0">Clip <span class="hint" style="text-transform:none;letter-spacing:0">your own, last in Demos</span></h2>
+      <button id="btnClipFile">Video or GIF…</button>
+      <input type="file" id="clipFile" accept="video/*,image/gif,image/webp,image/png,image/apng" hidden>
+      <button id="btnClipOff" data-need="clip" title="remove the uploaded clip from the badge">Remove</button>
+      <button id="btnClipSend" data-need="clip" class="primary" disabled>Upload clip</button>
+    </div>
+    <canvas id="clipSrc" width="640" height="160" hidden></canvas>
+    <div class="cliprow" id="clipView" hidden>
+      <span>zoom</span><input type="range" id="clipZoom" min="-200" max="300" value="0" style="width:180px">
+      <span id="clipZoomV">1.00×</span>
+      <button id="clipFill" title="fill the screen, centred (crop)">Fill</button>
+      <button id="clipWhole" title="all of the picture, with black round it (pad)">Whole</button>
+      <button id="clipRot" title="turn the picture a quarter clockwise on the badge: 90 and 270 for a badge held on its side">rotate 0°</button>
+      <span class="hint grow" id="clipCli"></span>
+    </div>
+    <canvas id="clipPad" width="880" height="220"></canvas>
+    <progress id="clipProg" value="0" max="1" hidden></progress>
+    <div class="cliprow">
+      <span>name</span><input type="text" id="clipName" maxlength="11" placeholder="menu name">
+      <span>fps</span><input type="number" id="clipFps" min="1" max="50" step="1" value="15">
+      <span>from</span><input type="number" id="clipStart" min="0" step="0.1" value="0"><span>s</span>
+      <span>for</span><input type="number" id="clipSecs" min="0" step="0.1" placeholder="all"><span>s</span>
+      <label class="chk"><input type="checkbox" id="clipInvert">invert</label>
+    </div>
+    <div class="cliprow"><span class="grow" id="clipHint">Pick a video or an animated GIF.</span></div>
+    <div class="cliprow"><span id="clipOnBadge"></span></div>
+    <p class="hint">Drag the frame on the picture to choose what shows; zoom with the slider or the scroll wheel. Made right here in the browser, like <code>badgetool.py clip</code>: scaled to 44×11, grey, as 16 LED levels, up to 64 KB (shorter or a lower fps if it doesn't fit). One clip at a time; a new one replaces it. Needs the grey-demos firmware.</p>
   </section>
 
   <div class="grid2">
@@ -1112,6 +1151,7 @@ function afterConnect(l) {
     if (dirty) { log("your list has unsent changes, so the badge's messages weren't loaded: Read from badge loads them"); return; }
     await readFromBadge(k, true);
   }).catch(() => {});
+  run(null, async k => { if (k === l) clipShowOnBadge(await clipInfo(k).catch(() => undefined)); }).catch(() => {});
   run(null, async k => {
     if (k !== l || !custom || k.noOvRead) return;
     if (ovDirty) { log("your overlay has unsent changes, so the badge's wasn't loaded: Read loads it"); return; }
@@ -1301,7 +1341,8 @@ function refreshUi() {
   const pinOk = !!link && onUsb(link) && status.pin != null;
   document.querySelectorAll("[data-need=pin], #bleSec button").forEach(b => b.disabled = !pinOk);
   document.querySelectorAll("[data-need=read]").forEach(b => b.disabled = !canRead(link));
-  document.querySelectorAll("[data-need=overlay]").forEach(b => b.disabled = !link || !custom);
+  document.querySelectorAll("[data-need=overlay], [data-need=clip]").forEach(b => b.disabled = !link || !custom);
+  $("btnClipSend").disabled = !link || !custom || !clip || clip.bytes > CLIP_MAX || clipBusy || clipStale;
   $("pinIn").disabled = !pinOk;
   $("pinHint").textContent = !link || pinOk ? "(USB only)"
     : onUsb(link) ? "(needs firmware 1.4.0)" : "(change it over USB)";
@@ -2119,6 +2160,333 @@ $("ovLive").checked = store.get("ovLive", false);
 $("ovLive").onchange = () => { store.set("ovLive", $("ovLive").checked); ovLive(); };
 setInterval(() => { if (ov.items.some(it => /\{time\}/.test(it.text))) ovDraw(); }, 1000);  // the clock ticks
 ovRenderList();
+
+// ---------------------------------------------------------------- clips
+// The badge's own uploaded clip (misc 13, see src/userclip.c): frames of 44 x 11
+// LED levels 0-15, each stored as changes to the one before. The same steps as
+// badgetool.py clip, with the browser decoding instead of ffmpeg.
+
+const MISC_UCLIP = 13, CLIP_N = COLS * ROWS, CLIP_MAX = 0x10000 - 32;
+
+// perceived brightness 0..1 -> LED level (the LEDs are linear on-time, the eye isn't)
+const clipLevel = v => Math.max(0, Math.min(15, Math.round(15 * Math.max(0, Math.min(1, v)) ** 2.2)));
+
+// as badgetool.py clip_encode(): 0x00-0x7F skip n+1 pixels, 0x80-0xFF (n&0x7F)+1
+// new levels follow, two a byte
+function clipEncode(frames) {
+  const out = [];
+  let prev = new Uint8Array(CLIP_N);
+  for (const f of frames) {
+    let i = 0;
+    while (i < CLIP_N) {
+      if (f[i] === prev[i]) {
+        let n = 1;
+        while (i + n < CLIP_N && n < 128 && f[i + n] === prev[i + n]) n++;
+        out.push(n - 1); i += n;
+      } else {
+        let n = 1;
+        while (i + n < CLIP_N && n < 128) {
+          if (f[i + n] !== prev[i + n]) { n++; continue; }
+          let gap = 1;
+          while (i + n + gap < CLIP_N && f[i + n + gap] === prev[i + n + gap] && gap < 3) gap++;
+          if (gap < 3 && i + n + gap < CLIP_N && n + gap < 128) n += gap; else break;
+        }
+        out.push(0x80 | (n - 1));
+        for (let k = 0; k < n; k += 2) out.push((f[i + k] << 4) | (k + 1 < n ? f[i + k + 1] : 0));
+        i += n;
+      }
+    }
+    prev = f;
+  }
+  return Uint8Array.from(out);
+}
+
+// What part of the picture shows: view = { cx, cy, z, rot }. cx, cy: the centre
+// of the shown part, as a fraction of the picture's width and height; z: the
+// zoom, 1 = the picture just fills the screen (crop), below 1 shows more of it
+// with black round it; rot: 0, 90, 180 or 270, the picture turned clockwise onto
+// the badge (90 and 270: a badge held on its side, the part shown 11 x 44).
+// The same as badgetool.py clip --zoom Z --center CX,CY --rotate R.
+const clipDims = view => view.rot % 180 ? [ROWS, COLS] : [COLS, ROWS];
+// -> the part shown, in the picture's pixels: { x, y, w, h }
+function clipBox(view, sw, sh) {
+  const [OW, OH] = clipDims(view);
+  const k = Math.max(OW / sw, OH / sh) * view.z, w = OW / k, h = OH / k;
+  return { x: view.cx * sw - w / 2, y: view.cy * sh - h / 2, w, h };
+}
+// one picture -> 44 x 11 levels: the view's part, drawn at 4x and averaged down
+// 4 x 4 (an area scale, like ffmpeg's), grey as Rec. 601 luma
+const clipWork = document.createElement("canvas");
+function clipFrame(src, sw, sh, view, invert) {
+  const [OW, OH] = clipDims(view);
+  if (clipWork.width !== OW * 4 || clipWork.height !== OH * 4) { clipWork.width = OW * 4; clipWork.height = OH * 4; }
+  const W = clipWork.width, H = clipWork.height, ctx = clipWork.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  const b = clipBox(view, sw, sh), s = W / b.w;
+  // only the part inside the picture (beyond its edges stays black)
+  const x0 = Math.max(0, b.x), y0 = Math.max(0, b.y), x1 = Math.min(sw, b.x + b.w), y1 = Math.min(sh, b.y + b.h);
+  if (x1 > x0 && y1 > y0)
+    ctx.drawImage(src, x0, y0, x1 - x0, y1 - y0, (x0 - b.x) * s, (y0 - b.y) * s, (x1 - x0) * s, (y1 - y0) * s);
+  const d = ctx.getImageData(0, 0, W, H).data, g = new Uint8Array(OW * OH);
+  for (let y = 0; y < OH; y++) for (let x = 0; x < OW; x++) {
+    let sum = 0;
+    for (let yy = 0; yy < 4; yy++) for (let xx = 0; xx < 4; xx++) {
+      const p = ((y * 4 + yy) * W + x * 4 + xx) * 4;
+      sum += 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+    }
+    const v = sum / 16 / 255;
+    g[y * OW + x] = clipLevel(invert ? 1 - v : v);
+  }
+  // turned clockwise onto the badge (badge pixel <- part pixel)
+  const f = new Uint8Array(CLIP_N), r = view.rot || 0;
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++)
+    f[y * COLS + x] = r === 0 ? g[y * OW + x] : r === 90 ? g[(OH - 1 - x) * OW + y]
+      : r === 180 ? g[(OH - 1 - y) * OW + (OW - 1 - x)] : g[x * OW + (OW - 1 - y)];
+  return f;
+}
+
+// a video: seek to each frame time and grab it
+async function clipFromVideo(file, o, progress) {
+  const v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto";
+  v.src = URL.createObjectURL(file);
+  try {
+    await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("this browser can't play that video")); });
+    const end = Math.min(v.duration, o.secs ? o.start + o.secs : Infinity);
+    const n = Math.max(1, Math.floor((end - o.start) * o.fps + 1e-6)), frames = [];
+    for (let i = 0; i < n; i++) {
+      const t = o.start + i / o.fps;
+      await new Promise(res => { v.onseeked = res; v.currentTime = Math.min(t, v.duration - 0.001); });
+      frames.push(clipFrame(v, v.videoWidth, v.videoHeight, o.view, o.invert));
+      if (progress) progress(i + 1, n);
+    }
+    return frames;
+  } finally { URL.revokeObjectURL(v.src); }
+}
+
+// an animated GIF (or WebP, APNG): its frames, held for their own durations,
+// sampled at the fps (WebCodecs' ImageDecoder: Chrome, Edge, Brave)
+async function clipFromImage(file, o) {
+  if (!("ImageDecoder" in window)) throw new Error("this browser can't take GIFs apart: use Chrome, Edge or Brave");
+  const dec = new ImageDecoder({ data: await file.arrayBuffer(), type: file.type || "image/gif" });
+  await dec.tracks.ready;
+  const count = dec.tracks.selectedTrack.frameCount, pics = [];
+  let total = 0;
+  for (let i = 0; i < count; i++) {
+    const { image } = await dec.decode({ frameIndex: i });
+    const dur = (image.duration || 100000) / 1e6;   // microseconds; 0.1 s if it doesn't say
+    pics.push({ t0: total, image, w: image.displayWidth, h: image.displayHeight });
+    total += dur;
+  }
+  try {
+    const end = Math.min(total, o.secs ? o.start + o.secs : Infinity);
+    const n = Math.max(1, Math.floor((end - o.start) * o.fps + 1e-6)), frames = [];
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      const t = o.start + i / o.fps;
+      while (k + 1 < pics.length && pics[k + 1].t0 <= t) k++;
+      frames.push(clipFrame(pics[k].image, pics[k].w, pics[k].h, o.view, o.invert));
+    }
+    return frames;
+  } finally { pics.forEach(p => p.image.close()); dec.close(); }
+}
+
+async function clipUpload(l, frames, ms, name, extra = new Uint8Array(0), progress) {
+  const enc = clipEncode(frames), data = new Uint8Array(enc.length + extra.length);
+  data.set(enc); data.set(extra, enc.length);
+  if (data.length > CLIP_MAX) throw new Error(`${data.length} bytes, the badge keeps ${CLIP_MAX}: shorter, or a lower fps`);
+  const step = async (k, payload = []) => {
+    const r = await l.query([CMD_MISC, MISC_UCLIP, k, ...payload], "UCL");
+    if (r[3] !== k) throw new Error("the badge answered out of step");
+    return (r[4] << 24) >> 24;
+  };
+  const nm = Array.from(name.slice(0, 11), c => c.charCodeAt(0) < 256 ? c.charCodeAt(0) : 63);
+  while (nm.length < 12) nm.push(0);
+  let st = await step(0, [...u32(data.length), ...u16(frames.length), ...u16(ms), ...nm, ...u16(extra.length)]);
+  if (st) throw new Error(`the badge refused the clip (${st})`);
+  const padded = new Uint8Array(Math.ceil(data.length / 4) * 4); padded.set(data);
+  for (let off = 0; off < padded.length; off += 128) {
+    st = await step(1, [...u32(off), ...padded.subarray(off, off + 128)]);
+    if (st) throw new Error(`writing at ${off} failed (${st})`);
+    if (progress) progress(Math.min(off + 128, data.length), data.length);
+  }
+  st = await step(2, u32(crc32(data)));
+  if (st) throw new Error(`the badge's copy didn't check out (${st}); try again`);
+  return data.length;
+}
+async function clipInfo(l) {
+  const r = await l.query([CMD_MISC, MISC_UCLIP, 4], "UCL");
+  if (r[4]) return null;
+  const v = new DataView(r.buffer, r.byteOffset, r.byteLength);
+  const name = String.fromCharCode(...r.subarray(5 + 16, 5 + 28)).split("\0")[0];
+  return { len: v.getUint32(9, true), frames: v.getUint16(17, true), ms: v.getUint16(19, true), name };
+}
+
+// --- the clip card
+let clip = null;          // { frames, ms, name, bytes } made from the picked file
+let clipSrc = null, clipT = 0, clipBusy = false, clipAgain = false;
+// the view, and a still of the picture to frame it on
+let clipView = { cx: 0.5, cy: 0.5, z: 1, rot: 0 }, clipStill = null;   // still: a canvas, at most 640 wide
+const clipOpts = () => ({
+  view: clipView, fps: Math.max(1, Math.min(50, +$("clipFps").value || 15)),
+  start: Math.max(0, +$("clipStart").value || 0), secs: +$("clipSecs").value || 0, invert: $("clipInvert").checked });
+function clipDraw(f) {
+  const c = $("clipPad"), ctx = c.getContext("2d"), cw = c.width / COLS, ch = c.height / ROWS;
+  ctx.clearRect(0, 0, c.width, c.height);
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const v = f ? f[y * COLS + x] / 15 : 0;
+    ctx.fillStyle = v ? `rgba(255,77,61,${0.08 + 0.92 * v})` : "#1a0f0d";
+    ctx.beginPath(); ctx.arc((x + .5) * cw, (y + .5) * ch, Math.min(cw, ch) * .36, 0, 7); ctx.fill();
+  }
+}
+function clipShowOnBadge(info) {
+  $("clipOnBadge").textContent = info === undefined ? "" : info
+    ? `On the badge now: "${info.name}", ${info.frames} frames at ${Math.round(1000 / info.ms)} fps, ${info.len} bytes`
+    : "No clip on the badge.";
+}
+async function clipMake() {
+  if (!clipSrc) return;
+  if (clipBusy) { clipAgain = true; return; }   // made again with the newest settings when done
+  clipBusy = true; clipAgain = false; refreshUi();
+  const o = clipOpts();
+  $("clipHint").textContent = "making the frames…";
+  try {
+    const isVideo = clipSrc.type.startsWith("video/");
+    const frames = isVideo
+      ? await clipFromVideo(clipSrc, o, (i, n) => $("clipHint").textContent = `making the frames… ${i} of ${n}`)
+      : await clipFromImage(clipSrc, o);
+    const ms = Math.round(1000 / o.fps), bytes = clipEncode(frames).length;
+    clip = { frames, ms, bytes };
+    clipStale = clipAgain;
+    $("clipHint").textContent = `${frames.length} frames, ${(frames.length * ms / 1000).toFixed(1)} s, ${bytes} bytes `
+      + `(${Math.round(bytes * 100 / CLIP_MAX)} % of the space)` + (bytes > CLIP_MAX ? ": too much, make it shorter or lower the fps" : "");
+  } catch (e) { clip = null; $("clipHint").textContent = e.message; }
+  finally { clipBusy = false; refreshUi(); }
+  if (clipAgain) clipMake();
+}
+$("btnClipFile").onclick = () => $("clipFile").click();
+$("clipFile").onchange = e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  clipSrc = f; clip = null;
+  clipView = { cx: 0.5, cy: 0.5, z: 1, rot: clipView.rot };   // a new picture keeps the turn
+  if (!$("clipName").value) $("clipName").value = f.name.replace(/\.[^.]*$/, "").replace(/[^\x20-\xff]/g, "").slice(0, 11);
+  clipGetStill().then(() => { clipFramed(); clipMake(); });
+};
+for (const id of ["clipFps", "clipStart", "clipSecs", "clipInvert"]) $(id).onchange = () => {
+  if (id === "clipStart" || id === "clipInvert") clipGetStill().then(clipFramed);
+  clipMake();
+};
+
+// --- framing: a still of the picture (at the start time), the part shown on it
+async function clipGetStill() {
+  if (!clipSrc) return;
+  const o = clipOpts(), c = document.createElement("canvas");
+  const put = (src, w, h) => {
+    const k = Math.min(1, 640 / w); c.width = Math.round(w * k); c.height = Math.round(h * k);
+    c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  };
+  try {
+    if (clipSrc.type.startsWith("video/")) {
+      const v = document.createElement("video");
+      v.muted = true; v.preload = "auto"; v.src = URL.createObjectURL(clipSrc);
+      await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; });
+      await new Promise(res => { v.onseeked = res; v.currentTime = Math.min(o.start, v.duration - 0.001); });
+      put(v, v.videoWidth, v.videoHeight);
+      URL.revokeObjectURL(v.src);
+    } else {
+      const dec = new ImageDecoder({ data: await clipSrc.arrayBuffer(), type: clipSrc.type || "image/gif" });
+      const { image } = await dec.decode({ frameIndex: 0 });
+      put(image, image.displayWidth, image.displayHeight);
+      image.close(); dec.close();
+    }
+    clipStill = c;
+  } catch { clipStill = null; }
+}
+// the picture with the part that shows lit and the rest dimmed; the LED
+// preview shows that part of the still right away (the frames follow)
+function clipFramed() {
+  const c = $("clipSrc");
+  $("clipView").hidden = c.hidden = !clipStill;
+  if (!clipStill) return;
+  c.width = clipStill.width; c.height = clipStill.height;
+  // shown as large as fits 560 x 300 (and the card), whatever its own size
+  const k = Math.min(560 / c.width, 300 / c.height, (c.parentElement.clientWidth - 2) / c.width);
+  c.style.width = Math.round(c.width * k) + "px"; c.style.height = Math.round(c.height * k) + "px";
+  const ctx = c.getContext("2d"), b = clipBox(clipView, c.width, c.height);
+  ctx.imageSmoothingEnabled = c.width >= 320;   // small pictures stay crisp
+  ctx.drawImage(clipStill, 0, 0);
+  ctx.fillStyle = "rgba(0,0,0,.6)";
+  ctx.beginPath(); ctx.rect(0, 0, c.width, c.height); ctx.rect(b.x, b.y, b.w, b.h); ctx.fill("evenodd");
+  ctx.strokeStyle = "#ff4d3d"; ctx.lineWidth = Math.max(2, c.width / 320); ctx.strokeRect(b.x, b.y, b.w, b.h);
+  $("clipZoomV").textContent = clipView.z.toFixed(2) + "×";
+  $("clipZoom").value = Math.round(Math.log2(clipView.z) * 100);
+  $("clipRot").textContent = `rotate ${clipView.rot}°`;
+  $("clipCli").textContent = `badgetool: --zoom ${+clipView.z.toFixed(3)} --center ${+clipView.cx.toFixed(3)},${+clipView.cy.toFixed(3)}`
+    + (clipView.rot ? ` --rotate ${clipView.rot}` : "");
+  if (!clip || clipStale) clipDraw(clipFrame(clipStill, c.width, c.height, clipView, $("clipInvert").checked));
+}
+let clipDragging = null, clipRemake = null, clipStale = false;   // stale: the view changed since the frames were made
+const clipChanged = () => { clipStale = true; refreshUi(); clipFramed(); clearTimeout(clipRemake); clipRemake = setTimeout(clipMake, clipDragging ? 1e9 : 350); };
+// the whole picture: the zoom where all of it just fits
+const clipWholeZ = () => {
+  const c = $("clipSrc"), [OW, OH] = clipDims(clipView);
+  return Math.min(OW / c.width, OH / c.height) / Math.max(OW / c.width, OH / c.height);
+};
+$("clipSrc").addEventListener("pointerdown", e => {
+  if (!clipStill) return;
+  const r = $("clipSrc").getBoundingClientRect();
+  clipDragging = { x: e.clientX, y: e.clientY, cx: clipView.cx, cy: clipView.cy, w: r.width, h: r.height };
+  $("clipSrc").setPointerCapture(e.pointerId); $("clipSrc").classList.add("drag");
+});
+$("clipSrc").addEventListener("pointermove", e => {
+  const d = clipDragging;
+  if (!d) return;
+  clipView = { ...clipView, cx: Math.min(1.5, Math.max(-0.5, d.cx + (e.clientX - d.x) / d.w)),
+                            cy: Math.min(1.5, Math.max(-0.5, d.cy + (e.clientY - d.y) / d.h)) };
+  clipStale = true; clipFramed();
+});
+const clipDrop = () => { if (!clipDragging) return; clipDragging = null; $("clipSrc").classList.remove("drag"); clipChanged(); };
+$("clipSrc").addEventListener("pointerup", clipDrop);
+$("clipSrc").addEventListener("pointercancel", clipDrop);
+$("clipSrc").addEventListener("wheel", e => {
+  if (!clipStill) return;
+  e.preventDefault();
+  clipView = { ...clipView, z: Math.min(8, Math.max(0.25, clipView.z * Math.pow(2, -e.deltaY / 500))) };
+  clipChanged();
+}, { passive: false });
+$("clipZoom").oninput = () => { clipView = { ...clipView, z: Math.pow(2, $("clipZoom").value / 100) }; clipStale = true; clipFramed(); };
+$("clipZoom").onchange = clipChanged;
+$("clipFill").onclick = () => { clipView = { ...clipView, cx: 0.5, cy: 0.5, z: 1 }; clipChanged(); };
+$("clipWhole").onclick = () => { clipView = { ...clipView, cx: 0.5, cy: 0.5 }; clipView.z = clipWholeZ(); clipChanged(); };
+$("clipRot").onclick = () => { clipView = { ...clipView, rot: (clipView.rot + 90) % 360 }; clipChanged(); };
+// the preview plays the clip at its own speed
+setInterval(() => {
+  if (!clip || !clip.frames.length || clipStale) return;
+  const now = performance.now();
+  if (now - clipT < clip.ms) return;
+  clipT = now;
+  clip.i = ((clip.i || 0) + 1) % clip.frames.length;
+  clipDraw(clip.frames[clip.i]);
+}, 15);
+$("btnClipSend").onclick = () => run("clip", async l => {
+  if (!clip) return;
+  const name = $("clipName").value.trim() || "Clip";
+  $("clipProg").hidden = false;
+  try {
+    const n = await clipUpload(l, clip.frames, clip.ms, name, undefined, (a, b) => { $("clipProg").value = a / b; });
+    log(`clip "${name}" uploaded (${clip.frames.length} frames, ${n} bytes): last in Demos`);
+    clipShowOnBadge(await clipInfo(l).catch(() => undefined));
+  } finally { $("clipProg").hidden = true; }
+});
+$("btnClipOff").onclick = () => run("clip", async l => {
+  const r = await l.query([CMD_MISC, MISC_UCLIP, 3], "UCL");
+  log(r[4] ? "removing the clip failed" : "clip removed");
+  clipShowOnBadge(null);
+});
+clipDraw(null);
 
 // ---------------------------------------------------------------- LED preview
 

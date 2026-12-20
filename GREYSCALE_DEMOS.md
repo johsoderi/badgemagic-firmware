@@ -139,6 +139,8 @@ under its name.
 From a video or GIF:
 
     python badgetool.py clip video.mp4 --name "Waves" --start 3 --seconds 8 --fps 15
+    python badgetool.py clip video.mp4 --name "Face" --zoom 2.5 --center 0.4,0.3
+    python badgetool.py clip tall.mp4 --name "Tall" --rotate 90     # badge held on its side
     python badgetool.py clip --info
     python badgetool.py clip --remove
 
@@ -250,6 +252,11 @@ toolkit's web panel (`web/panel.src.html`), extended for this branch:
 - on connect: the clock set to the millisecond, and the messages and the
   overlay read back (as text where badgetool or the web app sent them)
 - an overlay editor: drag each text into place, its own font and outline
+- clips from a video or an animated GIF, made in the browser like
+  `badgetool.py clip`: drag a frame over the picture and zoom to choose what
+  shows, turned a quarter at a time for a badge held on its side (it gives
+  the matching `--zoom`, `--center` and `--rotate` for badgetool), fps, start,
+  length, invert, with a preview and the upload's progress
 - sending keeps the texts on the badge, in the same format badgetool uses
 
 `python web/build.py` builds `web/index.html` (and `docs/index.html`, which

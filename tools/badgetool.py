@@ -2048,6 +2048,31 @@ def clip_upload(b, frames, frame_ms, name, extra=b""):
           f"({len(data) * 100 // CLIP_MAX} % of the space) - last in DEMOS")
 
 
+def clip_view_filter(zoom, center, rotate=0):
+    """ffmpeg filters for a part of the picture, as the web app frames it:
+    zoom 1 = the picture just fills the screen, less shows more of it with
+    black round it; center = the shown part's centre, as fractions of the
+    picture's width and height (0.5,0.5 = the middle)"""
+    try:
+        cx, cy = (float(v) for v in center.split(","))
+    except ValueError:
+        sys.exit("clip: --center is X,Y as fractions of the picture, e.g. 0.5,0.3")
+    if not 0.25 <= zoom <= 8 or not (-0.5 <= cx <= 1.5 and -0.5 <= cy <= 1.5):
+        sys.exit("clip: --zoom is 0.25-8, --center -0.5 to 1.5 each")
+    # a badge held on its side: the part shown is 11 x 44, turned onto it after
+    W, H = (CLIP_H, CLIP_W) if rotate % 180 else (CLIP_W, CLIP_H)
+    # scale so the shown part is W x H, pad with black round it (room for a
+    # centre half a picture beyond an edge), then crop the part out
+    return (f"scale=w='iw*max({W}/iw\\,{H}/ih)*{zoom}':h='ih*max({W}/iw\\,{H}/ih)*{zoom}':flags=area,"
+            f"pad=w='iw*2+{2 * W}':h='ih*2+{2 * H}':x='iw/2+{W}':y='ih/2+{H}',"
+            f"crop={W}:{H}:x='{cx}*(iw-{2 * W})/2-{W / 2}+(iw-{2 * W})/4+{W}'"
+            f":y='{cy}*(ih-{2 * H})/2-{H / 2}+(ih-{2 * H})/4+{H}'" + CLIP_TURN[rotate % 360])
+
+
+# the picture turned clockwise onto the badge
+CLIP_TURN = {0: "", 90: ",transpose=1", 180: ",hflip,vflip", 270: ",transpose=2"}
+
+
 def cmd_clip(a):
     if a.remove or a.info:
         b = open_one(a)
@@ -2068,11 +2093,14 @@ def cmd_clip(a):
         sys.exit("clip: give a video or GIF and --name (or --info / --remove)")
     if not shutil.which("ffmpeg"):
         sys.exit("clip: needs ffmpeg (brew install ffmpeg)")
-    fit = {"crop": f"scale={CLIP_W}:{CLIP_H}:force_original_aspect_ratio=increase:flags=area,"
-                   f"crop={CLIP_W}:{CLIP_H}",
-           "pad": f"scale={CLIP_W}:{CLIP_H}:force_original_aspect_ratio=decrease:flags=area,"
-                  f"pad={CLIP_W}:{CLIP_H}:(ow-iw)/2:(oh-ih)/2",
-           "stretch": f"scale={CLIP_W}:{CLIP_H}:flags=area"}[a.fit]
+    W, H = (CLIP_H, CLIP_W) if a.rotate % 180 else (CLIP_W, CLIP_H)
+    fit = {"crop": f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=area,"
+                   f"crop={W}:{H}",
+           "pad": f"scale={W}:{H}:force_original_aspect_ratio=decrease:flags=area,"
+                  f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2",
+           "stretch": f"scale={W}:{H}:flags=area"}[a.fit] + CLIP_TURN[a.rotate]
+    if a.zoom is not None or a.center:
+        fit = clip_view_filter(a.zoom or 1.0, a.center or "0.5,0.5", a.rotate)
     cmd = ["ffmpeg", "-v", "error"]
     if a.start:
         cmd += ["-ss", str(a.start)]
@@ -3520,6 +3548,13 @@ def main():
     s.add_argument("--name", help="menu name, up to 11 characters")
     s.add_argument("--fps", type=float, default=15)
     s.add_argument("--fit", choices=["crop", "pad", "stretch"], default="crop")
+    s.add_argument("--zoom", type=float, help="instead of --fit: 1 = the picture fills the screen, "
+                   "less shows more of it (black round it), more zooms in (0.25-8)")
+    s.add_argument("--center", metavar="X,Y", help="with --zoom: the centre of the part shown, as "
+                   "fractions of the picture (default 0.5,0.5); the web app shows the values")
+    s.add_argument("--rotate", type=int, choices=[0, 90, 180, 270], default=0,
+                   help="the picture turned clockwise onto the badge; 90 and 270 for a badge "
+                        "held on its side (the part shown is then 11 x 44)")
     s.add_argument("--start", help="start time in the source, e.g. 0:24")
     s.add_argument("--seconds", type=float, help="how much to take")
     s.add_argument("--invert", action="store_true")
