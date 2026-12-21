@@ -1,8 +1,8 @@
 # badgemagic-firmware
 
-> **Branch `grey-demos`:** greyscale, text styles, demos and clips, an overlay
+> **Branch `4bit-fw`:** greyscale, text styles, demos and clips, an overlay
 > and a clock that keeps time, plus `tools/badgetool.py`. See
-> [GREYSCALE_DEMOS.md](GREYSCALE_DEMOS.md).
+> [4BIT_FW.md](4BIT_FW.md).
 
 Hardware details and information to build an open firmware for Bluetooth LED badges, compatible with [Badge Magic app](https://github.com/fossasia/badgemagic-app)
 

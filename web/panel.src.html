@@ -53,8 +53,25 @@ details.linkbox summary { cursor: pointer; padding: 4px 0; }
 #clipPad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px; margin-bottom: 8px; }
 .cliprow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--dim); margin-top: 8px; }
 .cliprow input[type=number] { width: 72px; }
+.cliprow .grp { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }  /* a label never parts from its control */
 .cliprow input[type=text] { width: 130px; }
 progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.spin { display: inline-block; width: 12px; height: 12px; margin-right: 7px; vertical-align: -1px;
+  border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+button.busy:disabled { opacity: 1; }
+.why { font-size: 12px; color: var(--dim); }
+#spritePad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px; margin: 8px 0; }
+#spritePad.side { width: auto; height: 420px; aspect-ratio: 11 / 44; margin: 8px auto; }
+#spritePal { display: flex; flex-wrap: wrap; gap: 6px; }
+#spritePal .spr { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 6px;
+  border: 1px solid var(--line); border-radius: 8px; background: #1c1f25; cursor: pointer; font-size: 11px; color: var(--dim); }
+#spritePal .spr:hover { border-color: var(--accent); }
+#spritePal canvas { image-rendering: pixelated; }
+.sprField { display: inline-flex; gap: 4px; align-items: center; }
+.sprField input { width: 92px; }
+.sprField.target input { border-color: var(--accent); }
+#sprScript { width: 260px; }
 #pad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px;
   touch-action: none; cursor: crosshair; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
@@ -177,7 +194,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <span class="hint">taking turns every</span><input type="number" id="ovEvery" min="1" max="255"><span class="hint">s</span>
       <span class="hint grow" id="ovHint"></span>
     </div>
-    <p class="hint">Drag a text on the picture to place it; part of it can hang off the edge. <code>{time}</code> is a live clock (mini font). On the badge the bottom button shows and hides the overlay. Needs the grey-demos firmware, v40 or later.</p>
+    <p class="hint">Drag a text on the picture to place it; part of it can hang off the edge. <code>{time}</code> is a live clock (mini font). On the badge the bottom button shows and hides the overlay. Needs the 4bit-fw firmware, v40 or later.</p>
   </section>
 
   <section class="card">
@@ -186,29 +203,83 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <button id="btnClipFile">Video or GIF…</button>
       <input type="file" id="clipFile" accept="video/*,image/gif,image/webp,image/png,image/apng" hidden>
       <button id="btnClipOff" data-need="clip" title="remove the uploaded clip from the badge">Remove</button>
-      <button id="btnClipSend" data-need="clip" class="primary" disabled>Upload clip</button>
+      <span class="why" id="clipWhy"></span>
+      <button id="btnClipSend" class="primary" disabled>Upload clip</button>
     </div>
     <canvas id="clipSrc" width="640" height="160" hidden></canvas>
     <div class="cliprow" id="clipView" hidden>
-      <span>zoom</span><input type="range" id="clipZoom" min="-200" max="300" value="0" style="width:180px">
-      <span id="clipZoomV">1.00×</span>
+      <span class="grp">zoom <input type="range" id="clipZoom" min="-200" max="300" value="0" style="width:180px">
+      <span id="clipZoomV">1.00×</span></span>
       <button id="clipFill" title="fill the screen, centred (crop)">Fill</button>
       <button id="clipWhole" title="all of the picture, with black round it (pad)">Whole</button>
       <button id="clipRot" title="turn the picture a quarter clockwise on the badge: 90 and 270 for a badge held on its side">rotate 0°</button>
       <span class="hint grow" id="clipCli"></span>
     </div>
     <canvas id="clipPad" width="880" height="220"></canvas>
-    <progress id="clipProg" value="0" max="1" hidden></progress>
     <div class="cliprow">
-      <span>name</span><input type="text" id="clipName" maxlength="11" placeholder="menu name">
-      <span>fps</span><input type="number" id="clipFps" min="1" max="50" step="1" value="15">
-      <span>from</span><input type="number" id="clipStart" min="0" step="0.1" value="0"><span>s</span>
-      <span>for</span><input type="number" id="clipSecs" min="0" step="0.1" placeholder="all"><span>s</span>
-      <label class="chk"><input type="checkbox" id="clipInvert">invert</label>
+      <span class="grp">name <input type="text" id="clipName" maxlength="11" placeholder="menu name"></span>
+      <span class="grp">fps <input type="number" id="clipFps" min="1" max="50" step="1" value="15"></span>
+      <span class="grp">from <input type="number" id="clipStart" min="0" step="0.1" value="0"> s</span>
+      <span class="grp">for <input type="number" id="clipSecs" min="0" step="0.1" placeholder="all"> s</span>
+      <label class="chk grp"><input type="checkbox" id="clipInvert">invert</label>
     </div>
     <div class="cliprow"><span class="grow" id="clipHint">Pick a video or an animated GIF.</span></div>
     <div class="cliprow"><span id="clipOnBadge"></span></div>
-    <p class="hint">Drag the frame on the picture to choose what shows; zoom with the slider or the scroll wheel. Made right here in the browser, like <code>badgetool.py clip</code>: scaled to 44×11, grey, as 16 LED levels, up to 64 KB (shorter or a lower fps if it doesn't fit). One clip at a time; a new one replaces it. Needs the grey-demos firmware.</p>
+    <p class="hint">Drag the frame on the picture to choose what shows; zoom with the slider or the scroll wheel. Made right here in the browser, like <code>badgetool.py clip</code>: scaled to 44×11, grey, as 16 LED levels, up to 64 KB (shorter or a lower fps if it doesn't fit). One clip at a time; a new one replaces it. Needs the 4bit-fw firmware.</p>
+  </section>
+
+  <section class="card">
+    <div class="row" style="margin-bottom:8px">
+      <h2 class="grow" style="margin:0">Sprites <span class="hint" style="text-transform:none;letter-spacing:0">a sheet, animated into the clip</span></h2>
+      <button id="btnSprFile">Sprite sheet…</button>
+      <input type="file" id="sprFile" accept="image/png,image/gif,image/webp,image/bmp" hidden>
+      <span class="why" id="sprWhy"></span>
+      <button id="btnSprSend" class="primary" disabled>Upload as clip</button>
+    </div>
+    <div id="spritePal"></div>
+    <div class="cliprow">
+      <span class="sprField target" data-f="run">run <input type="text" id="sprRun" placeholder="0,1,2,1"></span>
+      <span class="sprField" data-f="jump">jump <input type="text" id="sprJump" placeholder="like run"></span>
+      <span class="sprField" data-f="stand">stand <input type="text" id="sprStand" placeholder="like run"></span>
+      <span class="sprField" data-f="crouch">crouch <input type="text" id="sprCrouch" placeholder="none"></span>
+      <span class="sprField" data-f="halt">halt <input type="text" id="sprHalt" placeholder="none"></span>
+    </div>
+    <div class="cliprow">
+      <span class="grp">script <input type="text" id="sprScript" placeholder="run 3s; jump"></span>
+      <span class="grp">fps <input type="number" id="sprFps" min="1" max="50" value="10"></span>
+      <span class="grp">jump takes <input type="number" id="sprJumpTime" min="0.1" step="0.1" value="0.8"> s</span>
+      <span class="grp">jump height <input type="number" id="sprJumpH" min="0" max="44" placeholder="auto"> px</span>
+    </div>
+    <div class="cliprow">
+      <span class="grp" title="off: the script loops at its own length. Every N s: the loop is made exactly N s long (the run before the first jump is stretched) and the jump takes off on the clock's multiples of N">loop on the clock
+        <select id="sprSync"><option value="0">off: loop at the script's own length</option></select></span>
+    </div>
+    <div class="cliprow">
+      <span class="grp">rotate <select id="sprRot"><option>0</option><option>90</option><option>180</option><option>270</option></select></span>
+      <label class="chk grp"><input type="checkbox" id="sprFlip">flip</label>
+      <span class="grp">sprite x <input type="number" id="sprX" min="-44" max="44" value="0"></span>
+      <span class="grp">ground <input type="number" id="sprGround" min="0" max="5" value="0"></span>
+      <label class="chk grp"><input type="checkbox" id="sprInvert">invert</label>
+      <label class="chk grp"><input type="checkbox" id="sprNegative">negative</label>
+      <label class="chk grp" title="the sheet's shades spread evenly from dark to bright: for sheets with a few close shades (two light greys, say)"><input type="checkbox" id="sprEven">even shades</label>
+      <span class="grp" title="parts closer than this belong to one sprite">sheet gap <input type="number" id="sprGap" min="0" max="20" value="3"></span>
+      <span class="grp" title="sheet pixels per sprite pixel">sheet scale <input type="number" id="sprScale" min="1" max="32" placeholder="auto"></span>
+    </div>
+    <div class="cliprow">
+      <label class="chk grp"><input type="checkbox" id="sprClock">clock behind it</label>
+      <label class="chk grp"><input type="checkbox" id="sprSecs">seconds</label>
+      <span class="grp">font <select id="sprClockFont"></select></span>
+      <span class="grp">clock top <input type="number" id="sprClockTop" min="0" max="40" value="2"></span>
+      <span class="grp">clock gap <input type="number" id="sprClockGap" min="0" max="10" value="1"></span>
+      <span class="grp">clock x <input type="number" id="sprClockX" min="-20" max="20" value="0"></span>
+    </div>
+    <canvas id="spritePad" width="880" height="220"></canvas>
+    <div class="cliprow">
+      <span class="grp">name <input type="text" id="sprName" maxlength="11" placeholder="menu name"></span>
+      <span class="grow" id="sprHint">Pick a sprite sheet: sprites on a plain or transparent background, or an animated GIF (one sprite a frame).</span>
+    </div>
+    <div class="cliprow"><code class="hint" id="sprCli"></code></div>
+    <p class="hint">Click a sprite to add its number to the field with the red edge (click a field to choose it). The script loops at its own length, in steps <code>run</code>, <code>jump</code>, <code>stand</code>, <code>crouch</code> and <code>halt</code> (a skid, 0.5 s unless it says): <code>run 2s; halt; crouch 1s; jump</code>. With <b>loop on the clock</b> set, the loop is exactly that long instead: the run before the first jump is stretched to fill it, so <code>run 1s; stand 1s; crouch 1s; jump</code> every 10 s runs until 2 s are left, stands, crouches and jumps on the ten. Rotate 90 turns it for a badge held on its side, for sprites taller than 11 px. Loop on the clock: the first jump takes off on the seconds it says (the badge needs to know the time). Like <code>badgetool.py sprite</code>; the upload replaces the clip.</p>
   </section>
 
   <div class="grid2">
@@ -307,7 +378,7 @@ const TEXT_SUBST = __TEXT_SUBST__;
 // characters missing here render as '?' there too
 const GLYPHS = __GLYPHS__;
 const SLIM_SPACE = __SLIM_SPACE__, MINI_TOP = __MINI_TOP__;
-// grey-demos firmware (v38+): read the messages back, and the texts they came from
+// 4bit-fw firmware (v38+): read the messages back, and the texts they came from
 const MISC_OVERLAY = 12, MISC_READ = 14, MISC_TEXTS = 15;
 const MISC_OVREAD = 16, MISC_OVTEXTS = 17;   // v40+: the overlay read back, and its texts
 const FONTS = ["thin", "app", "blocky", "slim", "4x6", "dandy", "mini", "fit"];
@@ -463,14 +534,14 @@ function legacyPacket(slots, yearByte) {
   return pkt;
 }
 
-// to the millisecond (grey-demos firmware; older firmware ignores the last two bytes)
+// to the millisecond (4bit-fw firmware; older firmware ignores the last two bytes)
 function timePayload() {
   const t = new Date(), y = t.getFullYear(), ms = t.getMilliseconds();
   return [CMD_MISC, MISC_TIME, y & 0xff, y >> 8, t.getMonth() + 1, t.getDate(), t.getHours(), t.getMinutes(),
           t.getSeconds(), ms & 0xff, ms >> 8];
 }
 
-// ---------------------------------------------------------------- reading back (grey-demos firmware v38+)
+// ---------------------------------------------------------------- reading back (4bit-fw firmware v38+)
 // The badge keeps the messages as pixels: misc 14 reads them back, and misc 15
 // keeps the texts they were made from, with a CRC of each message's pixels, so
 // a slot whose pixels still match comes back as its text. Same format as
@@ -591,7 +662,7 @@ async function slotsFromBadge(l) {
   return last < 0 ? null : out.slice(0, last + 1);
 }
 
-// ---------------------------------------------------------------- overlay (grey-demos firmware v39+)
+// ---------------------------------------------------------------- overlay (4bit-fw firmware v39+)
 // Text or a live clock over the demos and clips: items taking turns every_s
 // seconds, each at its own place. The blob: every_s n_items, then per item
 // x y flags w h n_segs (x, y int8; flags bit 0 = outline) and its segments
@@ -1342,7 +1413,7 @@ function refreshUi() {
   document.querySelectorAll("[data-need=pin], #bleSec button").forEach(b => b.disabled = !pinOk);
   document.querySelectorAll("[data-need=read]").forEach(b => b.disabled = !canRead(link));
   document.querySelectorAll("[data-need=overlay], [data-need=clip]").forEach(b => b.disabled = !link || !custom);
-  $("btnClipSend").disabled = !link || !custom || !clip || clip.bytes > CLIP_MAX || clipBusy || clipStale;
+  refreshUploads();
   $("pinIn").disabled = !pinOk;
   $("pinHint").textContent = !link || pinOk ? "(USB only)"
     : onUsb(link) ? "(needs firmware 1.4.0)" : "(change it over USB)";
@@ -1919,7 +1990,7 @@ $("btnStashLoad").onclick = () => {
   if (!v || !v.slots || !v.slots.length) return log("nothing kept in this browser yet");
   useSlots(v.slots, "brought back from " + new Date(v.at).toLocaleString());
 };
-// grey-demos firmware v38+ (older firmware doesn't answer: asked until the first miss on a link)
+// 4bit-fw firmware v38+ (older firmware doesn't answer: asked until the first miss on a link)
 const canRead = l => custom && l && !l.noRead;
 async function readFromBadge(l, quiet) {
   let list;
@@ -1927,7 +1998,7 @@ async function readFromBadge(l, quiet) {
   catch (e) {
     if (e.name !== "TimeoutError") throw e;
     l.noRead = true; refreshUi();
-    if (!quiet) log("reading back needs the grey-demos firmware (v38 or later)");
+    if (!quiet) log("reading back needs the 4bit-fw firmware (v38 or later)");
     return;
   }
   if (!list) { if (!quiet) log("the badge has no messages stored"); return; }
@@ -2081,7 +2152,7 @@ async function ovFromBadge(l, quiet) {
   catch (e) {
     if (e.name !== "TimeoutError") throw e;
     l.noOvRead = true;
-    if (!quiet) log("reading the overlay back needs the grey-demos firmware, v40 or later");
+    if (!quiet) log("reading the overlay back needs the 4bit-fw firmware, v40 or later");
     return;
   }
   if (!blob.length) { if (!quiet) log("the badge has no overlay"); return; }
@@ -2346,6 +2417,7 @@ function clipShowOnBadge(info) {
     : "No clip on the badge.";
 }
 async function clipMake() {
+  clipRemake = null;
   if (!clipSrc) return;
   if (clipBusy) { clipAgain = true; return; }   // made again with the newest settings when done
   clipBusy = true; clipAgain = false; refreshUi();
@@ -2361,7 +2433,7 @@ async function clipMake() {
     clipStale = clipAgain;
     $("clipHint").textContent = `${frames.length} frames, ${(frames.length * ms / 1000).toFixed(1)} s, ${bytes} bytes `
       + `(${Math.round(bytes * 100 / CLIP_MAX)} % of the space)` + (bytes > CLIP_MAX ? ": too much, make it shorter or lower the fps" : "");
-  } catch (e) { clip = null; $("clipHint").textContent = e.message; }
+  } catch (e) { clip = null; clipStale = false; $("clipHint").textContent = e.message; }
   finally { clipBusy = false; refreshUi(); }
   if (clipAgain) clipMake();
 }
@@ -2429,7 +2501,7 @@ function clipFramed() {
   if (!clip || clipStale) clipDraw(clipFrame(clipStill, c.width, c.height, clipView, $("clipInvert").checked));
 }
 let clipDragging = null, clipRemake = null, clipStale = false;   // stale: the view changed since the frames were made
-const clipChanged = () => { clipStale = true; refreshUi(); clipFramed(); clearTimeout(clipRemake); clipRemake = setTimeout(clipMake, clipDragging ? 1e9 : 350); };
+const clipChanged = () => { clipStale = true; refreshUi(); clipFramed(); clearTimeout(clipRemake); clipRemake = clipDragging ? null : setTimeout(clipMake, 350); };
 // the whole picture: the zoom where all of it just fits
 const clipWholeZ = () => {
   const c = $("clipSrc"), [OW, OH] = clipDims(clipView);
@@ -2471,15 +2543,56 @@ setInterval(() => {
   clip.i = ((clip.i || 0) + 1) % clip.frames.length;
   clipDraw(clip.frames[clip.i]);
 }, 15);
-$("btnClipSend").onclick = () => run("clip", async l => {
-  if (!clip) return;
-  const name = $("clipName").value.trim() || "Clip";
-  $("clipProg").hidden = false;
+// --- the two upload buttons: why one is off, and the upload going on in it
+let uploading = null;    // { btn, pct } while a clip goes up
+const UPLOAD_LABEL = { btnClipSend: "Upload clip", btnSprSend: "Upload as clip" };
+function uploadWhy(btn) {
+  if (!link) return isLost || reconnecting ? "the badge is gone: reconnecting" : "connect the badge first";
+  if (!custom) return "needs the 4bit-fw firmware";
+  if (btn === "btnClipSend") {
+    if (!clipSrc) return "pick a video or GIF";
+    if (clipBusy || clipStale) return "making the frames…";
+    if (!clip) return "see the message below";
+    if (clip.bytes > CLIP_MAX) return "too big: shorter, or a lower fps";
+  } else {
+    if (!sprSheets) return "pick a sprite sheet";
+    if (!sprClip) return "see the message below";
+    if (sprClip.bytes > CLIP_MAX) return "too big: a shorter script or a lower fps";
+  }
+  return "";
+}
+function refreshUploads() {
+  // a view change whose remake got lost: make it now
+  if (clipStale && !clipBusy && !clipDragging && !clipRemake && clipSrc) clipMake();
+  for (const id of ["btnClipSend", "btnSprSend"]) {
+    const b = $(id), why = $(id === "btnClipSend" ? "clipWhy" : "sprWhy");
+    if (uploading) {
+      b.disabled = true;
+      b.classList.toggle("busy", uploading.btn === id);
+      const html = uploading.btn === id ? `<span class="spin"></span>Uploading ${uploading.pct} %` : UPLOAD_LABEL[id];
+      if (b.innerHTML !== html) b.innerHTML = html;
+      why.textContent = uploading.btn === id ? "" : "another upload is running";
+    } else {
+      const w = uploadWhy(id);
+      b.disabled = !!w; b.classList.remove("busy"); b.title = w;
+      if (b.textContent !== UPLOAD_LABEL[id]) b.textContent = UPLOAD_LABEL[id];
+      why.textContent = w;
+    }
+  }
+}
+setInterval(refreshUploads, 250);   // whatever changed, the buttons catch up within a moment
+async function uploadClip(btn, l, frames, ms, name, extra) {
+  uploading = { btn, pct: 0 }; refreshUploads();
   try {
-    const n = await clipUpload(l, clip.frames, clip.ms, name, undefined, (a, b) => { $("clipProg").value = a / b; });
-    log(`clip "${name}" uploaded (${clip.frames.length} frames, ${n} bytes): last in Demos`);
-    clipShowOnBadge(await clipInfo(l).catch(() => undefined));
-  } finally { $("clipProg").hidden = true; }
+    return await clipUpload(l, frames, ms, name, extra, (a, b) => { uploading.pct = Math.floor(a * 100 / b); refreshUploads(); });
+  } finally { uploading = null; refreshUploads(); }
+}
+$("btnClipSend").onclick = () => run("clip", async l => {
+  if (!clip || uploading) return;
+  const name = $("clipName").value.trim() || "Clip";
+  const n = await uploadClip("btnClipSend", l, clip.frames, clip.ms, name, undefined);
+  log(`clip "${name}" uploaded (${clip.frames.length} frames, ${n} bytes): last in Demos`);
+  clipShowOnBadge(await clipInfo(l).catch(() => undefined));
 });
 $("btnClipOff").onclick = () => run("clip", async l => {
   const r = await l.query([CMD_MISC, MISC_UCLIP, 3], "UCL");
@@ -2487,6 +2600,468 @@ $("btnClipOff").onclick = () => run("clip", async l => {
   clipShowOnBadge(null);
 });
 clipDraw(null);
+
+// ---------------------------------------------------------------- sprites
+// Ported from badgetool.py sprite: find the sprites in a sheet (or the frames of
+// an animated GIF), animate them with a script (run, jump, stand), optionally a
+// live clock behind them and the loop locked to the clock, and upload it all as
+// the badge's clip.
+
+// a picture -> [{ data (RGBA), w, h }], one per frame
+async function sheetImages(file) {
+  const out = [];
+  const grab = (src, w, h) => {
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(src, 0, 0);
+    out.push({ data: ctx.getImageData(0, 0, w, h).data, w, h });
+  };
+  if ("ImageDecoder" in window && /gif|webp|png/.test(file.type)) {
+    const dec = new ImageDecoder({ data: await file.arrayBuffer(), type: file.type });
+    await dec.tracks.ready;
+    const n = dec.tracks.selectedTrack.frameCount;
+    for (let i = 0; i < n; i++) {
+      const { image } = await dec.decode({ frameIndex: i });
+      grab(image, image.displayWidth, image.displayHeight);
+      image.close();
+    }
+    dec.close();
+  } else {
+    const bm = await createImageBitmap(file);
+    grab(bm, bm.width, bm.height);
+    bm.close();
+  }
+  return out;
+}
+
+// as badgetool.py sprite_sheet(): -> [grid], a grid being rows of perceived
+// brightness 0..1, null = background, at the sprites' own pixel size
+function spriteSheet(sheets, gap, scale) {
+  const found = [];
+  sheets.forEach((im, si) => {
+    const { data: d, w, h } = im, P = (x, y) => (y * w + x) * 4;
+    let bg = null;
+    let transparent = false;
+    for (let x = 0; x < w && !transparent; x++) for (const y of [0, h - 1]) if (d[P(x, y) + 3] < 128) transparent = true;
+    if (!transparent) {   // the most common colour round the edge
+      const count = new Map(), add = (x, y) => { const p = P(x, y), k = d[p] << 16 | d[p + 1] << 8 | d[p + 2]; count.set(k, (count.get(k) || 0) + 1); };
+      for (let x = 0; x < w; x++) for (const y of [0, h - 1]) add(x, y);
+      for (let y = 0; y < h; y++) for (const x of [0, w - 1]) add(x, y);
+      let best = -1, bk = 0;
+      for (const [k, n] of count) if (n > best) { best = n; bk = k; }
+      bg = [bk >> 16 & 255, bk >> 8 & 255, bk & 255];
+    }
+    const mask = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = P(x, y);
+      mask[y * w + x] = d[p + 3] >= 128 && (!bg || Math.abs(d[p] - bg[0]) + Math.abs(d[p + 1] - bg[1]) + Math.abs(d[p + 2] - bg[2]) > 48) ? 1 : 0;
+    }
+    const seen = new Uint8Array(w * h), boxes = [];
+    for (let y0 = 0; y0 < h; y0++) for (let x0 = 0; x0 < w; x0++) {
+      if (!mask[y0 * w + x0] || seen[y0 * w + x0]) continue;
+      const stack = [[x0, y0]]; seen[y0 * w + x0] = 1;
+      let bx0 = x0, bx1 = x0, by0 = y0, by1 = y0;
+      while (stack.length) {
+        const [x, y] = stack.pop();
+        bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y);
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && nx < w && ny >= 0 && ny < h && mask[ny * w + nx] && !seen[ny * w + nx]) { seen[ny * w + nx] = 1; stack.push([nx, ny]); }
+        }
+      }
+      boxes.push([bx0, by0, bx1, by1]);
+    }
+    // parts closer than `gap` belong to the same sprite
+    for (let merged = true; merged;) {
+      merged = false;
+      outer: for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+        const A = boxes[i], B = boxes[j];
+        if (A[0] - gap <= B[2] && B[0] - gap <= A[2] && A[1] - gap <= B[3] && B[1] - gap <= A[3]) {
+          boxes[i] = [Math.min(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[2], B[2]), Math.max(A[3], B[3])];
+          boxes.splice(j, 1); merged = true; break outer;
+        }
+      }
+    }
+    const lightBg = bg && (bg[0] + bg[1] + bg[2]) / 3 > 127;
+    const same = (a, b) => d[a] === d[b] && d[a + 1] === d[b + 1] && d[a + 2] === d[b + 2] && d[a + 3] === d[b + 3];
+    // the size of one sprite pixel in an enlarged sheet
+    const spriteScale = (x0, y0, bw, bh) => {
+      for (let k = Math.min(bw, bh, 32); k > 1; k--) {
+        if (bw % k || bh % k) continue;
+        let good = 0, total = 0;
+        for (let by = 0; by < bh; by += k) for (let bx = 0; bx < bw; bx += k) {
+          const ref = P(x0 + bx, y0 + by);
+          total++;
+          let ok = true;
+          for (let i = 0; i < k && ok; i++) for (let j = 0; j < k && ok; j++) if (!same(P(x0 + bx + i, y0 + by + j), ref)) ok = false;
+          if (ok) good++;
+        }
+        if (good >= 0.9 * total) return k;
+      }
+      return 1;
+    };
+    for (const [bx0, by0, bx1, by1] of boxes) {
+      const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1, k = scale || spriteScale(bx0, by0, bw, bh), grid = [];
+      for (let gy = 0; gy < Math.floor(bh / k); gy++) {
+        const row = [];
+        for (let gx = 0; gx < Math.floor(bw / k); gx++) {
+          const x = bx0 + gx * k + (k >> 1), y = by0 + gy * k + (k >> 1);
+          if (!mask[y * w + x]) { row.push(null); continue; }
+          const p = P(x, y), lum = (0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2]) / 255;
+          row.push(lightBg ? 1 - lum : lum);
+        }
+        grid.push(row);
+      }
+      found.push({ si, x: bx0, y: by0, grid });
+    }
+  });
+  // reading order: by sheet, then rows (by top), then left to right
+  found.sort((a, b) => a.si - b.si || Math.floor(a.y / 8) - Math.floor(b.y / 8) || a.x - b.x);
+  return found.map(f => f.grid);
+}
+
+// as badgetool.py sprite_even_shades(): the shades used, spread evenly 0..1 by order
+function spriteEvenShades(sprites) {
+  const vals = [...new Set(sprites.flatMap(g => g.flatMap(r => r.filter(v => v != null))))].sort((a, b) => a - b);
+  if (vals.length < 2) return sprites;
+  const to = new Map(vals.map((v, i) => [v, i / (vals.length - 1)]));
+  return sprites.map(g => g.map(r => r.map(v => v == null ? null : to.get(v))));
+}
+
+// turn a grid (rows) clockwise r quarter turns, like the stage
+function turnGrid(g, r) {
+  for (let k = 0; k < ((r % 4) + 4) % 4; k++) g = g[0].map((_, c) => g.map(row => row[c]).reverse());
+  return g;
+}
+
+// the clock behind the sprite, as badgetool.py sprite_clock(): -> { extra, draw }
+const CLOCK_FONTS = ["dandy", "slim", "thin", "4x6", "mini"];
+function spriteClock(o, cw, ch, bg, fg) {
+  const chars = "0123456789-";
+  const render = c => o.clockFont === "thin" ? renderThin(c)
+    : colsToImg(fontCols(o.clockFont, c, o.clockFont === "slim" ? SLIM_SPACE : 2));
+  const imgs = {}; for (const c of chars) imgs[c] = render(c);
+  const rows = new Set();
+  for (const c of chars) imgs[c].forEach((r, y) => { if (r.some(Boolean)) rows.add(y); });
+  const rs = [...rows].sort((a, b) => a - b), y0 = rs[0], dh = rs[rs.length - 1] - y0 + 1;
+  const widths = {};
+  for (const c of chars) {
+    const im = imgs[c], xs = [];
+    for (let x = 0; x < im[0].length; x++) if (im.some(r => r[x])) xs.push(x);
+    widths[c] = xs.length ? [xs[0], xs[xs.length - 1]] : [0, -1];
+  }
+  const dw = Math.max(...[..."0123456789"].map(c => widths[c][1] - widths[c][0] + 1));
+  const glyphs = {};
+  for (const c of chars) {
+    let [x0, x1] = widths[c];
+    while (x1 - x0 + 1 > dw) { x1--; if (x1 - x0 + 1 > dw) x0++; }   // a dash wider than the digits
+    const w = x1 - x0 + 1, pad = (dw - w) >> 1;   // centred, an odd pixel to the left
+    glyphs[c] = Array.from({ length: dh }, (_, y) => Array.from({ length: dw }, (_, x) =>
+      x >= pad && x < pad + w ? !!imgs[c][y0 + y][x0 + x - pad] : false));
+  }
+  const total = 2 * dw + 1, sx = ((cw - total + 1) >> 1) + (o.clockX || 0), sy = o.clockTop;
+  const lines = o.clockSeconds ? 3 : 2, slots = [];
+  for (let ln = 0; ln < lines; ln++) {
+    const y = sy + ln * (dh + o.clockGap);
+    slots.push([sx, y, 2 * ln], [sx + dw + 1, y, 2 * ln + 1]);
+  }
+  const tall = lines * dh + (lines - 1) * o.clockGap, base = (cw - total + 1) >> 1;
+  if (sx < 0 || sx + total > cw) {
+    const lo = -base, hi = cw - total - base;
+    throw new Error(`the clock is ${total} px wide and the stage ${cw}: its x ` +
+      (lo <= hi ? `from ${lo} to ${hi} fits` : "can't help, it's too wide; try the mini font"));
+  }
+  if (sy + tall > ch)
+    throw new Error(`the clock is ${tall} px tall and the stage ${ch}: ` +
+      (tall <= ch ? `its top up to ${ch - tall} fits` : "a smaller gap, no seconds, or the mini font"));
+  const rot = (o.rotate / 90) % 4;
+  const bslots = slots.map(([x, y, f]) => {
+    const st = Array.from({ length: ch }, (_, yy) => Array.from({ length: cw }, (_, xx) => xx >= x && xx < x + dw && yy >= y && yy < y + dh));
+    const t = turnGrid(st, rot);
+    let mx = Infinity, my = Infinity;
+    t.forEach((r, Y) => r.forEach((v, X) => { if (v) { mx = Math.min(mx, X); my = Math.min(my, Y); } }));
+    return [mx, my, f];
+  });
+  const bglyphs = [...chars].map(c => turnGrid(glyphs[c], rot));
+  const gh = bglyphs[0].length, gw = bglyphs[0][0].length;
+  const extra = [1, bg, fg, bslots.length, gw, gh, chars.length, 0];
+  for (const [x, y, f] of bslots) extra.push(x, y, f);
+  for (const g of bglyphs) for (let x = 0; x < gw; x++) {
+    let v = 0; for (let y = 0; y < gh; y++) if (g[y][x]) v |= 1 << y;
+    extra.push(...u16(v));
+  }
+  const draw = (levels, hhmmss) => {
+    const out = Uint8Array.from(levels);
+    for (const [x, y, f] of bslots) {
+      const g = bglyphs[chars.indexOf(hhmmss[f])];
+      for (let yy = 0; yy < gh; yy++) for (let xx = 0; xx < gw; xx++) {
+        const i = (y + yy) * COLS + x + xx;
+        if (g[yy][xx] && out[i] === bg) out[i] = fg;
+      }
+    }
+    return out;
+  };
+  return { extra: Uint8Array.from(extra), draw };
+}
+
+// as badgetool.py cmd_sprite(): -> { frames, ms, extra, draw (or null) }
+// o: run, jump, stand, crouch (sprite numbers, "3,4,5"), script, fps, jumpTime,
+// jumpHeight (null: all the room), rotate, flip, x, ground, invert, negative,
+// clock, clockSeconds, clockFont, clockTop, clockGap, clockX, sync (0: none)
+function spriteClip(sprites, o) {
+  const pick = (spec, what) => {
+    const idx = String(spec).split(",").map(v => v.trim()).filter(v => v !== "").map(Number);
+    for (const i of idx) if (!(Number.isInteger(i) && i >= 0 && i < sprites.length))
+      throw new Error(`${what} ${i}: there are ${sprites.length} sprites (0-${sprites.length - 1})`);
+    return idx.map(i => sprites[i]);
+  };
+  const run = pick(o.run, "run");
+  if (!run.length) throw new Error("pick at least one sprite to run with");
+  const jump = String(o.jump).trim() ? pick(o.jump, "jump") : run.slice(0, 1);
+  const stand = String(o.stand).trim() ? pick(o.stand, "stand") : run.slice(0, 1);
+  const crouch = String(o.crouch || "").trim() ? pick(o.crouch, "crouch") : [];
+  const halt = String(o.halt || "").trim() ? pick(o.halt, "halt") : [];
+  const side = o.rotate === 90 || o.rotate === 270;
+  const [cw, ch] = side ? [ROWS, COLS] : [COLS, ROWS];
+  const fps = o.fps, ms = pyRound(1000 / fps);
+  const all = [...run, ...jump, ...stand, ...crouch, ...halt];
+  const shh = Math.max(...all.map(g => g.length));
+  const room = ch - o.ground - shh;
+  const height = o.jumpHeight != null ? o.jumpHeight : Math.max(0, room);
+  const stage = (grid, lift) => {
+    const pxs = Array.from({ length: ch }, () => new Array(cw).fill(0));
+    const gh = grid.length, gw = grid[0].length;
+    const x0 = -Math.floor((gw - cw) / 2) + (o.x || 0), top = ch - o.ground - gh - lift;
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      let v = grid[y][x];
+      if (v == null) continue;
+      const X = o.flip ? gw - 1 - x : x;
+      if (o.invert) v = 1 - v;
+      if (top + y >= 0 && top + y < ch && x0 + X >= 0 && x0 + X < cw) pxs[top + y][x0 + X] = Math.max(v, 0.08);
+    }
+    if (o.ground) for (let x = 0; x < cw; x++) pxs[ch - o.ground][x] = Math.max(pxs[ch - o.ground][x], 0.35);
+    return pxs;
+  };
+  const toBadge = pxs => {
+    const g = turnGrid(pxs, (o.rotate / 90) % 4), f = new Uint8Array(CLIP_N);
+    let i = 0;
+    for (const row of g) for (const v of row) f[i++] = clipLevel(o.negative ? 1 - v : v);
+    return f;
+  };
+  // the script as [step, frames]
+  const steps = [];
+  for (const part of String(o.script).split(";").map(p => p.trim()).filter(Boolean)) {
+    const words = part.split(/\s+/), act = words[0].toLowerCase();
+    const secs = words.length > 1 ? parseFloat(words[1].replace(/s$/, "")) : null;
+    let n;
+    if (act === "run") n = pyRound((secs || 2) * fps);
+    else if (act === "stand" || act === "wait") n = pyRound((secs || 1) * fps);
+    else if (act === "crouch") {
+      if (!crouch.length) throw new Error("the script crouches: pick the crouch sprites");
+      n = pyRound((secs || 1) * fps);
+    }
+    else if (act === "halt") {
+      if (!halt.length) throw new Error("the script halts: pick the halt sprites");
+      n = pyRound((secs || 0.5) * fps);
+    }
+    else if (act === "jump") n = Math.max(2, pyRound((secs || o.jumpTime) * fps));
+    else throw new Error(`unknown step "${act}" in the script (run, jump, stand, crouch, halt)`);
+    steps.push([act, n]);
+  }
+  if (o.sync) {   // one loop of exactly sync seconds: the run before the first jump gets longer
+    const want = pyRound(o.sync * fps), have = steps.reduce((a, s) => a + s[1], 0);
+    if (have > want) throw new Error(`the script is ${(have / fps).toFixed(1)} s, longer than the ${o.sync} s it syncs to; shorten it (e.g. "run 1s; jump")`);
+    if (have < want) {
+      const acts = steps.map(s => s[0]), j = acts.includes("jump") ? acts.indexOf("jump") : steps.length;
+      const runs = acts.map((a, i) => a === "run" ? i : -1).filter(i => i >= 0);
+      const before = runs.filter(i => i < j).length ? runs.filter(i => i < j) : runs;
+      if (before.length) steps[before[before.length - 1]][1] += want - have;
+      else steps.splice(j, 0, ["run", want - have]);
+    }
+  }
+  let frames = [], step = 0, firstJump = null;
+  for (const [act, n] of steps) {
+    if (act === "run") for (let i = 0; i < n; i++) { frames.push(toBadge(stage(run[step % run.length], 0))); step++; }
+    else if (act === "stand" || act === "wait") for (let i = 0; i < n; i++) frames.push(toBadge(stage(stand[i % stand.length], 0)));
+    else if (act === "crouch" || act === "halt") {
+      const seq = act === "crouch" ? crouch : halt;
+      for (let i = 0; i < n; i++) frames.push(toBadge(stage(seq[i % seq.length], 0)));
+    }
+    else {
+      if (firstJump == null) firstJump = frames.length;
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1);
+        const g = jump[Math.min(jump.length - 1, Math.floor(t * jump.length))];
+        frames.push(toBadge(stage(g, pyRound(4 * height * t * (1 - t)))));
+      }
+    }
+  }
+  if (!frames.length) throw new Error("the script made no frames");
+  const bg = clipLevel(o.negative ? 1 : 0);
+  if (o.sync) { const k = firstJump || 0; frames = [...frames.slice(k), ...frames.slice(0, k)]; }
+  let extra = new Uint8Array(0), draw = null;
+  if (o.clock) ({ extra, draw } = spriteClock(o, cw, ch, bg, 15 - bg));
+  if (o.sync) {
+    if (!extra.length) extra = Uint8Array.from([1, bg, 15 - bg, 0, 0, 0, 0, 0]);
+    extra = Uint8Array.from(extra); extra[7] = o.sync;
+  }
+  return { frames, ms, extra, draw, side, rot: o.rotate };
+}
+// Python's round(): halves to even
+function pyRound(v) {
+  const f = Math.floor(v), d = v - f;
+  if (Math.abs(d - 0.5) < 1e-9) return f % 2 === 0 ? f : f + 1;
+  return Math.round(v);
+}
+
+// --- the sprite card
+let sprSheets = null, sprites = [], sprClip = null, sprErr = "", sprTarget = "run";
+const SPR_IDS = { run: "sprRun", jump: "sprJump", stand: "sprStand", crouch: "sprCrouch", halt: "sprHalt" };
+const SPR_KEEP = ["sprRun", "sprJump", "sprStand", "sprCrouch", "sprHalt", "sprScript", "sprFps", "sprJumpTime", "sprJumpH", "sprRot",
+  "sprFlip", "sprX", "sprGround", "sprInvert", "sprNegative", "sprEven", "sprGap", "sprScale", "sprClock", "sprSecs", "sprClockFont",
+  "sprClockTop", "sprClockGap", "sprClockX", "sprSync", "sprName"];
+CLOCK_FONTS.forEach(f => $("sprClockFont").add(new Option(f, f)));
+[2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60].forEach(v => $("sprSync").add(new Option(`every ${v} s: the jump on the clock`, v)));
+{ const k = store.get("sprite", {});
+  for (const id of SPR_KEEP) if (id in k) { if ($(id).type === "checkbox") $(id).checked = k[id]; else $(id).value = k[id]; } }
+const sprSave = () => store.set("sprite", Object.fromEntries(SPR_KEEP.map(id => [id, $(id).type === "checkbox" ? $(id).checked : $(id).value])));
+const num = (id, d) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : d; };
+function sprOpts() {
+  return { run: $("sprRun").value || "0", jump: $("sprJump").value, stand: $("sprStand").value, crouch: $("sprCrouch").value, halt: $("sprHalt").value,
+    script: $("sprScript").value.trim() || "run 3s; jump", fps: Math.max(1, Math.min(50, num("sprFps", 10))),
+    jumpTime: Math.max(0.1, num("sprJumpTime", 0.8)), jumpHeight: $("sprJumpH").value === "" ? null : num("sprJumpH", 0),
+    rotate: +$("sprRot").value, flip: $("sprFlip").checked, x: num("sprX", 0), ground: num("sprGround", 0),
+    invert: $("sprInvert").checked, negative: $("sprNegative").checked,
+    clock: $("sprClock").checked, clockSeconds: $("sprSecs").checked, clockFont: $("sprClockFont").value,
+    clockTop: num("sprClockTop", 2), clockGap: num("sprClockGap", 1), clockX: num("sprClockX", 0), sync: +$("sprSync").value };
+}
+// the same as a badgetool command, to copy
+function sprCli(o) {
+  const a = [`python badgetool.py sprite SHEET --name "${$("sprName").value || "Sprite"}" --run ${o.run}`];
+  if (o.jump) a.push(`--jump ${o.jump}`); if (o.stand) a.push(`--stand ${o.stand}`); if (o.crouch) a.push(`--crouch ${o.crouch}`);
+  if (o.halt) a.push(`--halt ${o.halt}`);
+  a.push(`--script "${o.script}"`);
+  if (o.fps !== 10) a.push(`--fps ${o.fps}`); if (o.jumpTime !== 0.8) a.push(`--jump-time ${o.jumpTime}`);
+  if (o.jumpHeight != null) a.push(`--jump-height ${o.jumpHeight}`); if (o.rotate) a.push(`--rotate ${o.rotate}`);
+  if (o.flip) a.push("--flip"); if (o.x) a.push(`--x ${o.x}`); if (o.ground) a.push(`--ground ${o.ground}`);
+  if (o.invert) a.push("--invert"); if (o.negative) a.push("--negative");
+  if ($("sprEven").checked) a.push("--shades even");
+  if (num("sprGap", 3) !== 3) a.push(`--gap ${num("sprGap", 3)}`); if ($("sprScale").value) a.push(`--scale ${$("sprScale").value}`);
+  if (o.clock) {
+    a.push("--clock"); if (o.clockSeconds) a.push("--clock-seconds"); if (o.clockFont !== "dandy") a.push(`--clock-font ${o.clockFont}`);
+    if (o.clockTop !== 2) a.push(`--clock-top ${o.clockTop}`); if (o.clockGap !== 1) a.push(`--clock-gap ${o.clockGap}`);
+    if (o.clockX) a.push(`--clock-x ${o.clockX}`);
+  }
+  if (o.sync) a.push(`--sync ${o.sync}`);
+  return a.join(" ");
+}
+function sprPalette() {
+  const box = $("spritePal");
+  box.innerHTML = "";
+  sprites.forEach((g, i) => {
+    const el = document.createElement("div"), c = document.createElement("canvas"), k = Math.max(2, Math.min(5, Math.floor(48 / Math.max(g.length, g[0].length))));
+    el.className = "spr"; el.title = `sprite ${i}: ${g[0].length} x ${g.length} px`;
+    c.width = g[0].length * k; c.height = g.length * k;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#120b0a"; ctx.fillRect(0, 0, c.width, c.height);
+    g.forEach((row, y) => row.forEach((v, x) => { if (v != null) { ctx.fillStyle = `rgba(255,77,61,${0.15 + 0.85 * v})`; ctx.fillRect(x * k, y * k, k, k); } }));
+    el.append(c, String(i));
+    el.onclick = () => {
+      const f = $(SPR_IDS[sprTarget]);
+      f.value = f.value.trim() ? f.value.trim().replace(/,$/, "") + "," + i : String(i);
+      sprChanged();
+    };
+    box.appendChild(el);
+  });
+}
+function sprMake() {
+  sprClip = null; sprErr = "";
+  if (!sprites.length) { refreshUi(); return; }
+  const o = sprOpts();
+  try {
+    sprClip = spriteClip($("sprEven").checked ? spriteEvenShades(sprites) : sprites, o);
+    const bytes = clipEncode(sprClip.frames).length + sprClip.extra.length;
+    sprClip.bytes = bytes;
+    $("sprHint").textContent = `${sprClip.frames.length} frames, ${(sprClip.frames.length * sprClip.ms / 1000).toFixed(1)} s, ${bytes} bytes`
+      + (bytes > CLIP_MAX ? ": too much, shorten the script or lower the fps" : "");
+  } catch (e) { sprErr = e.message; $("sprHint").textContent = e.message; }
+  $("sprCli").textContent = sprites.length ? sprCli(o) : "";
+  const side = o.rotate === 90 || o.rotate === 270, cv = $("spritePad");
+  cv.classList.toggle("side", side);
+  if (cv.width !== (side ? ROWS : COLS) * 20) { cv.width = (side ? ROWS : COLS) * 20; cv.height = (side ? COLS : ROWS) * 20; }
+  if (!sprClip) {   // nothing to play: dark LEDs, not the last good frame
+    const ctx = cv.getContext("2d");
+    ctx.clearRect(0, 0, cv.width, cv.height); ctx.fillStyle = "#1a0f0d";
+    for (let y = 0; y < cv.height / 20; y++) for (let x = 0; x < cv.width / 20; x++) {
+      ctx.beginPath(); ctx.arc((x + .5) * 20, (y + .5) * 20, 7.2, 0, 7); ctx.fill();
+    }
+  }
+  refreshUi();
+}
+const sprChanged = () => { sprSave(); sprMake(); };
+document.querySelectorAll(".sprField").forEach(el => el.querySelector("input").addEventListener("focus", () => {
+  sprTarget = el.dataset.f;
+  document.querySelectorAll(".sprField").forEach(e => e.classList.toggle("target", e === el));
+}));
+for (const id of SPR_KEEP) $(id).addEventListener($(id).tagName === "SELECT" || $(id).type === "checkbox" ? "change" : "input", () => {
+  if (id === "sprGap" || id === "sprScale") { sprFind(); return; }
+  sprChanged();
+});
+function sprFind() {
+  sprSave();
+  if (!sprSheets) return;
+  sprites = spriteSheet(sprSheets, Math.max(0, num("sprGap", 3)), $("sprScale").value ? Math.max(1, num("sprScale", 1)) : 0);
+  sprPalette();
+  if (!sprites.length) { sprClip = null; $("sprHint").textContent = "found nothing on a plain background in that picture"; refreshUi(); return; }
+  sprMake();
+}
+$("btnSprFile").onclick = () => $("sprFile").click();
+$("sprFile").onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try { sprSheets = await sheetImages(f); } catch (err) { $("sprHint").textContent = "can't read that picture: " + err.message; return; }
+  if (!$("sprName").value) $("sprName").value = f.name.replace(/\.[^.]*$/, "").replace(/[^\x20-\xff]/g, "").slice(0, 11);
+  sprFind();
+};
+// the preview runs like the badge: the clock from this device's time, a synced
+// loop's frame picked by the time
+let sprI = 0, sprT = 0;
+setInterval(() => {
+  const c = sprClip;
+  if (!c || !c.frames.length) return;
+  const now = performance.now();
+  if (!c.extra.length || !c.extra[7]) { if (now - sprT < c.ms) return; sprT = now; sprI = (sprI + 1) % c.frames.length; }
+  else {
+    const d = new Date(), per = c.extra[7] * 1000;
+    const t = ((d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) * 1000 + d.getMilliseconds()) % per;
+    sprI = Math.floor(t * c.frames.length / per) % c.frames.length;
+  }
+  let f = c.frames[sprI];
+  if (c.draw) { const d = new Date(), p2 = n => String(n).padStart(2, "0"); f = c.draw(f, p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds())); }
+  const cv = $("spritePad"), side = c.side;
+  // on its side the picture is shown turned back upright
+  const W = side ? ROWS : COLS, H = side ? COLS : ROWS;
+  if (cv.width !== W * 20 || cv.height !== H * 20) { cv.width = W * 20; cv.height = H * 20; }
+  const ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const v = f[y * COLS + x] / 15;
+    // badge (x, y) -> where it shows with the badge turned back
+    const r = c.rot || 0;
+    const [px, py] = r === 90 ? [y, COLS - 1 - x] : r === 270 ? [ROWS - 1 - y, x] : r === 180 ? [COLS - 1 - x, ROWS - 1 - y] : [x, y];
+    ctx.fillStyle = v ? `rgba(255,77,61,${0.08 + 0.92 * v})` : "#1a0f0d";
+    ctx.beginPath(); ctx.arc((px + .5) * 20, (py + .5) * 20, 7.2, 0, 7); ctx.fill();
+  }
+}, 15);
+$("btnSprSend").onclick = () => run("sprite", async l => {
+  if (!sprClip || uploading) return;
+  const name = $("sprName").value.trim() || "Sprite";
+  const c = sprClip;
+  const n = await uploadClip("btnSprSend", l, c.frames, c.ms, name, c.extra);
+  log(`"${name}" uploaded (${c.frames.length} frames, ${n} bytes): last in Demos`);
+  clipShowOnBadge(await clipInfo(l).catch(() => undefined));
+});
 
 // ---------------------------------------------------------------- LED preview
 

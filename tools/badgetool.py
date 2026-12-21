@@ -1,5 +1,5 @@
 # badgetool.py: from https://github.com/Timon-sys/badgemagic-toolkit (Apache-2.0),
-# changed for the grey-demos branch: fonts, overlay, clip, sprite, read, clock sync.
+# changed for the 4bit-fw branch: fonts, overlay, clip, sprite, read, clock sync.
 """badgetool - one tool for CH582 / LS32 LED name badges.
 
 Run without arguments for an interactive menu, or use a command:
@@ -2298,9 +2298,16 @@ def sprite_clock(a, cw, ch, bg, fg):
         y = sy + ln * (dh + a.clock_gap)
         slots += [(sx, y, 2 * ln), (sx + dw + 1, y, 2 * ln + 1)]
     tall = lines * dh + (lines - 1) * a.clock_gap
-    if sy + tall > ch or sx < 0 or sx + total > cw:
-        sys.exit(f"sprite: the clock ({total} x {tall} px in {a.clock_font}) "
-                 f"doesn't fit the {cw} x {ch} stage there")
+    base = (cw - total + 1) // 2
+    if sx < 0 or sx + total > cw:
+        lo, hi = -base, cw - total - base
+        sys.exit(f"sprite: the clock is {total} px wide and the stage {cw}: --clock-x "
+                 + (f"from {lo} to {hi} fits" if lo <= hi else "can't help, it's too wide; try --clock-font mini"))
+    if sy + tall > ch:
+        sys.exit(f"sprite: the clock is {tall} px tall and the stage {ch}: --clock-top up to "
+                 f"{ch - tall} fits" if tall <= ch else
+                 f"sprite: the clock is {tall} px tall and the stage {ch}: a smaller --clock-gap, "
+                 "no --clock-seconds or --clock-font mini")
     rot = (a.rotate // 90) % 4
     # where each slot lands on the badge: turn a stage with the slot filled in
     bslots = []
@@ -2334,10 +2341,23 @@ def sprite_clock(a, cw, ch, bg, fg):
     return bytes(extra), draw
 
 
+def sprite_even_shades(sprites):
+    """the shades the sprites use, spread evenly from 0 to 1 by their order
+    (a sheet with a few close shades, e.g. two light greys, gets its contrast
+    back; a Game Boy sheet's 4 shades land on 0, 1/3, 2/3 and 1)"""
+    vals = sorted({v for g in sprites for r in g for v in r if v is not None})
+    if len(vals) < 2:
+        return sprites
+    to = {v: i / (len(vals) - 1) for i, v in enumerate(vals)}
+    return [[[None if v is None else to[v] for v in r] for r in g] for g in sprites]
+
+
 def cmd_sprite(a):
     sprites = sprite_sheet(a.sheet, a.gap, a.scale)
     if not sprites:
         sys.exit("sprite: found nothing on a plain background in that image")
+    if a.shades == "even":
+        sprites = sprite_even_shades(sprites)
     if a.list or not a.name:
         for i, g in enumerate(sprites):
             print(f"#{i}  {len(g[0])} x {len(g)} px")
@@ -2357,6 +2377,8 @@ def cmd_sprite(a):
     run = pick(a.run, "run")
     jump = pick(a.jump, "jump") if a.jump else run[:1]
     stand = pick(a.stand, "stand") if a.stand else run[:1]
+    crouch = pick(a.crouch, "crouch") if a.crouch else []
+    halt = pick(a.halt, "halt") if a.halt else []
 
     # the stage, in the sprites' own orientation: turned on its side the
     # badge is 11 wide and 44 tall
@@ -2364,8 +2386,8 @@ def cmd_sprite(a):
     cw, ch = (CLIP_H, CLIP_W) if side else (CLIP_W, CLIP_H)
     fps = a.fps
     ms = int(round(1000 / fps))
-    sw = max(len(g[0]) for g in run + jump + stand)
-    shh = max(len(g) for g in run + jump + stand)
+    sw = max(len(g[0]) for g in run + jump + stand + crouch + halt)
+    shh = max(len(g) for g in run + jump + stand + crouch + halt)
     room = ch - a.ground - shh
     if room < 0 and not side:
         print(f"note: the sprites are {shh} px tall and the badge has {CLIP_H} rows; "
@@ -2417,10 +2439,18 @@ def cmd_sprite(a):
             n = int(round((secs or 2) * fps))
         elif act in ("stand", "wait"):
             n = int(round((secs or 1) * fps))
+        elif act == "crouch":
+            if not crouch:
+                sys.exit("sprite: the script crouches: pick the sprites with --crouch")
+            n = int(round((secs or 1) * fps))
+        elif act == "halt":
+            if not halt:
+                sys.exit("sprite: the script halts: pick the sprites with --halt")
+            n = int(round((secs or 0.5) * fps))
         elif act == "jump":
             n = max(2, int(round((secs or a.jump_time) * fps)))
         else:
-            sys.exit(f"sprite: unknown step '{act}' in --script (run, jump, stand)")
+            sys.exit(f"sprite: unknown step '{act}' in --script (run, jump, stand, crouch, halt)")
         steps.append([act, n])
     if a.sync:
         # one loop of exactly --sync seconds: the run just before the first
@@ -2449,9 +2479,13 @@ def cmd_sprite(a):
             for _ in range(n):
                 frames.append(to_badge(stage(run[step % len(run)], 0)))
                 step += 1
-        elif act in ("stand", "wait"):
-            for _ in range(n):
-                frames.append(to_badge(stage(stand[0], 0)))
+        elif act in ("stand", "wait"):     # its sprites in turn (one: still)
+            for i in range(n):
+                frames.append(to_badge(stage(stand[i % len(stand)], 0)))
+        elif act in ("crouch", "halt"):   # their sprites in turn, like running, on the ground
+            seq = crouch if act == "crouch" else halt
+            for i in range(n):
+                frames.append(to_badge(stage(seq[i % len(seq)], 0)))
         elif act == "jump":
             if first_jump is None:
                 first_jump = len(frames)
@@ -3570,9 +3604,13 @@ def main():
     s.add_argument("--name", help="menu name, up to 11 characters")
     s.add_argument("--run", default="0", help="sprites for running, in order (e.g. 0,1,2,1)")
     s.add_argument("--jump", help="sprites for jumping (default: the first run sprite)")
-    s.add_argument("--stand", help="sprite for standing still")
+    s.add_argument("--stand", help="sprites for standing still, in turn (one: it stands still; "
+                   "more: an idle animation)")
+    s.add_argument("--crouch", help="sprites for crouching, in turn (for the script's 'crouch')")
+    s.add_argument("--halt", help="sprites for coming to a halt, a skid, in turn (for the script's "
+                   "'halt', 0.5 s unless it says)")
     s.add_argument("--script", default="run 3s; jump",
-                   help="what happens, looped: steps run N s, jump [N s], stand N s, "
+                   help="what happens, looped: steps run N s, jump [N s], stand N s, crouch N s, halt [N s], "
                         "separated by ; (default: 'run 3s; jump')")
     s.add_argument("--fps", type=float, default=10)
     s.add_argument("--jump-time", type=float, default=0.8, help="seconds a jump takes")
@@ -3584,6 +3622,9 @@ def main():
     s.add_argument("--ground", type=int, default=0, help="rows of ground under the sprite (0: none)")
     s.add_argument("--invert", action="store_true",
                    help="flip the sprites' shades (dark parts bright), background stays dark")
+    s.add_argument("--shades", choices=["sheet", "even"], default="sheet",
+                   help="even: the sheet's shades spread evenly from dark to bright, for sheets "
+                        "with few, close shades (default: as in the sheet)")
     s.add_argument("--negative", action="store_true",
                    help="the whole picture as a negative: lit background, dark sprites")
     s.add_argument("--clock", action="store_true",

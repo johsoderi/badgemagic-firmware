@@ -1,4 +1,4 @@
-# Greyscale, demos, text styles and a clock (branch `grey-demos`)
+# 4-bit greyscale, demos, text styles and a clock (branch `4bit-fw`)
 
 Firmware for the 11x44 CH582M badge, based on upstream `b2137f0` (the last
 single-image version, before the dual-slot OTA layout) plus the
@@ -151,11 +151,18 @@ From a sprite sheet (or the frames of an animated GIF):
         --rotate 90 --script "run 1s; jump" --negative --preview test.gif --dry-run
 
 - `--list` shows the sprites it found, numbered.
-- `--script` steps: `run [s]`, `jump [s]`, `stand [s]`.
+- `--script` steps: `run [s]`, `jump [s]`, `stand [s]`, `crouch [s]`,
+  `halt [s]` (a skid, 0.5 s unless it says), e.g.
+  `"run 6s; halt; stand 1s; crouch 1s; jump"`.
+- `--stand`, `--crouch` and `--halt` pick their sprites like `--run`; with
+  more than one they take turns (an idle animation, an animated duck).
 - `--rotate 90/270` turns the stage on its side (11 wide, 44 tall), for
   sprites taller than 11 px.
 - `--invert` flips the sprites' shades; `--negative` gives a lit background
   with dark sprites.
+- `--shades even` spreads the sheet's shades evenly from dark to bright: for
+  sheets with a few close shades (a Game Boy sheet whose two greys are both
+  light, say), it gets the contrast back.
 - `--preview FILE.gif` and `--dry-run` show it without a badge.
 
 A clock can go behind the sprite, drawn live by the badge, only on background
@@ -257,6 +264,10 @@ toolkit's web panel (`web/panel.src.html`), extended for this branch:
   shows, turned a quarter at a time for a badge held on its side (it gives
   the matching `--zoom`, `--center` and `--rotate` for badgetool), fps, start,
   length, invert, with a preview and the upload's progress
+- sprites: load a sheet, click the sprites found to build the run, jump,
+  stand, crouch and halt, the script and every `badgetool.py sprite` setting, with
+  the clock and the loop locked to it; the preview runs like the badge, and
+  the card shows the matching badgetool command
 - sending keeps the texts on the badge, in the same format badgetool uses
 
 `python web/build.py` builds `web/index.html` (and `docs/index.html`, which

@@ -53,8 +53,25 @@ details.linkbox summary { cursor: pointer; padding: 4px 0; }
 #clipPad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px; margin-bottom: 8px; }
 .cliprow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--dim); margin-top: 8px; }
 .cliprow input[type=number] { width: 72px; }
+.cliprow .grp { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }  /* a label never parts from its control */
 .cliprow input[type=text] { width: 130px; }
 progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.spin { display: inline-block; width: 12px; height: 12px; margin-right: 7px; vertical-align: -1px;
+  border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+button.busy:disabled { opacity: 1; }
+.why { font-size: 12px; color: var(--dim); }
+#spritePad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px; margin: 8px 0; }
+#spritePad.side { width: auto; height: 420px; aspect-ratio: 11 / 44; margin: 8px auto; }
+#spritePal { display: flex; flex-wrap: wrap; gap: 6px; }
+#spritePal .spr { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 6px;
+  border: 1px solid var(--line); border-radius: 8px; background: #1c1f25; cursor: pointer; font-size: 11px; color: var(--dim); }
+#spritePal .spr:hover { border-color: var(--accent); }
+#spritePal canvas { image-rendering: pixelated; }
+.sprField { display: inline-flex; gap: 4px; align-items: center; }
+.sprField input { width: 92px; }
+.sprField.target input { border-color: var(--accent); }
+#sprScript { width: 260px; }
 #pad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px;
   touch-action: none; cursor: crosshair; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
@@ -177,7 +194,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <span class="hint">taking turns every</span><input type="number" id="ovEvery" min="1" max="255"><span class="hint">s</span>
       <span class="hint grow" id="ovHint"></span>
     </div>
-    <p class="hint">Drag a text on the picture to place it; part of it can hang off the edge. <code>{time}</code> is a live clock (mini font). On the badge the bottom button shows and hides the overlay. Needs the grey-demos firmware, v40 or later.</p>
+    <p class="hint">Drag a text on the picture to place it; part of it can hang off the edge. <code>{time}</code> is a live clock (mini font). On the badge the bottom button shows and hides the overlay. Needs the 4bit-fw firmware, v40 or later.</p>
   </section>
 
   <section class="card">
@@ -186,29 +203,83 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <button id="btnClipFile">Video or GIF…</button>
       <input type="file" id="clipFile" accept="video/*,image/gif,image/webp,image/png,image/apng" hidden>
       <button id="btnClipOff" data-need="clip" title="remove the uploaded clip from the badge">Remove</button>
-      <button id="btnClipSend" data-need="clip" class="primary" disabled>Upload clip</button>
+      <span class="why" id="clipWhy"></span>
+      <button id="btnClipSend" class="primary" disabled>Upload clip</button>
     </div>
     <canvas id="clipSrc" width="640" height="160" hidden></canvas>
     <div class="cliprow" id="clipView" hidden>
-      <span>zoom</span><input type="range" id="clipZoom" min="-200" max="300" value="0" style="width:180px">
-      <span id="clipZoomV">1.00×</span>
+      <span class="grp">zoom <input type="range" id="clipZoom" min="-200" max="300" value="0" style="width:180px">
+      <span id="clipZoomV">1.00×</span></span>
       <button id="clipFill" title="fill the screen, centred (crop)">Fill</button>
       <button id="clipWhole" title="all of the picture, with black round it (pad)">Whole</button>
       <button id="clipRot" title="turn the picture a quarter clockwise on the badge: 90 and 270 for a badge held on its side">rotate 0°</button>
       <span class="hint grow" id="clipCli"></span>
     </div>
     <canvas id="clipPad" width="880" height="220"></canvas>
-    <progress id="clipProg" value="0" max="1" hidden></progress>
     <div class="cliprow">
-      <span>name</span><input type="text" id="clipName" maxlength="11" placeholder="menu name">
-      <span>fps</span><input type="number" id="clipFps" min="1" max="50" step="1" value="15">
-      <span>from</span><input type="number" id="clipStart" min="0" step="0.1" value="0"><span>s</span>
-      <span>for</span><input type="number" id="clipSecs" min="0" step="0.1" placeholder="all"><span>s</span>
-      <label class="chk"><input type="checkbox" id="clipInvert">invert</label>
+      <span class="grp">name <input type="text" id="clipName" maxlength="11" placeholder="menu name"></span>
+      <span class="grp">fps <input type="number" id="clipFps" min="1" max="50" step="1" value="15"></span>
+      <span class="grp">from <input type="number" id="clipStart" min="0" step="0.1" value="0"> s</span>
+      <span class="grp">for <input type="number" id="clipSecs" min="0" step="0.1" placeholder="all"> s</span>
+      <label class="chk grp"><input type="checkbox" id="clipInvert">invert</label>
     </div>
     <div class="cliprow"><span class="grow" id="clipHint">Pick a video or an animated GIF.</span></div>
     <div class="cliprow"><span id="clipOnBadge"></span></div>
-    <p class="hint">Drag the frame on the picture to choose what shows; zoom with the slider or the scroll wheel. Made right here in the browser, like <code>badgetool.py clip</code>: scaled to 44×11, grey, as 16 LED levels, up to 64 KB (shorter or a lower fps if it doesn't fit). One clip at a time; a new one replaces it. Needs the grey-demos firmware.</p>
+    <p class="hint">Drag the frame on the picture to choose what shows; zoom with the slider or the scroll wheel. Made right here in the browser, like <code>badgetool.py clip</code>: scaled to 44×11, grey, as 16 LED levels, up to 64 KB (shorter or a lower fps if it doesn't fit). One clip at a time; a new one replaces it. Needs the 4bit-fw firmware.</p>
+  </section>
+
+  <section class="card">
+    <div class="row" style="margin-bottom:8px">
+      <h2 class="grow" style="margin:0">Sprites <span class="hint" style="text-transform:none;letter-spacing:0">a sheet, animated into the clip</span></h2>
+      <button id="btnSprFile">Sprite sheet…</button>
+      <input type="file" id="sprFile" accept="image/png,image/gif,image/webp,image/bmp" hidden>
+      <span class="why" id="sprWhy"></span>
+      <button id="btnSprSend" class="primary" disabled>Upload as clip</button>
+    </div>
+    <div id="spritePal"></div>
+    <div class="cliprow">
+      <span class="sprField target" data-f="run">run <input type="text" id="sprRun" placeholder="0,1,2,1"></span>
+      <span class="sprField" data-f="jump">jump <input type="text" id="sprJump" placeholder="like run"></span>
+      <span class="sprField" data-f="stand">stand <input type="text" id="sprStand" placeholder="like run"></span>
+      <span class="sprField" data-f="crouch">crouch <input type="text" id="sprCrouch" placeholder="none"></span>
+      <span class="sprField" data-f="halt">halt <input type="text" id="sprHalt" placeholder="none"></span>
+    </div>
+    <div class="cliprow">
+      <span class="grp">script <input type="text" id="sprScript" placeholder="run 3s; jump"></span>
+      <span class="grp">fps <input type="number" id="sprFps" min="1" max="50" value="10"></span>
+      <span class="grp">jump takes <input type="number" id="sprJumpTime" min="0.1" step="0.1" value="0.8"> s</span>
+      <span class="grp">jump height <input type="number" id="sprJumpH" min="0" max="44" placeholder="auto"> px</span>
+    </div>
+    <div class="cliprow">
+      <span class="grp" title="off: the script loops at its own length. Every N s: the loop is made exactly N s long (the run before the first jump is stretched) and the jump takes off on the clock's multiples of N">loop on the clock
+        <select id="sprSync"><option value="0">off: loop at the script's own length</option></select></span>
+    </div>
+    <div class="cliprow">
+      <span class="grp">rotate <select id="sprRot"><option>0</option><option>90</option><option>180</option><option>270</option></select></span>
+      <label class="chk grp"><input type="checkbox" id="sprFlip">flip</label>
+      <span class="grp">sprite x <input type="number" id="sprX" min="-44" max="44" value="0"></span>
+      <span class="grp">ground <input type="number" id="sprGround" min="0" max="5" value="0"></span>
+      <label class="chk grp"><input type="checkbox" id="sprInvert">invert</label>
+      <label class="chk grp"><input type="checkbox" id="sprNegative">negative</label>
+      <label class="chk grp" title="the sheet's shades spread evenly from dark to bright: for sheets with a few close shades (two light greys, say)"><input type="checkbox" id="sprEven">even shades</label>
+      <span class="grp" title="parts closer than this belong to one sprite">sheet gap <input type="number" id="sprGap" min="0" max="20" value="3"></span>
+      <span class="grp" title="sheet pixels per sprite pixel">sheet scale <input type="number" id="sprScale" min="1" max="32" placeholder="auto"></span>
+    </div>
+    <div class="cliprow">
+      <label class="chk grp"><input type="checkbox" id="sprClock">clock behind it</label>
+      <label class="chk grp"><input type="checkbox" id="sprSecs">seconds</label>
+      <span class="grp">font <select id="sprClockFont"></select></span>
+      <span class="grp">clock top <input type="number" id="sprClockTop" min="0" max="40" value="2"></span>
+      <span class="grp">clock gap <input type="number" id="sprClockGap" min="0" max="10" value="1"></span>
+      <span class="grp">clock x <input type="number" id="sprClockX" min="-20" max="20" value="0"></span>
+    </div>
+    <canvas id="spritePad" width="880" height="220"></canvas>
+    <div class="cliprow">
+      <span class="grp">name <input type="text" id="sprName" maxlength="11" placeholder="menu name"></span>
+      <span class="grow" id="sprHint">Pick a sprite sheet: sprites on a plain or transparent background, or an animated GIF (one sprite a frame).</span>
+    </div>
+    <div class="cliprow"><code class="hint" id="sprCli"></code></div>
+    <p class="hint">Click a sprite to add its number to the field with the red edge (click a field to choose it). The script loops at its own length, in steps <code>run</code>, <code>jump</code>, <code>stand</code>, <code>crouch</code> and <code>halt</code> (a skid, 0.5 s unless it says): <code>run 2s; halt; crouch 1s; jump</code>. With <b>loop on the clock</b> set, the loop is exactly that long instead: the run before the first jump is stretched to fill it, so <code>run 1s; stand 1s; crouch 1s; jump</code> every 10 s runs until 2 s are left, stands, crouches and jumps on the ten. Rotate 90 turns it for a badge held on its side, for sprites taller than 11 px. Loop on the clock: the first jump takes off on the seconds it says (the badge needs to know the time). Like <code>badgetool.py sprite</code>; the upload replaces the clip.</p>
   </section>
 
   <div class="grid2">
@@ -307,7 +378,7 @@ const TEXT_SUBST = {"ß": "ss", "„": "\"", "“": "\"", "”": "\"", "’": "'
 // characters missing here render as '?' there too
 const GLYPHS = {"slim":{"?":"00416201200c","!":"17e","\"":"006000006","#":"0481fe0481fe048","$":"08c1961960e4","%":"1c602001018e","&":"0ec1320cc120","'":"006","(":"0fc102",")":"1020fc","*":"028010028","+":"020070020",",":"200100","-":"020020020",".":"100","/":"180078006","0":"0fc1221120fc","1":"1041fe100","2":"1c412211210c","3":"0841121120ec","4":"01e0100101fe","5":"09e1121120e2","6":"0fc1121120e4","7":"0021c203200e","8":"0ec1121120ec","9":"09c1221220fc",":":"090",";":"100090","<":"010028044","=":"050050050",">":"044028010","@":"0fc10213a12a0bc","A":"1fc0220221fc","B":"1fe1121120ec","C":"0fc102102084","D":"1fe1021020fc","E":"1fe112112102","F":"1fe012012002","G":"0fc1021221e4","H":"1fe0100101fe","I":"1021fe102","J":"0c01001020fe","K":"1fe0100281c6","L":"1fe100100100","M":"1fe0040080041fe","N":"1fe0180601fe","O":"0fc1021020fc","P":"1fe02202201c","Q":"0fc1020421bc","R":"1fe02206219c","S":"08c1121120e4","T":"0021fe002","U":"0fe1001000fe","V":"07e18018007e","W":"1fe0800400801fe","X":"1ce0300301ce","Y":"00e1f000e","Z":"1c212211210e","_":"400400400400","a":"0801501501e0","b":"1fe1101100e0","c":"0e0110110000","d":"0e01101101fe","e":"0e0150150060","f":"1fc012012","g":"0e05105103f0","h":"1fe0100101e0","i":"1f4","j":"4003f4","k":"1fe0400a0110","l":"0fe100","m":"1f00101f00101e0","n":"1f00100101e0","o":"0e01101100e0","p":"7f01101100e0","q":"0e01101107f0","r":"1f0020010","s":"120150150090","t":"0100fc110","u":"0f01001001f0","v":"070180180070","w":"0f01000c01000f0","x":"1b00400401b0","y":"0f05005003f0","z":"190150130110","~":"020010020010","Ä":"1f90240241f9","Å":"1fa0250251fa","Æ":"1f80241fc124","É":"1fc124125104","Ö":"0f91041040f9","Ø":"1f80e409c07e","Ü":"0fd1001000fd","ä":"0841501501e4","å":"0801561561e0","æ":"0801501f0050160","é":"0e0150154060","ö":"0e41101100e4","ø":"1e01501300f0","ü":"0f41001001f4","ı":"1021fe102","ſ":"08c1121120e4","♥":"0300780f0078030"},"4x6":{"?":"0080a8010","!":"0b8","\"":"018000018","#":"0f80500f8050","$":"0b01b80d0","%":"048020090","&":"0500a8050080","'":"018","(":"0f0108",")":"1080f0","*":"0a80700a8","+":"0200f8020",",":"100080","-":"020020020",".":"080","/":"0c0020018","0":"0700a8070","1":"0900f8080","2":"0900c80b0","3":"0880a8058","4":"0380200f8","5":"0b80a8048","6":"0700a8048","7":"0c8028018","8":"0d00a8058","9":"0900a8070",":":"090",";":"100090","<":"020050088","=":"050050050",">":"088050020","@":"0700880b8","A":"0f00280f0","B":"0f80a8050","C":"070088050","D":"0f8088070","E":"0f80a8088","F":"0f8028008","G":"0700880e8","H":"0f80200f8","I":"0880f8088","J":"040080078","K":"0f80200d8","L":"0f8080080","M":"0f80300f8","N":"0f0020078","O":"070088070","P":"0f8028010","Q":"070088170","R":"0f80280d0","S":"0900a8048","T":"0080f8008","U":"0f80800f8","V":"0780c0078","W":"0f80600f8","X":"0d80200d8","Y":"0180e0018","Z":"0c80a8098","[":"0f8088","\\":"0180200c0","]":"0880f8","^":"010008010","_":"100100100","`":"008010","a":"0600900f0","b":"0f8090060","c":"060090090","d":"0600900f8","e":"0600d00a0","f":"0200f0028","g":"1201500f0","h":"0f80100e0","i":"0a00e8080","j":"1001000e8","k":"0f80200d0","l":"0880f8080","m":"0f00200f0","n":"0f00100e0","o":"060090060","p":"1f0050020","q":"0600901f0","r":"0f0020010","s":"0a00b0050","t":"010078090","u":"0700800f0","v":"070080070","w":"0f00400f0","x":"090060090","y":"1301400f0","z":"0900d00b0","{":"0200f0108","|":"0f8","}":"1080f0020","~":"010008010008"," ":"000","¡":"0e8","¢":"0700d8050","£":"0800700a8","¤":"090060060090","¥":"0280f0028","¦":"0d8","§":"1301580e8","¨":"008000008","©":"0f01681080f0","ª":"0900a80b8","«":"020050020050","¬":"020020060","®":"030078058030","¯":"008008008","°":"010028010","±":"0900b8090","²":"068058","³":"0a8058","´":"010008","µ":"1f0080070","¶":"0300f80080f8","·":"020","¸":"080040","¹":"010078","º":"0900a8090","»":"050020050020","¼":"0380c00801c0","½":"0380001a0160","¾":"0a80580801c0","¿":"0400a8080","À":"0e80500e0","Á":"0e00500e8","Â":"0e80580e0","Ã":"0f00580e8","Ä":"0e80500e8","Å":"0e00580e0","Æ":"0f00280f80a8","Ç":"170088050","È":"0f80b0090","É":"0f00b0098","Ê":"0f00b8098","Ë":"0f80b0098","Ì":"0980f0090","Í":"0900f0098","Î":"0900f8090","Ï":"0880f0088","Ð":"0a80f8088070","Ñ":"0f00680f0008","Ò":"068090060","Ó":"060090068","Ô":"060098060","Õ":"070098078008","Ö":"068090068","×":"050020050","Ø":"0f00a8078","Ù":"0e80900e0","Ú":"0e00900e8","Û":"0e00880e0","Ü":"0e80800e8","Ý":"0200c0028","Þ":"0f8050020","ß":"1f00a80d0","à":"0480b00e0","á":"0400b00e8","â":"0400a80e8","ã":"0500a80f0008","ä":"0480a00e8","å":"0400a80e0","æ":"0600900f00b0","ç":"0601900a0","è":"0680d00a0","é":"0600d00a8","ê":"0680d80a0","ë":"0680d00a8","ì":"0880f0080","í":"0900f0088","î":"0900e8090","ï":"0a80e0088","ð":"0480b0068","ñ":"0f00280d0008","ò":"0480b0040","ó":"0400b0048","ô":"0400a8040","õ":"0480a8048","ö":"0480a0048","÷":"0200a8020","ø":"0e0090070","ù":"0680900e0","ú":"0600900e8","û":"0600880e0","ü":"0680800e8","ý":"1601500e8","þ":"1f80a0040","ÿ":"1681400e8","–":"020020020","—":"020020020020","‘":"030028","’":"028018","“":"030008030008","”":"020018020018","„":"018000018","•":"020070020","…":"080000080080","€":"0200700a8","←":"020070020020","↑":"0200f0020","→":"020020070020","↓":"0400f0040","♥":"0700e0070","♪":"0c0078010"},"dandy":{"?":"00814403c018","!":"10003c01c008","\"":"01000c020018","#":"168090168","$":"0b01ec068","%":"04c124190","&":"0e81940e8120","'":"01800c","(":"07808c104",")":"1041880f0","*":"1280f0148","+":"0200f8020",",":"2c01c0","-":"020020020",".":"180180","/":"1c006001c","0":"0f810c0f8","1":"1181fc100","2":"19814c138","3":"10c12c0d8","4":"0300281fc","5":"0bc12c0cc","6":"0f812c0cc","7":"00c1cc03c","8":"1d812c0d8","9":"03814c0f8",":":"0d80d8",";":"2d81d8","<":"0200700d8","=":"050050050",">":"0d8070020","@":"1580e4158","A":"1e00581fc","B":"1fc1940e8","C":"0fc1840c8","D":"1fc0c8070","E":"1fc194194","F":"1fc01c014","G":"0f81841e8","H":"1fc0301fc","I":"1041fc184","J":"1c01800fc","K":"1fc0381cc","L":"1fc180180","M":"1f80381fc","N":"1fc00c1f8","O":"1f81840fc","P":"1f803401c","Q":"0f81c417c","R":"1f80341dc","S":"0d81940ec","T":"0041fc00c","U":"0fc1800fc","V":"03c0c01fc","W":"1fc0e01fc","X":"1ec0701dc","Y":"01c1f003c","Z":"1e41b418c","[":"1fc10c","\\":"03c0e0100","]":"1841fc","^":"01001803c","_":"300300300300","`":"004018","a":"1801501e0","b":"1fc1900f0","c":"0f0110130","d":"0e01901fc","e":"0f0150160","f":"1f802400c","g":"2e02901e0","h":"1fc0101e0","i":"0100f4100","j":"1002101f4","k":"1fc0d0160","l":"0040fc100","m":"1f00601f0","n":"1f00301e0","o":"1e01900f0","p":"3f00d0060","q":"0600b03f0","r":"1f0030060","s":"1601700d0","t":"0201f8130","u":"1f01800f0","v":"0300c01f0","w":"1f00c01f0","x":"1900e01b0","y":"2702c01f0","z":"190170130","{":"0300d8104","|":"1f8","}":"1040d8060","~":"03000801000c","À":"1e10581fc","Á":"1e00581fd","Â":"1e00591fc","Ã":"1e00591fd","Ä":"1e10581fd","Å":"1e20591fe","È":"1fd194194","É":"1fc194195","Ê":"1fc195194","Ë":"1fd194195","Ì":"1051fc184","Í":"1041fc185","Î":"1041fd184","Ï":"1051fc185","Ñ":"1fc00d1f9","Ò":"1f91840fc","Ó":"1f81840fd","Ô":"1f81850fc","Õ":"1f81850fd","Ö":"1f91840fd","Ù":"0fd1800fc","Ú":"0fc1800fd","Û":"0fc1810fc","Ü":"0fd1800fd","Ý":"01c1f003d","ß":"1601700d00001601700d0","à":"1841581e0","á":"1801581e4","â":"1881541e8","ã":"1801541e4","ä":"1841501e4","å":"18415a1e4","è":"0f4158160","é":"0f0158164","ê":"0f8154168","ë":"0f4150164","ì":"0140f8100","í":"0100f8104","î":"0180f4108","ï":"0140f0104","ñ":"1f00341e4","ò":"1e41980f0","ó":"1e01980f4","ô":"1e81940f8","õ":"1e01940f4","ö":"1e41900f4","ù":"1f41880f0","ú":"1f01880f4","û":"1f81840f8","ü":"1f41800f4","ý":"2702c81f4","ÿ":"2742c01f4","Ć":"0fc1840c9","ć":"0f0118134","Ĉ":"0fc1850c8","ĉ":"0f8114138","Ĝ":"0f81851e8","ĝ":"2e82941e8","Ĥ":"1fc0311fc","ĥ":"1fc0141e8","Ĩ":"1041fd185","ĩ":"0100f4104","Ĵ":"1c01810fc","ĵ":"1082141fc","Ĺ":"1fc180181","ĺ":"0040fc104","Ń":"1fc00c1f9","ń":"1f00381e4","Ŕ":"1f80341dd","ŕ":"1f0038064","Ś":"0d81940ed","ś":"1601780d4","Ŝ":"0d81950ec","ŝ":"1681740d8","Ũ":"0fc1810fd","ũ":"1f01840f4","Ů":"0fe1810fe","ů":"1f418a0f4","Ŵ":"1fc0e11fc","ŵ":"1f80c41f8","Ŷ":"01c1f103c","ŷ":"2782c41f8","Ÿ":"01d1f003d","Ź":"1e41b418d","ź":"190178134","Ǵ":"0f81841e9","ǵ":"2e02981e4","Ǹ":"1fd00c1f8","ǹ":"1f40381e0","–":"020020020","’":"01800c","“":"01000c020018","”":"01000c020018","„":"01000c020018"},"mini":{"?":"008048018","!":"058","\"":"018000018","$":"058078068","%":"068020058","'":"018","(":"030048",")":"048030","*":"028010028","+":"010038010",",":"0800c0","-":"010010010",".":"040","/":"040030008","0":"078048078","1":"008078","2":"068068058","3":"048058078","4":"038020078","5":"058058068","6":"078068068","7":"008028078","8":"078058078","9":"058058078",":":"050",";":"0800d0","<":"020050050","=":"028028028",">":"050050020","A":"078028078","B":"078058070","C":"078048048","D":"078048030","E":"078058048","F":"078028008","G":"078048068","H":"078010078","I":"048078048","J":"048078008","K":"078030048","L":"078040040","M":"078038078","N":"078008078","O":"078048078","P":"078028038","Q":"038028078","R":"078038058","S":"058068068","T":"008078008","U":"078040078","V":"038040038","W":"078070078","X":"058030068","Y":"018070018","Z":"068058058","[":"078048","\\":"008030040","]":"048078","^":"030008030","_":"040040040","`":"008010","a":"020050070","b":"078050070","c":"070050050","d":"070050078","e":"070070050","f":"020078028","g":"0b00b00f0","h":"078010070","i":"068","j":"0800e8","k":"078020050","l":"078040","m":"070030070","n":"070010070","o":"070050070","p":"0f0050070","q":"0700500f0","r":"070010010","s":"040070010","t":"010078050","u":"070040070","v":"030040030","w":"070060070","x":"050020050","y":"0b00a0070","z":"0900b0050","{":"010078048","|":"078","}":"048078010","À":"07c028078","Á":"07802807c","Â":"07802c078","Ã":"07802c07c","Ä":"07c02807c","Å":"07802c078","Æ":"078028078000078058048","Ç":"0780c8048","È":"07c058048","É":"07805804c","Ê":"07805c048","Ë":"07c05804c","Ì":"04c078048","Í":"04807804c","Î":"04807c048","Ï":"04c07804c","Ð":"078048030","Ñ":"07800c07c","Ò":"07c048078","Ó":"07804807c","Ô":"07804c078","Õ":"07804c07c","Ö":"07c04807c","Ø":"07c04807c","Ù":"07c040078","Ú":"07804007c","Û":"078044078","Ü":"07c04007c","Ý":"01807001c","Þ":"078028038","ß":"040070010000040070010","à":"024058070","á":"020058074","â":"020058070","ã":"02805c074","ä":"028050078","å":"028054078","æ":"020050070000070070050","ç":"0700d0050","è":"074078050","é":"070078054","ê":"070078050","ë":"078070058","ì":"004068","í":"068004","î":"068","ï":"008060008","ð":"070050078","ñ":"07801c074","ò":"074058070","ó":"070058074","ô":"070058070","õ":"07805c074","ö":"078050078","ø":"078050078","ù":"074048070","ú":"070048074","û":"070048070","ü":"078040078","ý":"0b00a8074","þ":"0f0050070","ÿ":"0b80a0078","Ā":"078028078","ā":"020050070","Ă":"078028078","ă":"020050070","Ą":"0780280f8","ą":"0200500f0","Ć":"07804804c","ć":"070058054","Ĉ":"07804c048","ĉ":"070058050","Ċ":"07804c048","ċ":"070058050","Č":"07c04804c","č":"074058054","Ď":"07c048034","ď":"07405807c","Đ":"078048030","đ":"070050078","Ē":"078058048","ē":"070070050","Ĕ":"078058048","ĕ":"070070050","Ė":"07805c048","ė":"070078050","Ę":"0780580c8","ę":"0700700d0","Ě":"07c05804c","ě":"074078054","Ĝ":"07804c068","ĝ":"0b00b80f0","Ğ":"078048068","ğ":"0b00b00f0","Ġ":"07804c068","ġ":"0b00b80f0","Ģ":"0780c8068","ģ":"0b00b00f0","Ĥ":"078014078","ĥ":"078018070","Ĩ":"04807c04c","ĩ":"00806c004","Ī":"048078048","ī":"060","Ĭ":"048078048","ĭ":"060","Į":"0480780c8","į":"060080","İ":"04807c048","ı":"068","Ĵ":"04807c008","ĵ":"0800e8","Ķ":"0780b0048","ķ":"0780a0050","Ĺ":"078040044","ĺ":"078048004","Ļ":"0780c0040","ļ":"0780c0","Ľ":"07c040044","ľ":"07c048004","Ł":"078040040","ł":"078040","Ń":"07800807c","ń":"070018074","Ņ":"078088078","ņ":"070090070","Ň":"07c00807c","ň":"074018074","Ō":"078048078","ō":"070050070","Ŏ":"078048078","ŏ":"070050070","Ő":"07c04807c","ő":"07c05007c","Œ":"078048078000078058048","œ":"070050070000070070050","Ŕ":"07803805c","ŕ":"070018014","Ŗ":"0780b8058","ŗ":"070090010","Ř":"07c03805c","ř":"074018014","Ś":"05806806c","ś":"040078014","Ŝ":"05806c068","ŝ":"040078010","Ş":"0580e8068","ş":"0400f0010","Š":"05c06806c","š":"044078014","Ţ":"0080f8008","ţ":"0100f8050","Ť":"00c07800c","ť":"014078054","Ũ":"07804407c","ũ":"07804c074","Ū":"078040078","ū":"070040070","Ŭ":"078040078","ŭ":"070040070","Ů":"078044078","ů":"078044078","Ű":"07c04007c","ű":"07c04007c","Ų":"0780400f8","ų":"0700400f0","Ŵ":"078074078","ŵ":"070068070","Ŷ":"018074018","ŷ":"0b00a8070","Ÿ":"01c07001c","Ź":"06805805c","ź":"0900b8054","Ż":"06805c058","ż":"0900b8050","Ž":"06c05805c","ž":"0940b8054","Ơ":"078048078","ơ":"070050070","Ư":"078040078","ư":"070040070","Ǎ":"07c02807c","ǎ":"024058074","Ǐ":"04c07804c","ǐ":"004068004","Ǒ":"07c04807c","ǒ":"074058074","Ǔ":"07c04007c","ǔ":"074048074","Ǖ":"07c04007c","ǖ":"078040078","Ǘ":"07c04007c","ǘ":"07804807c","Ǚ":"07c04007c","ǚ":"07c04807c","Ǜ":"07c04007c","ǜ":"07c048078","Ǟ":"07c02807c","ǟ":"028050078","Ǡ":"07802c078","ǡ":"020058070","Ǧ":"07c04806c","ǧ":"0b40b80f4","Ǩ":"07c03004c","ǩ":"07c028054","Ǫ":"0780480f8","ǫ":"0700500f0","Ǭ":"0780480f8","ǭ":"0700500f0","ǰ":"0840e8004","Ǵ":"07804806c","ǵ":"0b00b80f4","Ǹ":"07c008078","ǹ":"074018070","Ǻ":"07802c07c","ǻ":"02805c07c","Ȁ":"078028078","ȁ":"020050070","Ȃ":"078028078","ȃ":"020050070","Ȅ":"078058048","ȅ":"070070050","Ȇ":"078058048","ȇ":"070070050","Ȉ":"048078048","ȉ":"060","Ȋ":"048078048","ȋ":"060","Ȍ":"078048078","ȍ":"070050070","Ȏ":"078048078","ȏ":"070050070","Ȑ":"078038058","ȑ":"070010010","Ȓ":"078038058","ȓ":"070010010","Ȕ":"078040078","ȕ":"070040070","Ȗ":"078040078","ȗ":"070040070","Ș":"058068068","ș":"040070010","Ț":"008078008","ț":"010078050","Ȟ":"07c01007c","ȟ":"07c018074","Ȧ":"07802c078","ȧ":"020058070","Ȩ":"0780d8048","ȩ":"0700f0050","Ȫ":"07c04807c","ȫ":"078050078","Ȭ":"07804c07c","ȭ":"07805c074","Ȯ":"07804c078","ȯ":"070058070","Ȱ":"07804c078","ȱ":"070058070","Ȳ":"018070018","ȳ":"0b00a0070","–":"010010010","’":"018","“":"018000018","”":"018000018","„":"018000018"},"blocky":{"?":"ffffff017d1db983bb83ff","!":"ffffff017d7dbb83bb83ff","\"":"ffffff11555511ffffffff","$":"ffffc7117d717d1d7d11c7","%":"ffffff11450993214511ff","&":"ffffff037b613d697b03ff","'":"ffffffc3dbdbc3ffffffff","(":"ffffff813d7177713d81ff",")":"ffffff03791ddd1d7903ff","*":"ffffff0155397d395501ff","+":"ffffffc7d7117d11d7c7ff",",":"ffffffffffffc3db9bb387","-":"ffffffffff017d01ffffff",".":"ffffffffffffc3dbdbc3ff","/":"fffffff1e5c993274f1fff","0":"ffffff017d6d6d6d7d01ff","1":"ffffff077731b5357d01ff","2":"ffffff017d0d7d617d01ff","3":"ffffff017d0d7d0d7d01ff","4":"ffffff016d6d7d0dede1ff","5":"ffffff017d617d0d7d01ff","6":"ffffff017d617d6d7d01ff","7":"ffffff017d6d6d0dede1ff","8":"ffffff017d6d396d7d01ff","9":"ffffff017d6d7d0d7d01ff",":":"ffffffc3dbc3ffc3dbc3ff",";":"ffffffc3dbc3ffc39bb387","<":"ffffffe18d3167318de1ff","=":"ffffff017d01ff017d01ff",">":"ffffff0f6319cd19630fff","@":"ffffff017d4555417f01ff","A":"ffffff017d6d7d6d6d01ff","B":"ffffff017d6d796d7d01ff","C":"ffffff017d616f617d01ff","D":"ffffff037d6d6d6d7d03ff","E":"ffffff017d617d617d01ff","F":"ffffff017d617d616f0fff","G":"ffffff017d616d6d7d01ff","H":"ffffff016d6d7d6d6d01ff","I":"ffffff017d11d7117d01ff","J":"ffffff017d0d6d6d7d01ff","K":"ffffff016d6d796d6d01ff","L":"ffffff0f6f6f6f617d01ff","M":"ffffff016d6d7d555501ff","N":"ffffff017575555d5d01ff","O":"ffffff017d6d6d6d7d01ff","P":"ffffff017d6d7d616f0fff","Q":"ffffff017d6d6d697d01ff","R":"ffffff017d6d796d6d01ff","S":"ffffff017d717d1d7d01ff","T":"ffffff017d39bbbbbb83ff","U":"ffffff016d6d6d6d7d01ff","V":"ffffff016d6d6d6d7901ff","W":"ffffff0155557d6d6d01ff","X":"ffffff016d6d396d6d01ff","Y":"ffffff016d6d39bbbb83ff","Z":"ffffff017d0d7d617d01ff","[":"ffffff017d7177717d01ff","\\":"ffffff1f4f2793c9e5f1ff","]":"ffffff017d1ddd1d7d01ff","^":"ffffffc793294511ffffff","_":"ffffffffffffff017d01ff","`":"ffffff8fa793cbe3ffffff","a":"ffffff017d0d7d6d7d01ff","b":"ffffff0f617d6d6d7d01ff","c":"ffffff017d6d6d617d01ff","d":"ffffffe10d7d6d6d7d01ff","e":"ffffff017d6d7d617d01ff","f":"ffffff017d617d616f0fff","g":"ffffff017d6d7d0d7d01ff","h":"ffffff0f617d6d6d6d01ff","i":"ffffff017d11d7117d01ff","j":"ffffff017d0d6d6d7d01ff","k":"ffffff0f616d796d6d01ff","l":"ffffff0f6f6f6f617d01ff","m":"ffffff016d6d7d555501ff","n":"ffffff017d6d6d6d6d01ff","o":"ffffff017d6d6d6d7d01ff","p":"ffffff017d6d6d7d610fff","q":"ffffff017d6d6d7d0de1ff","r":"ffffff017d6d6d616f0fff","s":"ffffff017d717d1d7d01ff","t":"ffffff0f617d616d7d01ff","u":"ffffff016d6d6d6d7d01ff","v":"ffffff016d6d6d6d3983ff","w":"ffffff0155557d6d6d01ff","x":"ffffff016d6d396d6d01ff","y":"ffffff016d6d7d0d7d01ff","z":"ffffff017d0d7d617d01ff","{":"ffffff813d7177713d81ff","}":"ffffff03791ddd1d7903ff","~":"ffffff81355903ffffffff","©":"ffffff017d455d457d01ff","®":"ffffff017d454d557d01ff","´":"ffffffe3cb93a78fffffff","Ä":"ff83ab837d6d7d6d6d01ff","Å":"ff83bbab7d6d7d6d6d01ff","Æ":"ffffff017d5179515d01ff","Ö":"ff83ab837d6d6d6d7d01ff","Ø":"ffffff017d4d55657d01ff","ä":"ff83ab017d0d7d6d7d01ff","å":"ff83bb297d0d7d6d7d01ff","æ":"ffffff017d157d517d01ff","ö":"ff83ab017d6d6d6d7d01ff","ø":"ffffff017d4d55657d01ff","ı":"ffffff017d11d7117d01ff","ſ":"ffffff017d717d1d7d01ff"," ":"ffffffffffffffffffffff"}};
 const SLIM_SPACE = 2, MINI_TOP = 3;
-// grey-demos firmware (v38+): read the messages back, and the texts they came from
+// 4bit-fw firmware (v38+): read the messages back, and the texts they came from
 const MISC_OVERLAY = 12, MISC_READ = 14, MISC_TEXTS = 15;
 const MISC_OVREAD = 16, MISC_OVTEXTS = 17;   // v40+: the overlay read back, and its texts
 const FONTS = ["thin", "app", "blocky", "slim", "4x6", "dandy", "mini", "fit"];
@@ -463,14 +534,14 @@ function legacyPacket(slots, yearByte) {
   return pkt;
 }
 
-// to the millisecond (grey-demos firmware; older firmware ignores the last two bytes)
+// to the millisecond (4bit-fw firmware; older firmware ignores the last two bytes)
 function timePayload() {
   const t = new Date(), y = t.getFullYear(), ms = t.getMilliseconds();
   return [CMD_MISC, MISC_TIME, y & 0xff, y >> 8, t.getMonth() + 1, t.getDate(), t.getHours(), t.getMinutes(),
           t.getSeconds(), ms & 0xff, ms >> 8];
 }
 
-// ---------------------------------------------------------------- reading back (grey-demos firmware v38+)
+// ---------------------------------------------------------------- reading back (4bit-fw firmware v38+)
 // The badge keeps the messages as pixels: misc 14 reads them back, and misc 15
 // keeps the texts they were made from, with a CRC of each message's pixels, so
 // a slot whose pixels still match comes back as its text. Same format as
@@ -591,7 +662,7 @@ async function slotsFromBadge(l) {
   return last < 0 ? null : out.slice(0, last + 1);
 }
 
-// ---------------------------------------------------------------- overlay (grey-demos firmware v39+)
+// ---------------------------------------------------------------- overlay (4bit-fw firmware v39+)
 // Text or a live clock over the demos and clips: items taking turns every_s
 // seconds, each at its own place. The blob: every_s n_items, then per item
 // x y flags w h n_segs (x, y int8; flags bit 0 = outline) and its segments
@@ -1342,7 +1413,7 @@ function refreshUi() {
   document.querySelectorAll("[data-need=pin], #bleSec button").forEach(b => b.disabled = !pinOk);
   document.querySelectorAll("[data-need=read]").forEach(b => b.disabled = !canRead(link));
   document.querySelectorAll("[data-need=overlay], [data-need=clip]").forEach(b => b.disabled = !link || !custom);
-  $("btnClipSend").disabled = !link || !custom || !clip || clip.bytes > CLIP_MAX || clipBusy || clipStale;
+  refreshUploads();
   $("pinIn").disabled = !pinOk;
   $("pinHint").textContent = !link || pinOk ? "(USB only)"
     : onUsb(link) ? "(needs firmware 1.4.0)" : "(change it over USB)";
@@ -1919,7 +1990,7 @@ $("btnStashLoad").onclick = () => {
   if (!v || !v.slots || !v.slots.length) return log("nothing kept in this browser yet");
   useSlots(v.slots, "brought back from " + new Date(v.at).toLocaleString());
 };
-// grey-demos firmware v38+ (older firmware doesn't answer: asked until the first miss on a link)
+// 4bit-fw firmware v38+ (older firmware doesn't answer: asked until the first miss on a link)
 const canRead = l => custom && l && !l.noRead;
 async function readFromBadge(l, quiet) {
   let list;
@@ -1927,7 +1998,7 @@ async function readFromBadge(l, quiet) {
   catch (e) {
     if (e.name !== "TimeoutError") throw e;
     l.noRead = true; refreshUi();
-    if (!quiet) log("reading back needs the grey-demos firmware (v38 or later)");
+    if (!quiet) log("reading back needs the 4bit-fw firmware (v38 or later)");
     return;
   }
   if (!list) { if (!quiet) log("the badge has no messages stored"); return; }
@@ -2081,7 +2152,7 @@ async function ovFromBadge(l, quiet) {
   catch (e) {
     if (e.name !== "TimeoutError") throw e;
     l.noOvRead = true;
-    if (!quiet) log("reading the overlay back needs the grey-demos firmware, v40 or later");
+    if (!quiet) log("reading the overlay back needs the 4bit-fw firmware, v40 or later");
     return;
   }
   if (!blob.length) { if (!quiet) log("the badge has no overlay"); return; }
@@ -2346,6 +2417,7 @@ function clipShowOnBadge(info) {
     : "No clip on the badge.";
 }
 async function clipMake() {
+  clipRemake = null;
   if (!clipSrc) return;
   if (clipBusy) { clipAgain = true; return; }   // made again with the newest settings when done
   clipBusy = true; clipAgain = false; refreshUi();
@@ -2361,7 +2433,7 @@ async function clipMake() {
     clipStale = clipAgain;
     $("clipHint").textContent = `${frames.length} frames, ${(frames.length * ms / 1000).toFixed(1)} s, ${bytes} bytes `
       + `(${Math.round(bytes * 100 / CLIP_MAX)} % of the space)` + (bytes > CLIP_MAX ? ": too much, make it shorter or lower the fps" : "");
-  } catch (e) { clip = null; $("clipHint").textContent = e.message; }
+  } catch (e) { clip = null; clipStale = false; $("clipHint").textContent = e.message; }
   finally { clipBusy = false; refreshUi(); }
   if (clipAgain) clipMake();
 }
@@ -2429,7 +2501,7 @@ function clipFramed() {
   if (!clip || clipStale) clipDraw(clipFrame(clipStill, c.width, c.height, clipView, $("clipInvert").checked));
 }
 let clipDragging = null, clipRemake = null, clipStale = false;   // stale: the view changed since the frames were made
-const clipChanged = () => { clipStale = true; refreshUi(); clipFramed(); clearTimeout(clipRemake); clipRemake = setTimeout(clipMake, clipDragging ? 1e9 : 350); };
+const clipChanged = () => { clipStale = true; refreshUi(); clipFramed(); clearTimeout(clipRemake); clipRemake = clipDragging ? null : setTimeout(clipMake, 350); };
 // the whole picture: the zoom where all of it just fits
 const clipWholeZ = () => {
   const c = $("clipSrc"), [OW, OH] = clipDims(clipView);
@@ -2471,15 +2543,56 @@ setInterval(() => {
   clip.i = ((clip.i || 0) + 1) % clip.frames.length;
   clipDraw(clip.frames[clip.i]);
 }, 15);
-$("btnClipSend").onclick = () => run("clip", async l => {
-  if (!clip) return;
-  const name = $("clipName").value.trim() || "Clip";
-  $("clipProg").hidden = false;
+// --- the two upload buttons: why one is off, and the upload going on in it
+let uploading = null;    // { btn, pct } while a clip goes up
+const UPLOAD_LABEL = { btnClipSend: "Upload clip", btnSprSend: "Upload as clip" };
+function uploadWhy(btn) {
+  if (!link) return isLost || reconnecting ? "the badge is gone: reconnecting" : "connect the badge first";
+  if (!custom) return "needs the 4bit-fw firmware";
+  if (btn === "btnClipSend") {
+    if (!clipSrc) return "pick a video or GIF";
+    if (clipBusy || clipStale) return "making the frames…";
+    if (!clip) return "see the message below";
+    if (clip.bytes > CLIP_MAX) return "too big: shorter, or a lower fps";
+  } else {
+    if (!sprSheets) return "pick a sprite sheet";
+    if (!sprClip) return "see the message below";
+    if (sprClip.bytes > CLIP_MAX) return "too big: a shorter script or a lower fps";
+  }
+  return "";
+}
+function refreshUploads() {
+  // a view change whose remake got lost: make it now
+  if (clipStale && !clipBusy && !clipDragging && !clipRemake && clipSrc) clipMake();
+  for (const id of ["btnClipSend", "btnSprSend"]) {
+    const b = $(id), why = $(id === "btnClipSend" ? "clipWhy" : "sprWhy");
+    if (uploading) {
+      b.disabled = true;
+      b.classList.toggle("busy", uploading.btn === id);
+      const html = uploading.btn === id ? `<span class="spin"></span>Uploading ${uploading.pct} %` : UPLOAD_LABEL[id];
+      if (b.innerHTML !== html) b.innerHTML = html;
+      why.textContent = uploading.btn === id ? "" : "another upload is running";
+    } else {
+      const w = uploadWhy(id);
+      b.disabled = !!w; b.classList.remove("busy"); b.title = w;
+      if (b.textContent !== UPLOAD_LABEL[id]) b.textContent = UPLOAD_LABEL[id];
+      why.textContent = w;
+    }
+  }
+}
+setInterval(refreshUploads, 250);   // whatever changed, the buttons catch up within a moment
+async function uploadClip(btn, l, frames, ms, name, extra) {
+  uploading = { btn, pct: 0 }; refreshUploads();
   try {
-    const n = await clipUpload(l, clip.frames, clip.ms, name, undefined, (a, b) => { $("clipProg").value = a / b; });
-    log(`clip "${name}" uploaded (${clip.frames.length} frames, ${n} bytes): last in Demos`);
-    clipShowOnBadge(await clipInfo(l).catch(() => undefined));
-  } finally { $("clipProg").hidden = true; }
+    return await clipUpload(l, frames, ms, name, extra, (a, b) => { uploading.pct = Math.floor(a * 100 / b); refreshUploads(); });
+  } finally { uploading = null; refreshUploads(); }
+}
+$("btnClipSend").onclick = () => run("clip", async l => {
+  if (!clip || uploading) return;
+  const name = $("clipName").value.trim() || "Clip";
+  const n = await uploadClip("btnClipSend", l, clip.frames, clip.ms, name, undefined);
+  log(`clip "${name}" uploaded (${clip.frames.length} frames, ${n} bytes): last in Demos`);
+  clipShowOnBadge(await clipInfo(l).catch(() => undefined));
 });
 $("btnClipOff").onclick = () => run("clip", async l => {
   const r = await l.query([CMD_MISC, MISC_UCLIP, 3], "UCL");
@@ -2487,6 +2600,468 @@ $("btnClipOff").onclick = () => run("clip", async l => {
   clipShowOnBadge(null);
 });
 clipDraw(null);
+
+// ---------------------------------------------------------------- sprites
+// Ported from badgetool.py sprite: find the sprites in a sheet (or the frames of
+// an animated GIF), animate them with a script (run, jump, stand), optionally a
+// live clock behind them and the loop locked to the clock, and upload it all as
+// the badge's clip.
+
+// a picture -> [{ data (RGBA), w, h }], one per frame
+async function sheetImages(file) {
+  const out = [];
+  const grab = (src, w, h) => {
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(src, 0, 0);
+    out.push({ data: ctx.getImageData(0, 0, w, h).data, w, h });
+  };
+  if ("ImageDecoder" in window && /gif|webp|png/.test(file.type)) {
+    const dec = new ImageDecoder({ data: await file.arrayBuffer(), type: file.type });
+    await dec.tracks.ready;
+    const n = dec.tracks.selectedTrack.frameCount;
+    for (let i = 0; i < n; i++) {
+      const { image } = await dec.decode({ frameIndex: i });
+      grab(image, image.displayWidth, image.displayHeight);
+      image.close();
+    }
+    dec.close();
+  } else {
+    const bm = await createImageBitmap(file);
+    grab(bm, bm.width, bm.height);
+    bm.close();
+  }
+  return out;
+}
+
+// as badgetool.py sprite_sheet(): -> [grid], a grid being rows of perceived
+// brightness 0..1, null = background, at the sprites' own pixel size
+function spriteSheet(sheets, gap, scale) {
+  const found = [];
+  sheets.forEach((im, si) => {
+    const { data: d, w, h } = im, P = (x, y) => (y * w + x) * 4;
+    let bg = null;
+    let transparent = false;
+    for (let x = 0; x < w && !transparent; x++) for (const y of [0, h - 1]) if (d[P(x, y) + 3] < 128) transparent = true;
+    if (!transparent) {   // the most common colour round the edge
+      const count = new Map(), add = (x, y) => { const p = P(x, y), k = d[p] << 16 | d[p + 1] << 8 | d[p + 2]; count.set(k, (count.get(k) || 0) + 1); };
+      for (let x = 0; x < w; x++) for (const y of [0, h - 1]) add(x, y);
+      for (let y = 0; y < h; y++) for (const x of [0, w - 1]) add(x, y);
+      let best = -1, bk = 0;
+      for (const [k, n] of count) if (n > best) { best = n; bk = k; }
+      bg = [bk >> 16 & 255, bk >> 8 & 255, bk & 255];
+    }
+    const mask = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = P(x, y);
+      mask[y * w + x] = d[p + 3] >= 128 && (!bg || Math.abs(d[p] - bg[0]) + Math.abs(d[p + 1] - bg[1]) + Math.abs(d[p + 2] - bg[2]) > 48) ? 1 : 0;
+    }
+    const seen = new Uint8Array(w * h), boxes = [];
+    for (let y0 = 0; y0 < h; y0++) for (let x0 = 0; x0 < w; x0++) {
+      if (!mask[y0 * w + x0] || seen[y0 * w + x0]) continue;
+      const stack = [[x0, y0]]; seen[y0 * w + x0] = 1;
+      let bx0 = x0, bx1 = x0, by0 = y0, by1 = y0;
+      while (stack.length) {
+        const [x, y] = stack.pop();
+        bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y);
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && nx < w && ny >= 0 && ny < h && mask[ny * w + nx] && !seen[ny * w + nx]) { seen[ny * w + nx] = 1; stack.push([nx, ny]); }
+        }
+      }
+      boxes.push([bx0, by0, bx1, by1]);
+    }
+    // parts closer than `gap` belong to the same sprite
+    for (let merged = true; merged;) {
+      merged = false;
+      outer: for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+        const A = boxes[i], B = boxes[j];
+        if (A[0] - gap <= B[2] && B[0] - gap <= A[2] && A[1] - gap <= B[3] && B[1] - gap <= A[3]) {
+          boxes[i] = [Math.min(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[2], B[2]), Math.max(A[3], B[3])];
+          boxes.splice(j, 1); merged = true; break outer;
+        }
+      }
+    }
+    const lightBg = bg && (bg[0] + bg[1] + bg[2]) / 3 > 127;
+    const same = (a, b) => d[a] === d[b] && d[a + 1] === d[b + 1] && d[a + 2] === d[b + 2] && d[a + 3] === d[b + 3];
+    // the size of one sprite pixel in an enlarged sheet
+    const spriteScale = (x0, y0, bw, bh) => {
+      for (let k = Math.min(bw, bh, 32); k > 1; k--) {
+        if (bw % k || bh % k) continue;
+        let good = 0, total = 0;
+        for (let by = 0; by < bh; by += k) for (let bx = 0; bx < bw; bx += k) {
+          const ref = P(x0 + bx, y0 + by);
+          total++;
+          let ok = true;
+          for (let i = 0; i < k && ok; i++) for (let j = 0; j < k && ok; j++) if (!same(P(x0 + bx + i, y0 + by + j), ref)) ok = false;
+          if (ok) good++;
+        }
+        if (good >= 0.9 * total) return k;
+      }
+      return 1;
+    };
+    for (const [bx0, by0, bx1, by1] of boxes) {
+      const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1, k = scale || spriteScale(bx0, by0, bw, bh), grid = [];
+      for (let gy = 0; gy < Math.floor(bh / k); gy++) {
+        const row = [];
+        for (let gx = 0; gx < Math.floor(bw / k); gx++) {
+          const x = bx0 + gx * k + (k >> 1), y = by0 + gy * k + (k >> 1);
+          if (!mask[y * w + x]) { row.push(null); continue; }
+          const p = P(x, y), lum = (0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2]) / 255;
+          row.push(lightBg ? 1 - lum : lum);
+        }
+        grid.push(row);
+      }
+      found.push({ si, x: bx0, y: by0, grid });
+    }
+  });
+  // reading order: by sheet, then rows (by top), then left to right
+  found.sort((a, b) => a.si - b.si || Math.floor(a.y / 8) - Math.floor(b.y / 8) || a.x - b.x);
+  return found.map(f => f.grid);
+}
+
+// as badgetool.py sprite_even_shades(): the shades used, spread evenly 0..1 by order
+function spriteEvenShades(sprites) {
+  const vals = [...new Set(sprites.flatMap(g => g.flatMap(r => r.filter(v => v != null))))].sort((a, b) => a - b);
+  if (vals.length < 2) return sprites;
+  const to = new Map(vals.map((v, i) => [v, i / (vals.length - 1)]));
+  return sprites.map(g => g.map(r => r.map(v => v == null ? null : to.get(v))));
+}
+
+// turn a grid (rows) clockwise r quarter turns, like the stage
+function turnGrid(g, r) {
+  for (let k = 0; k < ((r % 4) + 4) % 4; k++) g = g[0].map((_, c) => g.map(row => row[c]).reverse());
+  return g;
+}
+
+// the clock behind the sprite, as badgetool.py sprite_clock(): -> { extra, draw }
+const CLOCK_FONTS = ["dandy", "slim", "thin", "4x6", "mini"];
+function spriteClock(o, cw, ch, bg, fg) {
+  const chars = "0123456789-";
+  const render = c => o.clockFont === "thin" ? renderThin(c)
+    : colsToImg(fontCols(o.clockFont, c, o.clockFont === "slim" ? SLIM_SPACE : 2));
+  const imgs = {}; for (const c of chars) imgs[c] = render(c);
+  const rows = new Set();
+  for (const c of chars) imgs[c].forEach((r, y) => { if (r.some(Boolean)) rows.add(y); });
+  const rs = [...rows].sort((a, b) => a - b), y0 = rs[0], dh = rs[rs.length - 1] - y0 + 1;
+  const widths = {};
+  for (const c of chars) {
+    const im = imgs[c], xs = [];
+    for (let x = 0; x < im[0].length; x++) if (im.some(r => r[x])) xs.push(x);
+    widths[c] = xs.length ? [xs[0], xs[xs.length - 1]] : [0, -1];
+  }
+  const dw = Math.max(...[..."0123456789"].map(c => widths[c][1] - widths[c][0] + 1));
+  const glyphs = {};
+  for (const c of chars) {
+    let [x0, x1] = widths[c];
+    while (x1 - x0 + 1 > dw) { x1--; if (x1 - x0 + 1 > dw) x0++; }   // a dash wider than the digits
+    const w = x1 - x0 + 1, pad = (dw - w) >> 1;   // centred, an odd pixel to the left
+    glyphs[c] = Array.from({ length: dh }, (_, y) => Array.from({ length: dw }, (_, x) =>
+      x >= pad && x < pad + w ? !!imgs[c][y0 + y][x0 + x - pad] : false));
+  }
+  const total = 2 * dw + 1, sx = ((cw - total + 1) >> 1) + (o.clockX || 0), sy = o.clockTop;
+  const lines = o.clockSeconds ? 3 : 2, slots = [];
+  for (let ln = 0; ln < lines; ln++) {
+    const y = sy + ln * (dh + o.clockGap);
+    slots.push([sx, y, 2 * ln], [sx + dw + 1, y, 2 * ln + 1]);
+  }
+  const tall = lines * dh + (lines - 1) * o.clockGap, base = (cw - total + 1) >> 1;
+  if (sx < 0 || sx + total > cw) {
+    const lo = -base, hi = cw - total - base;
+    throw new Error(`the clock is ${total} px wide and the stage ${cw}: its x ` +
+      (lo <= hi ? `from ${lo} to ${hi} fits` : "can't help, it's too wide; try the mini font"));
+  }
+  if (sy + tall > ch)
+    throw new Error(`the clock is ${tall} px tall and the stage ${ch}: ` +
+      (tall <= ch ? `its top up to ${ch - tall} fits` : "a smaller gap, no seconds, or the mini font"));
+  const rot = (o.rotate / 90) % 4;
+  const bslots = slots.map(([x, y, f]) => {
+    const st = Array.from({ length: ch }, (_, yy) => Array.from({ length: cw }, (_, xx) => xx >= x && xx < x + dw && yy >= y && yy < y + dh));
+    const t = turnGrid(st, rot);
+    let mx = Infinity, my = Infinity;
+    t.forEach((r, Y) => r.forEach((v, X) => { if (v) { mx = Math.min(mx, X); my = Math.min(my, Y); } }));
+    return [mx, my, f];
+  });
+  const bglyphs = [...chars].map(c => turnGrid(glyphs[c], rot));
+  const gh = bglyphs[0].length, gw = bglyphs[0][0].length;
+  const extra = [1, bg, fg, bslots.length, gw, gh, chars.length, 0];
+  for (const [x, y, f] of bslots) extra.push(x, y, f);
+  for (const g of bglyphs) for (let x = 0; x < gw; x++) {
+    let v = 0; for (let y = 0; y < gh; y++) if (g[y][x]) v |= 1 << y;
+    extra.push(...u16(v));
+  }
+  const draw = (levels, hhmmss) => {
+    const out = Uint8Array.from(levels);
+    for (const [x, y, f] of bslots) {
+      const g = bglyphs[chars.indexOf(hhmmss[f])];
+      for (let yy = 0; yy < gh; yy++) for (let xx = 0; xx < gw; xx++) {
+        const i = (y + yy) * COLS + x + xx;
+        if (g[yy][xx] && out[i] === bg) out[i] = fg;
+      }
+    }
+    return out;
+  };
+  return { extra: Uint8Array.from(extra), draw };
+}
+
+// as badgetool.py cmd_sprite(): -> { frames, ms, extra, draw (or null) }
+// o: run, jump, stand, crouch (sprite numbers, "3,4,5"), script, fps, jumpTime,
+// jumpHeight (null: all the room), rotate, flip, x, ground, invert, negative,
+// clock, clockSeconds, clockFont, clockTop, clockGap, clockX, sync (0: none)
+function spriteClip(sprites, o) {
+  const pick = (spec, what) => {
+    const idx = String(spec).split(",").map(v => v.trim()).filter(v => v !== "").map(Number);
+    for (const i of idx) if (!(Number.isInteger(i) && i >= 0 && i < sprites.length))
+      throw new Error(`${what} ${i}: there are ${sprites.length} sprites (0-${sprites.length - 1})`);
+    return idx.map(i => sprites[i]);
+  };
+  const run = pick(o.run, "run");
+  if (!run.length) throw new Error("pick at least one sprite to run with");
+  const jump = String(o.jump).trim() ? pick(o.jump, "jump") : run.slice(0, 1);
+  const stand = String(o.stand).trim() ? pick(o.stand, "stand") : run.slice(0, 1);
+  const crouch = String(o.crouch || "").trim() ? pick(o.crouch, "crouch") : [];
+  const halt = String(o.halt || "").trim() ? pick(o.halt, "halt") : [];
+  const side = o.rotate === 90 || o.rotate === 270;
+  const [cw, ch] = side ? [ROWS, COLS] : [COLS, ROWS];
+  const fps = o.fps, ms = pyRound(1000 / fps);
+  const all = [...run, ...jump, ...stand, ...crouch, ...halt];
+  const shh = Math.max(...all.map(g => g.length));
+  const room = ch - o.ground - shh;
+  const height = o.jumpHeight != null ? o.jumpHeight : Math.max(0, room);
+  const stage = (grid, lift) => {
+    const pxs = Array.from({ length: ch }, () => new Array(cw).fill(0));
+    const gh = grid.length, gw = grid[0].length;
+    const x0 = -Math.floor((gw - cw) / 2) + (o.x || 0), top = ch - o.ground - gh - lift;
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      let v = grid[y][x];
+      if (v == null) continue;
+      const X = o.flip ? gw - 1 - x : x;
+      if (o.invert) v = 1 - v;
+      if (top + y >= 0 && top + y < ch && x0 + X >= 0 && x0 + X < cw) pxs[top + y][x0 + X] = Math.max(v, 0.08);
+    }
+    if (o.ground) for (let x = 0; x < cw; x++) pxs[ch - o.ground][x] = Math.max(pxs[ch - o.ground][x], 0.35);
+    return pxs;
+  };
+  const toBadge = pxs => {
+    const g = turnGrid(pxs, (o.rotate / 90) % 4), f = new Uint8Array(CLIP_N);
+    let i = 0;
+    for (const row of g) for (const v of row) f[i++] = clipLevel(o.negative ? 1 - v : v);
+    return f;
+  };
+  // the script as [step, frames]
+  const steps = [];
+  for (const part of String(o.script).split(";").map(p => p.trim()).filter(Boolean)) {
+    const words = part.split(/\s+/), act = words[0].toLowerCase();
+    const secs = words.length > 1 ? parseFloat(words[1].replace(/s$/, "")) : null;
+    let n;
+    if (act === "run") n = pyRound((secs || 2) * fps);
+    else if (act === "stand" || act === "wait") n = pyRound((secs || 1) * fps);
+    else if (act === "crouch") {
+      if (!crouch.length) throw new Error("the script crouches: pick the crouch sprites");
+      n = pyRound((secs || 1) * fps);
+    }
+    else if (act === "halt") {
+      if (!halt.length) throw new Error("the script halts: pick the halt sprites");
+      n = pyRound((secs || 0.5) * fps);
+    }
+    else if (act === "jump") n = Math.max(2, pyRound((secs || o.jumpTime) * fps));
+    else throw new Error(`unknown step "${act}" in the script (run, jump, stand, crouch, halt)`);
+    steps.push([act, n]);
+  }
+  if (o.sync) {   // one loop of exactly sync seconds: the run before the first jump gets longer
+    const want = pyRound(o.sync * fps), have = steps.reduce((a, s) => a + s[1], 0);
+    if (have > want) throw new Error(`the script is ${(have / fps).toFixed(1)} s, longer than the ${o.sync} s it syncs to; shorten it (e.g. "run 1s; jump")`);
+    if (have < want) {
+      const acts = steps.map(s => s[0]), j = acts.includes("jump") ? acts.indexOf("jump") : steps.length;
+      const runs = acts.map((a, i) => a === "run" ? i : -1).filter(i => i >= 0);
+      const before = runs.filter(i => i < j).length ? runs.filter(i => i < j) : runs;
+      if (before.length) steps[before[before.length - 1]][1] += want - have;
+      else steps.splice(j, 0, ["run", want - have]);
+    }
+  }
+  let frames = [], step = 0, firstJump = null;
+  for (const [act, n] of steps) {
+    if (act === "run") for (let i = 0; i < n; i++) { frames.push(toBadge(stage(run[step % run.length], 0))); step++; }
+    else if (act === "stand" || act === "wait") for (let i = 0; i < n; i++) frames.push(toBadge(stage(stand[i % stand.length], 0)));
+    else if (act === "crouch" || act === "halt") {
+      const seq = act === "crouch" ? crouch : halt;
+      for (let i = 0; i < n; i++) frames.push(toBadge(stage(seq[i % seq.length], 0)));
+    }
+    else {
+      if (firstJump == null) firstJump = frames.length;
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1);
+        const g = jump[Math.min(jump.length - 1, Math.floor(t * jump.length))];
+        frames.push(toBadge(stage(g, pyRound(4 * height * t * (1 - t)))));
+      }
+    }
+  }
+  if (!frames.length) throw new Error("the script made no frames");
+  const bg = clipLevel(o.negative ? 1 : 0);
+  if (o.sync) { const k = firstJump || 0; frames = [...frames.slice(k), ...frames.slice(0, k)]; }
+  let extra = new Uint8Array(0), draw = null;
+  if (o.clock) ({ extra, draw } = spriteClock(o, cw, ch, bg, 15 - bg));
+  if (o.sync) {
+    if (!extra.length) extra = Uint8Array.from([1, bg, 15 - bg, 0, 0, 0, 0, 0]);
+    extra = Uint8Array.from(extra); extra[7] = o.sync;
+  }
+  return { frames, ms, extra, draw, side, rot: o.rotate };
+}
+// Python's round(): halves to even
+function pyRound(v) {
+  const f = Math.floor(v), d = v - f;
+  if (Math.abs(d - 0.5) < 1e-9) return f % 2 === 0 ? f : f + 1;
+  return Math.round(v);
+}
+
+// --- the sprite card
+let sprSheets = null, sprites = [], sprClip = null, sprErr = "", sprTarget = "run";
+const SPR_IDS = { run: "sprRun", jump: "sprJump", stand: "sprStand", crouch: "sprCrouch", halt: "sprHalt" };
+const SPR_KEEP = ["sprRun", "sprJump", "sprStand", "sprCrouch", "sprHalt", "sprScript", "sprFps", "sprJumpTime", "sprJumpH", "sprRot",
+  "sprFlip", "sprX", "sprGround", "sprInvert", "sprNegative", "sprEven", "sprGap", "sprScale", "sprClock", "sprSecs", "sprClockFont",
+  "sprClockTop", "sprClockGap", "sprClockX", "sprSync", "sprName"];
+CLOCK_FONTS.forEach(f => $("sprClockFont").add(new Option(f, f)));
+[2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60].forEach(v => $("sprSync").add(new Option(`every ${v} s: the jump on the clock`, v)));
+{ const k = store.get("sprite", {});
+  for (const id of SPR_KEEP) if (id in k) { if ($(id).type === "checkbox") $(id).checked = k[id]; else $(id).value = k[id]; } }
+const sprSave = () => store.set("sprite", Object.fromEntries(SPR_KEEP.map(id => [id, $(id).type === "checkbox" ? $(id).checked : $(id).value])));
+const num = (id, d) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : d; };
+function sprOpts() {
+  return { run: $("sprRun").value || "0", jump: $("sprJump").value, stand: $("sprStand").value, crouch: $("sprCrouch").value, halt: $("sprHalt").value,
+    script: $("sprScript").value.trim() || "run 3s; jump", fps: Math.max(1, Math.min(50, num("sprFps", 10))),
+    jumpTime: Math.max(0.1, num("sprJumpTime", 0.8)), jumpHeight: $("sprJumpH").value === "" ? null : num("sprJumpH", 0),
+    rotate: +$("sprRot").value, flip: $("sprFlip").checked, x: num("sprX", 0), ground: num("sprGround", 0),
+    invert: $("sprInvert").checked, negative: $("sprNegative").checked,
+    clock: $("sprClock").checked, clockSeconds: $("sprSecs").checked, clockFont: $("sprClockFont").value,
+    clockTop: num("sprClockTop", 2), clockGap: num("sprClockGap", 1), clockX: num("sprClockX", 0), sync: +$("sprSync").value };
+}
+// the same as a badgetool command, to copy
+function sprCli(o) {
+  const a = [`python badgetool.py sprite SHEET --name "${$("sprName").value || "Sprite"}" --run ${o.run}`];
+  if (o.jump) a.push(`--jump ${o.jump}`); if (o.stand) a.push(`--stand ${o.stand}`); if (o.crouch) a.push(`--crouch ${o.crouch}`);
+  if (o.halt) a.push(`--halt ${o.halt}`);
+  a.push(`--script "${o.script}"`);
+  if (o.fps !== 10) a.push(`--fps ${o.fps}`); if (o.jumpTime !== 0.8) a.push(`--jump-time ${o.jumpTime}`);
+  if (o.jumpHeight != null) a.push(`--jump-height ${o.jumpHeight}`); if (o.rotate) a.push(`--rotate ${o.rotate}`);
+  if (o.flip) a.push("--flip"); if (o.x) a.push(`--x ${o.x}`); if (o.ground) a.push(`--ground ${o.ground}`);
+  if (o.invert) a.push("--invert"); if (o.negative) a.push("--negative");
+  if ($("sprEven").checked) a.push("--shades even");
+  if (num("sprGap", 3) !== 3) a.push(`--gap ${num("sprGap", 3)}`); if ($("sprScale").value) a.push(`--scale ${$("sprScale").value}`);
+  if (o.clock) {
+    a.push("--clock"); if (o.clockSeconds) a.push("--clock-seconds"); if (o.clockFont !== "dandy") a.push(`--clock-font ${o.clockFont}`);
+    if (o.clockTop !== 2) a.push(`--clock-top ${o.clockTop}`); if (o.clockGap !== 1) a.push(`--clock-gap ${o.clockGap}`);
+    if (o.clockX) a.push(`--clock-x ${o.clockX}`);
+  }
+  if (o.sync) a.push(`--sync ${o.sync}`);
+  return a.join(" ");
+}
+function sprPalette() {
+  const box = $("spritePal");
+  box.innerHTML = "";
+  sprites.forEach((g, i) => {
+    const el = document.createElement("div"), c = document.createElement("canvas"), k = Math.max(2, Math.min(5, Math.floor(48 / Math.max(g.length, g[0].length))));
+    el.className = "spr"; el.title = `sprite ${i}: ${g[0].length} x ${g.length} px`;
+    c.width = g[0].length * k; c.height = g.length * k;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#120b0a"; ctx.fillRect(0, 0, c.width, c.height);
+    g.forEach((row, y) => row.forEach((v, x) => { if (v != null) { ctx.fillStyle = `rgba(255,77,61,${0.15 + 0.85 * v})`; ctx.fillRect(x * k, y * k, k, k); } }));
+    el.append(c, String(i));
+    el.onclick = () => {
+      const f = $(SPR_IDS[sprTarget]);
+      f.value = f.value.trim() ? f.value.trim().replace(/,$/, "") + "," + i : String(i);
+      sprChanged();
+    };
+    box.appendChild(el);
+  });
+}
+function sprMake() {
+  sprClip = null; sprErr = "";
+  if (!sprites.length) { refreshUi(); return; }
+  const o = sprOpts();
+  try {
+    sprClip = spriteClip($("sprEven").checked ? spriteEvenShades(sprites) : sprites, o);
+    const bytes = clipEncode(sprClip.frames).length + sprClip.extra.length;
+    sprClip.bytes = bytes;
+    $("sprHint").textContent = `${sprClip.frames.length} frames, ${(sprClip.frames.length * sprClip.ms / 1000).toFixed(1)} s, ${bytes} bytes`
+      + (bytes > CLIP_MAX ? ": too much, shorten the script or lower the fps" : "");
+  } catch (e) { sprErr = e.message; $("sprHint").textContent = e.message; }
+  $("sprCli").textContent = sprites.length ? sprCli(o) : "";
+  const side = o.rotate === 90 || o.rotate === 270, cv = $("spritePad");
+  cv.classList.toggle("side", side);
+  if (cv.width !== (side ? ROWS : COLS) * 20) { cv.width = (side ? ROWS : COLS) * 20; cv.height = (side ? COLS : ROWS) * 20; }
+  if (!sprClip) {   // nothing to play: dark LEDs, not the last good frame
+    const ctx = cv.getContext("2d");
+    ctx.clearRect(0, 0, cv.width, cv.height); ctx.fillStyle = "#1a0f0d";
+    for (let y = 0; y < cv.height / 20; y++) for (let x = 0; x < cv.width / 20; x++) {
+      ctx.beginPath(); ctx.arc((x + .5) * 20, (y + .5) * 20, 7.2, 0, 7); ctx.fill();
+    }
+  }
+  refreshUi();
+}
+const sprChanged = () => { sprSave(); sprMake(); };
+document.querySelectorAll(".sprField").forEach(el => el.querySelector("input").addEventListener("focus", () => {
+  sprTarget = el.dataset.f;
+  document.querySelectorAll(".sprField").forEach(e => e.classList.toggle("target", e === el));
+}));
+for (const id of SPR_KEEP) $(id).addEventListener($(id).tagName === "SELECT" || $(id).type === "checkbox" ? "change" : "input", () => {
+  if (id === "sprGap" || id === "sprScale") { sprFind(); return; }
+  sprChanged();
+});
+function sprFind() {
+  sprSave();
+  if (!sprSheets) return;
+  sprites = spriteSheet(sprSheets, Math.max(0, num("sprGap", 3)), $("sprScale").value ? Math.max(1, num("sprScale", 1)) : 0);
+  sprPalette();
+  if (!sprites.length) { sprClip = null; $("sprHint").textContent = "found nothing on a plain background in that picture"; refreshUi(); return; }
+  sprMake();
+}
+$("btnSprFile").onclick = () => $("sprFile").click();
+$("sprFile").onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try { sprSheets = await sheetImages(f); } catch (err) { $("sprHint").textContent = "can't read that picture: " + err.message; return; }
+  if (!$("sprName").value) $("sprName").value = f.name.replace(/\.[^.]*$/, "").replace(/[^\x20-\xff]/g, "").slice(0, 11);
+  sprFind();
+};
+// the preview runs like the badge: the clock from this device's time, a synced
+// loop's frame picked by the time
+let sprI = 0, sprT = 0;
+setInterval(() => {
+  const c = sprClip;
+  if (!c || !c.frames.length) return;
+  const now = performance.now();
+  if (!c.extra.length || !c.extra[7]) { if (now - sprT < c.ms) return; sprT = now; sprI = (sprI + 1) % c.frames.length; }
+  else {
+    const d = new Date(), per = c.extra[7] * 1000;
+    const t = ((d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) * 1000 + d.getMilliseconds()) % per;
+    sprI = Math.floor(t * c.frames.length / per) % c.frames.length;
+  }
+  let f = c.frames[sprI];
+  if (c.draw) { const d = new Date(), p2 = n => String(n).padStart(2, "0"); f = c.draw(f, p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds())); }
+  const cv = $("spritePad"), side = c.side;
+  // on its side the picture is shown turned back upright
+  const W = side ? ROWS : COLS, H = side ? COLS : ROWS;
+  if (cv.width !== W * 20 || cv.height !== H * 20) { cv.width = W * 20; cv.height = H * 20; }
+  const ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const v = f[y * COLS + x] / 15;
+    // badge (x, y) -> where it shows with the badge turned back
+    const r = c.rot || 0;
+    const [px, py] = r === 90 ? [y, COLS - 1 - x] : r === 270 ? [ROWS - 1 - y, x] : r === 180 ? [COLS - 1 - x, ROWS - 1 - y] : [x, y];
+    ctx.fillStyle = v ? `rgba(255,77,61,${0.08 + 0.92 * v})` : "#1a0f0d";
+    ctx.beginPath(); ctx.arc((px + .5) * 20, (py + .5) * 20, 7.2, 0, 7); ctx.fill();
+  }
+}, 15);
+$("btnSprSend").onclick = () => run("sprite", async l => {
+  if (!sprClip || uploading) return;
+  const name = $("sprName").value.trim() || "Sprite";
+  const c = sprClip;
+  const n = await uploadClip("btnSprSend", l, c.frames, c.ms, name, c.extra);
+  log(`"${name}" uploaded (${c.frames.length} frames, ${n} bytes): last in Demos`);
+  clipShowOnBadge(await clipInfo(l).catch(() => undefined));
+});
 
 // ---------------------------------------------------------------- LED preview
 

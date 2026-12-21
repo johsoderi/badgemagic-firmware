@@ -45,7 +45,7 @@ out = (src.replace("__APPFONT__", json.dumps(bt.APP_FONT, ensure_ascii=False))
           .replace("__SLIM_SPACE__", str(bt.SLIM_SPACE))
           .replace("__MINI_TOP__", str(bt.MINI_TOP)))
 open(os.path.join(HERE, "index.html"), "w", encoding="utf-8").write(out)
-# and the copy GitHub Pages serves (Settings > Pages: branch grey-demos, /docs)
+# and the copy GitHub Pages serves (Settings > Pages: branch 4bit-fw, /docs)
 os.makedirs(os.path.join(os.path.dirname(HERE), "docs"), exist_ok=True)
 open(os.path.join(os.path.dirname(HERE), "docs", "index.html"), "w", encoding="utf-8").write(out)
 print("index.html written,", len(out), "bytes; glyphs:",
