@@ -167,6 +167,8 @@ From a sprite sheet (or the frames of an animated GIF):
 
 ### The clock behind a sprite
 
+![A sprite clip with the clock behind it and the loop locked to the clock, as the web app previews it](pictures/sprite-clock.gif)
+
 A sprite clip can carry a live clock, drawn by the badge itself while the
 clip plays (from its own clock, see [Clock](#clock)):
 
