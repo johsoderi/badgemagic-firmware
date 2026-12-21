@@ -165,21 +165,84 @@ From a sprite sheet (or the frames of an animated GIF):
   light, say), it gets the contrast back.
 - `--preview FILE.gif` and `--dry-run` show it without a badge.
 
-A clock can go behind the sprite, drawn live by the badge, only on background
-pixels, so the sprite covers it when it passes:
+### The clock behind a sprite
 
-    --clock [--clock-seconds] [--clock-font dandy|slim|thin|4x6|mini]
-            [--clock-top 2] [--clock-gap 1] [--clock-x 0]
+A sprite clip can carry a live clock, drawn by the badge itself while the
+clip plays (from its own clock, see [Clock](#clock)):
 
-Hours over minutes (and seconds), as the stage is held. And the loop can be
-locked to the clock:
+    python badgetool.py sprite sheet.png --name "Runner" --run 9,8,7 --jump 6 \
+        --rotate 270 --negative --clock --clock-seconds
+
+- **Layout:** hours over minutes, and seconds under them with
+  `--clock-seconds`, two digits a line, centred across the stage. On a badge
+  held on its side (`--rotate 90/270`) that's a column of digits down the long
+  side; the clock is turned with the sprites, so it reads upright too.
+- **Behind the sprite:** digits are only drawn on background pixels, so the
+  sprite (and a `--ground` row) passes in front of them. The digits are the
+  opposite of the background: lit on a dark one, dark on a lit one
+  (`--negative`).
+- **Until the time is known:** dashes (`--` per line). Any badgetool command
+  and connecting the web app set the clock.
+- **Only on the uploaded clip:** the digits and their places are stored with
+  the clip (in its last bytes, see `src/demos.c`); the badge only fills in the
+  time.
+
+| setting | | default |
+|---|---|---|
+| `--clock` | a clock behind the sprite | off |
+| `--clock-seconds` | a third line, the seconds | off |
+| `--clock-font` | `dandy`, `slim`, `thin`, `4x6` or `mini` | `dandy` |
+| `--clock-top` | pixels above the clock | 2 |
+| `--clock-gap` | pixels between the lines | 1 |
+| `--clock-x` | moves it across, + = right (it's centred) | 0 |
+
+The fonts' digits, and the room the clock takes (width x height, two lines /
+three lines, with the default gap):
+
+| font | a digit | the clock |
+|---|---|---|
+| `dandy` | 3 x 7 (4 and 7 redrawn 3 wide) | 7 x 15 / 7 x 23 |
+| `slim` | 4 x 8 | 9 x 17 / 9 x 26 |
+| `thin` | 5 x 7 | 11 x 15 / 11 x 23 |
+| `4x6` | 3 x 5 | 7 x 11 / 7 x 17 |
+| `mini` | 3 x 4 | 7 x 9 / 7 x 14 |
+
+On its side the stage is 11 wide, so `thin` exactly fills it; on its back
+(`--rotate 0/180`) it's 11 tall, which fits two lines of `4x6` with
+`--clock-top 0`, or of `mini`. A clock that doesn't fit says which setting
+to change and what fits. Narrower digits sit at the left of the widest one's
+room, so a 1 doesn't look shifted.
+
+### Locking the loop to the clock
 
     --sync 10
 
-makes the loop exactly 10 s, with the first jump taking off on :00, :10,
-:20 ... The badge then picks and times each frame from the clock, so it never
-drifts away. The run before the jump is lengthened to fill the loop, so the
-run cycle is never broken.
+makes the loop exactly 10 s and starts it on :00, :10, :20 ... (also 2, 3,
+4, 5, 6, 12, 15, 20, 30 or 60 s). The run just before the first jump is
+stretched to fill the loop, so the run cycle never breaks, and the clip is
+turned so that jump takes off on the clock's ten seconds. The badge then
+picks and times each frame from its clock: it stays locked, with no drift.
+Until the badge knows the time it plays the clip as usual.
+
+Without `--sync` the script loops at its own length. An example, with
+`--stand`, `--crouch` and `--halt` picked:
+
+    --script "run 1s; halt; stand 1s; crouch 1s; jump" --sync 10
+
+| seconds after :x0 | |
+|---|---|
+| 0.0-0.8 | the jump (`--jump-time`) |
+| 0.8-7.5 | running (the 1 s stretched) |
+| 7.5-8.0 | the halt, a skid (0.5 s) |
+| 8.0-9.0 | standing |
+| 9.0-10.0 | crouching, then the jump again on the ten |
+
+The steps after the stretched run have to fit in the loop with the jump; if
+they don't, the tool says so. In the web app all of this is in the sprite
+card: **clock behind it**, **seconds**, **font**, **clock top**, **clock
+gap**, **clock x** and **loop on the clock**, and its preview runs like the
+badge (the clock from the computer's time, a synced loop's frame picked by
+it).
 
 ## Built-in clips
 
