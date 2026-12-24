@@ -16,6 +16,8 @@ patches. On top of that:
 - **My Clocks**: clocks with a character in front of the time, who does what a
   script says: jump on every ten seconds, say, or at the press of a button. Comes
   with Cheezy, a wedge of cheese; add more with your own sprites and script.
+- **Live**: a video, your camera, your screen or sound, streamed from the web app
+  over USB.
 - **Overlay**: your own text or a live clock drawn over the demos and clips.
 - **A clock that keeps time**: crystal-accurate while the badge is on, and
   corrected for the time it was off.
@@ -515,6 +517,11 @@ toolkit's web panel (`web/panel.src.html`), extended for this branch:
 - clips and clocks from a [content repo](#content-repos)
 - My Clocks: the same for the clocks. **New clock** opens the script editor with
   the built-in one to start from
+- **Live** (firmware v50, over USB): a video or GIF, the camera, a screen or window, or
+  bars that follow the microphone, on the badge as it happens. Framed like a clip,
+  and everything can be changed while it's on. It goes on when another tab or window is in front.
+  Any button on the badge ends it, and so does closing the page (after 3 s);
+  the badge goes back to what it was showing
 - sending keeps the texts on the badge, in the same format badgetool uses
 - **Update** on the Badge tab: [flashes the newest firmware](#flash), or a file
 
@@ -531,7 +538,7 @@ render the same pixels.
 
 | payload | meaning |
 |---|---|
-| `02 00` / `02 01` | enter / leave streaming mode |
+| `02 00` / `02 01` | enter / leave streaming mode. `02 00 n` (v50): leave by itself after n half seconds without a frame, once there was one. Leaving goes back to what was showing (v50), and any button leaves |
 | `03` + 44 x uint16le | 1-bit frame, one word per column, bit 0 = top row |
 | `09` + 4 x 44 x uint16le | 16-level frame as 4 bit planes, plane 0 (weight 1) first |
 

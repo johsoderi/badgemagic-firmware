@@ -21,6 +21,10 @@ static void (*comboHandler)(void) = NULL;
 static volatile bool comboPending = false;
 static volatile bool blocked[KEY_INDEX] = { false };
 
+/* main.c: while streaming, any key ends the stream and does nothing else */
+extern volatile int streaming_enabled;
+void stream_key(void);
+
 static tmosTaskID button_task_id = INVALID_TASK_ID;
 #define BTN_PRESS (1 << 0)
 static uint16_t btn_task(tmosTaskID, uint16_t);
@@ -74,6 +78,16 @@ void btn_tick(void)
 	if (comboPending) {
 		comboPending = false;
 		if (comboHandler) comboHandler();
+	}
+	if (streaming_enabled) {
+		bool any = false;
+		for (int i = 0; i < KEY_INDEX; i++) {
+			any |= onePressPending[i] || longPressPending[i];
+			onePressPending[i] = longPressPending[i] = false;
+		}
+		if (any)
+			stream_key();
+		return;
 	}
 	for (int i = 0; i < KEY_INDEX; i++) {
 		if (onePressPending[i]) {

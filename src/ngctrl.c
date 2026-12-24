@@ -232,7 +232,7 @@ static uint8_t cfg_battery(uint8_t *val, uint16_t len)
 }
 
 extern volatile int mode;
-extern int streaming_enabled;
+extern volatile int streaming_enabled;
 extern volatile int in_charging_screen;
 
 /* Everything the badge can tell about itself, as one 64-byte HID IN report

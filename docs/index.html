@@ -60,9 +60,9 @@ details.linkbox summary { cursor: pointer; padding: 4px 0; }
 .ovItem input[type=text] { flex: 1; min-width: 140px; width: auto; }
 .ovItem input[type=number] { width: 62px; }
 .ovItem .err { color: var(--accent); flex-basis: 100%; }
-#clipSrc { display: block; margin: 0 auto 8px; border-radius: 6px;
+#clipSrc, #lvSrc { display: block; margin: 0 auto 8px; border-radius: 6px;
   touch-action: none; cursor: grab; background: #000; }
-#clipSrc.drag { cursor: grabbing; }
+#clipSrc.drag, #lvSrc.drag { cursor: grabbing; }
 #clipPad { width: 420px; max-width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px; margin: 0 auto 8px; }
 .cliprow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--dim); margin-top: 8px; }
 .cliprow input[type=number] { width: 72px; }
@@ -99,9 +99,10 @@ button.busy:disabled { opacity: 1; }
 #tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 #tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--dim); padding: 8px 12px; }
 #tabs button:hover { color: var(--text); }
+#tabs button.streaming::after { content: ""; display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--accent); }
 #tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); }
 .tab { display: grid; gap: 14px; }
-.tab[hidden], #clipSrc[hidden], .cliprow[hidden] { display: none; }
+.tab[hidden], #clipSrc[hidden], #lvSrc[hidden], .cliprow[hidden] { display: none; }
 .tab > * { min-width: 0; }
 #lastLog { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.4em; }
 .repoList { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; align-items: end; }
@@ -183,6 +184,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
     <button role="tab" id="tabBtn-overlay" aria-controls="tab-overlay" data-tab="overlay">Overlay</button>
     <button role="tab" id="tabBtn-clips" aria-controls="tab-clips" data-tab="clips">My Clips</button>
     <button role="tab" id="tabBtn-clocks" aria-controls="tab-clocks" data-tab="clocks">My Clocks</button>
+    <button role="tab" id="tabBtn-live" aria-controls="tab-live" data-tab="live">Live</button>
     <button role="tab" id="tabBtn-repo" aria-controls="tab-repo" data-tab="repo">Content repo</button>
   </nav>
 
@@ -397,6 +399,39 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
     <div class="cliprow"><code class="hint" id="sprCli"></code></div>
     <p class="hint">With <b>clock behind it</b> off it's a clip, and goes to My Clips. One on the badge with the same name is replaced. Rotate 90 or 270 is for a badge held on its side, for sprites taller than 11 px. The badge keeps the script and the sprites it uses, so it can be read back and changed. A <b>?</b> is a sprite of the sheet that isn't on the badge: open the sheet to use it.</p>
     </div>
+  </section>
+  </div>
+
+  <div class="tab" id="tab-live" role="tabpanel" aria-labelledby="tabBtn-live" hidden>
+  <section class="card">
+    <div class="row" style="margin-bottom:8px">
+      <h2 class="grow" style="margin:0">Live <span class="hint" style="text-transform:none;letter-spacing:0">straight to the badge, over USB</span></h2>
+      <span class="why" id="lvWhy"></span>
+      <button id="btnLvGo" class="primary" disabled>Start</button>
+    </div>
+    <div class="row" id="lvPick" role="group" aria-label="what to show">
+      <button data-lv="file">Video or GIF…</button>
+      <button data-lv="cam">Camera</button>
+      <button data-lv="screen">Screen or window</button>
+      <button data-lv="mic">Sound</button>
+      <input type="file" id="lvFile" accept="video/*,image/*" hidden>
+    </div>
+    <div class="cliprow" id="lvSrcRow" hidden><span class="grow" id="lvName" style="overflow-wrap:anywhere"></span>
+      <span class="grp" id="lvPlayBox"><button id="btnLvPause">Pause</button> <label class="chk"><input type="checkbox" id="lvLoop" checked>loop</label></span>
+      <button id="btnLvClose"></button></div>
+    <div class="cliprow" id="lvSeekRow" hidden><input type="range" id="lvSeek" min="0" max="1000" value="0" aria-label="where in the video" style="flex:1"><span id="lvTime"></span></div>
+    <canvas id="lvSrc" width="640" height="160" hidden></canvas>
+    <canvas id="lvPad" class="ledShow"></canvas>
+    <div class="hint" id="lvHint" role="status">Choose what to show.</div>
+    <div class="cliprow">
+      <span class="grp" id="lvZoomBox">zoom <input type="range" id="lvZoom" min="-200" max="300" value="0" style="width:160px"> <span id="lvZoomV">1.00×</span></span>
+      <span class="grp" id="lvFitBox"><button id="lvFill" title="fill the screen, centred (crop)">Fill</button> <button id="lvWhole" title="all of the picture, with black round it (pad)">Whole</button></span>
+      <button id="lvRot" title="turn the picture a quarter clockwise on the badge: 90 and 270 for a badge held on its side">rotate 0°</button>
+      <label class="chk grp"><input type="checkbox" id="lvInvert">invert</label>
+      <label class="chk grp" id="lvAutoBox" title="stretch the picture so its darkest part is off and its brightest is full"><input type="checkbox" id="lvAuto" checked>auto contrast</label>
+      <span class="grp" id="lvConBox">contrast <input type="range" id="lvCon" min="-100" max="100" value="0" style="width:120px"></span>
+    </div>
+    <p class="hint">Drag the frame on the picture to choose what shows. Everything can be changed while it's on. Any button on the badge stops it, and the badge goes back to what it was showing. The picture and sound go from this computer to the badge and nowhere else, and nothing is saved.</p>
   </section>
   </div>
 
@@ -1186,6 +1221,14 @@ class UsbLink {
     } catch { this.noPin = true; return {}; }
   }
   yearByte() { return new Date().getFullYear() % 100; }
+  // one picture of 16 levels while streaming: 4 bit planes of 44 columns. Counted, but not listed one by one
+  async frame(f) {
+    const b = new Uint8Array(384); b.set([0x4e, 0x47, 353 & 255, 353 >> 8, 9]);
+    for (let y = 0, i = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++, i++)
+      for (let p = 0; p < 4; p++) if (f[i] >> p & 1) b[5 + (p * COLS + x) * 2 + (y >> 3)] |= 1 << (y & 7);
+    await withTimeout(this.burst(b), 2000, "USB write");
+    traffic.tx.n += 6; traffic.tx.b += b.length;
+  }
 }
 
 class HidLink extends UsbLink {
@@ -1205,6 +1248,7 @@ class HidLink extends UsbLink {
       tx(c, n > 1 ? `${label} ${i / 64 + 1}/${n}` : label);
     }
   }
+  burst(b) { return Promise.all(Array.from({ length: b.length / 64 }, (_, i) => this.dev.sendReport(0, b.slice(i * 64, i * 64 + 64)))); }
   onReport(e) { this.gotReply(new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength)); }
   async upload(pkt) {
     const p = new Uint8Array(Math.ceil(pkt.length / 64) * 64); p.set(pkt);
@@ -1236,6 +1280,7 @@ class SerialLink extends UsbLink {
     try { this.writer.releaseLock(); } catch {}
     try { await this.port.close(); } catch {}
   }
+  burst(b) { return this.writer.write(b.slice(0, 357)); }
   async pump() {
     try {
       for (;;) {
@@ -1386,6 +1431,7 @@ let link = null, custom = false, status = {}, busy = Promise.resolve();
 let filled = null;             // filled slot numbers (0-based) from the 'SLT' reply; null = unknown / old firmware
 let rebootPending = false;
 let lastDev = null;            // {kind, dev} of the badge to reconnect to
+const lv = { on: false, starting: false, src: null };   // the Live tab: see there
 let isLost = false, reconnecting = false, attaching = false, inFlight = 0, misses = 0;
 
 // errors that mean the badge is gone, not that it disliked a command
@@ -1396,6 +1442,7 @@ function run(label, fn) {
   const tab = curTab;   // where it was asked for: an error shows there
   const p = busy.then(async () => {
     if (!link) throw new Error("not connected");
+    if (lv.on && label && !label.startsWith("brightness")) throw new Error(LV_BUSY);
     inFlight++;
     try { return await fn(link); } finally { inFlight--; }
   });
@@ -1458,7 +1505,7 @@ function afterConnect(l) {
 async function lost(reason) {
   if (!link || rebootPending) return;
   const l = link;
-  link = null; custom = false; status = {}; isLost = true; stopLive();
+  link = null; custom = false; status = {}; isLost = true; stopLive(); lvStop("The badge was lost.");
   log("badge lost: " + reason, "*");
   refreshUi();
   try { await l.close(); } catch {}
@@ -1502,7 +1549,7 @@ async function autoReconnect(force) {
 async function detach() {
   // a stream left on hides the slots until the next reboot or the menu
   if (live && link) await run("live off", liveOff).catch(() => {});
-  stopLive();
+  stopLive(); await lvStop();
   lastDev = null; isLost = false;
   if (link) { const l = link; link = null; await l.close(); }
   custom = false; status = {}; refreshUi();
@@ -1602,7 +1649,9 @@ if (navigator.serial) {
 let watch = true, tickN = 0;
 setInterval(() => {
   tickN++;
-  if (!link || rebootPending || inFlight || live) return;
+  if (!link || rebootPending || inFlight || lv.on) return;
+  // a drawing that's live: a button on the badge ends that too
+  if (live) { if (custom && fwNo(status.firmware) >= 50) run(null, async l => { if (live && !parseStatus(await l.query([CMD_MISC, MISC_STATUS], "STA")).streaming) stopLive(); }).catch(() => {}); return; }
   if (onUsb(link) && !custom) return;  // factory firmware never answers
   if (!watch && tickN % 3) return;
   run(null, async l => { status = await l.status(); misses = 0; refreshUi(); }).catch(e => {
@@ -1683,6 +1732,7 @@ function fwShow() {
   btn.textContent = fw.file ? "Flash your file" : !fw.list ? "Update" : has && has === v ? `Install v${v} again` : has > v ? `Go back to v${v}` : has ? `Update to v${v}` : `Install v${v}`;
   btn.classList.toggle("primary", !!fw.file || (!!fw.list && v > has));
   const no = fw.busy ? "" : !navigator.usb ? "This browser can't flash the badge: use Chrome, Edge or Brave on a computer."
+    : lv.on ? "Stop Live first."
     : uploading ? "An upload is running."
     : link && !usb ? "Connect over USB to update it."
     : link && status.board === 0 ? "This badge runs a build for another board, and there are no updates for it here."
@@ -1870,7 +1920,7 @@ function refreshUi() {
     else if (s.pct != null) st.push(stat("battery", s.pct + " %"));
     if (s.time) st.push(stat("badge clock", s.time.slice(11)));
     if (s.chipC != null) st.push(stat("chip temp", `${s.chipC.toFixed(1)} °C`));
-    if (s.mode) st.push(stat("showing", s.streaming ? "Live picture" : s.chargingScreen ? "Charging screen" : s.mode));
+    if (s.mode) st.push(stat("showing", s.streaming ? "Live" : s.chargingScreen ? "Charging screen" : s.mode));
     if (link.kind === "ble" && link.pinNeeded) st.push(stat("Bluetooth PIN", '<small>needed: pair this device first</small>'));
     else if (link.kind === "ble" && custom && s.mv == null) st.push(stat("more", '<small>clock & settings over Bluetooth need firmware 1.5.0</small>'));
   }
@@ -1898,6 +1948,7 @@ function refreshUi() {
   $("bondInfo").textContent = s.bonds == null ? "" : `${s.bonds} device${s.bonds === 1 ? "" : "s"} paired`;
   if (s.bleName && document.activeElement !== $("bleName")) $("bleName").value = s.bleName;
   refreshLink(s);
+  liveLock(); lvShow();
 }
 
 const LINK_INPUTS = ["lkMin", "lkMax", "lkLat", "lkTo", "lkAdvMin", "lkAdvMax", "lkTx"];
@@ -2743,7 +2794,8 @@ function clipBox(view, sw, sh) {
 // one picture -> 44 x 11 levels: the view's part, drawn at 4x and averaged down
 // 4 x 4 (an area scale, like ffmpeg's), grey as Rec. 601 luma
 const clipWork = document.createElement("canvas");
-function clipFrame(src, sw, sh, view, invert) {
+// the part's light, 0..1, upright
+function clipLum(src, sw, sh, view) {
   const [OW, OH] = clipDims(view);
   if (clipWork.width !== OW * 4 || clipWork.height !== OH * 4) { clipWork.width = OW * 4; clipWork.height = OH * 4; }
   const W = clipWork.width, H = clipWork.height, ctx = clipWork.getContext("2d", { willReadFrequently: true });
@@ -2754,18 +2806,21 @@ function clipFrame(src, sw, sh, view, invert) {
   const x0 = Math.max(0, b.x), y0 = Math.max(0, b.y), x1 = Math.min(sw, b.x + b.w), y1 = Math.min(sh, b.y + b.h);
   if (x1 > x0 && y1 > y0)
     ctx.drawImage(src, x0, y0, x1 - x0, y1 - y0, (x0 - b.x) * s, (y0 - b.y) * s, (x1 - x0) * s, (y1 - y0) * s);
-  const d = ctx.getImageData(0, 0, W, H).data, g = new Uint8Array(OW * OH);
+  const d = ctx.getImageData(0, 0, W, H).data, g = new Float32Array(OW * OH);
   for (let y = 0; y < OH; y++) for (let x = 0; x < OW; x++) {
     let sum = 0;
     for (let yy = 0; yy < 4; yy++) for (let xx = 0; xx < 4; xx++) {
       const p = ((y * 4 + yy) * W + x * 4 + xx) * 4;
       sum += 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
     }
-    const v = sum / 16 / 255;
-    g[y * OW + x] = clipLevel(invert ? 1 - v : v);
+    g[y * OW + x] = sum / 16 / 255;
   }
-  // turned clockwise onto the badge (badge pixel <- part pixel)
-  const f = new Uint8Array(CLIP_N), r = view.rot || 0;
+  return g;
+}
+const clipFrame = (src, sw, sh, view, invert) => clipTurn(Array.from(clipLum(src, sw, sh, view), v => clipLevel(invert ? 1 - v : v)), view.rot);
+// levels turned clockwise onto the badge (badge pixel <- part pixel)
+function clipTurn(g, r = 0) {
+  const [OW, OH] = clipDims({ rot: r }), f = new Uint8Array(CLIP_N);
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++)
     f[y * COLS + x] = r === 0 ? g[y * OW + x] : r === 90 ? g[(OH - 1 - x) * OW + y]
       : r === 180 ? g[(OH - 1 - y) * OW + (OW - 1 - x)] : g[x * OW + (OW - 1 - y)];
@@ -3139,6 +3194,7 @@ function libPreview(kind) {
   if (!c) { libNow[kind] = null; cv.hidden = true; hint(""); return; }
   if (!viewOn(kind)) return;   // read when it's looked at
   const key = libKey(c), now = libNow[kind], play = libPlays.get(key);
+  if (lv.on && !play) { libNow[kind] = null; cv.hidden = true; hint("Stop Live to see it: the cable is busy."); return; }
   if (now && now.key === key && (now.play || now.reading)) return;
   const mine = libNow[kind] = { key, play, at: {}, reading: !play };
   cv.hidden = !play; hint(play ? "" : `Reading "${c.name}"…`);
@@ -3351,6 +3407,7 @@ const scriptsOk = () => !lib || !!lib.space && lib.space.version >= 4, NO_SCRIPT
 function uploadWhy(btn) {
   if (!link) return isLost || reconnecting ? "the badge is gone: reconnecting" : "connect the badge first";
   if (!custom) return NOT_CUSTOM;
+  if (lv.on) return LV_BUSY;
   if (btn === "btnClipSend") {
     if (!clipSrc) return "pick a video or GIF";
     if (clipBusy || clipStale) return "making the frames…";
@@ -4447,6 +4504,321 @@ setInterval(() => {   // the ones in view play
 $("repoForm").onsubmit = e => { e.preventDefault(); if (!$("btnRepo").disabled) repoLoad(); };
 $("repoUrl").value = store.get("repoUrl", "https://pastebin.com/raw/xEwmSp0z");
 
+// ---------------------------------------------------------------- Live: video, camera, screen and sound, streamed
+// 16-level frames over USB while the page is open. The sources only make pictures;
+// lvTick() turns the newest one into LED levels, shows it and sends it.
+const LV_FPS = 30, LV_FW = 50, LV_QUIET = 6;   // quiet: the badge gives up after so many half seconds without a frame
+const LV_CLOSE = { file: "Close", cam: "Turn off the camera", screen: "Stop sharing", mic: "Turn off the microphone" };
+Object.assign(lv, { view: { cx: .5, cy: .5, z: 1, rot: 0 }, sending: false, f: null, sentF: null, sentAt: 0, asked: 0, misses: 0, n: 0, fps: 0, fpsAt: 0, drawn: 0, range: null, opening: 0, msg: "" });
+{
+  const o = store.get("livePrefs", {});
+  lv.view.rot = o.rot || 0; $("lvInvert").checked = !!o.invert; $("lvAuto").checked = o.auto !== false; $("lvCon").value = o.con || 0; $("lvLoop").checked = o.loop !== false;
+}
+const lvPrefs = () => store.set("livePrefs", { rot: lv.view.rot, invert: $("lvInvert").checked, auto: $("lvAuto").checked, con: +$("lvCon").value, loop: $("lvLoop").checked });
+
+// --- the sources: { kind, name, pic() -> { img, w, h } or null, close() }, video also { v }, a GIF { at(), play }
+async function lvFromFile(file) {
+  if (!file.type.startsWith("image/")) {
+    const v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.loop = $("lvLoop").checked; v.src = URL.createObjectURL(file);
+    const close = () => { v.pause(); v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); }, url = v.src;
+    try { await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("this browser can't play that video")); }); }
+    catch (e) { close(); throw e; }
+    v.onerror = null;
+    if (!v.videoWidth) { close(); throw new Error("there is no picture in that file"); }
+    await v.play().catch(() => {});
+    return { kind: "file", name: file.name, v, pic: () => ({ img: v, w: v.videoWidth, h: v.videoHeight }), close };
+  }
+  if (!("ImageDecoder" in window)) throw new Error("this browser can't take GIFs apart: use Chrome, Edge or Brave");
+  const dec = new ImageDecoder({ data: await file.arrayBuffer(), type: file.type }), pics = [];
+  let total = 0;
+  try {
+    await dec.tracks.ready;
+    const n = dec.tracks.selectedTrack.frameCount;
+    for (let i = 0; i < n; i++) {
+      const { image } = await dec.decode({ frameIndex: i }), w = image.displayWidth, h = image.displayHeight, k = Math.min(1, 480 / w);
+      pics.push({ t0: total, w, h, img: await createImageBitmap(image, { resizeWidth: Math.max(1, Math.round(w * k)), resizeHeight: Math.max(1, Math.round(h * k)), resizeQuality: "high" }) });
+      total += (image.duration || 100000) / 1000;   // ms; 0.1 s if it doesn't say
+      image.close();
+    }
+  } catch (e) { pics.forEach(p => p.img.close()); throw e; } finally { dec.close(); }
+  const s = { kind: "file", name: file.name, still: pics.length < 2, play: true, from: performance.now(), held: 0, close: () => pics.forEach(p => p.img.close()),
+    pic() {
+      let t = s.play ? performance.now() - s.from : s.held;
+      if (t >= total) { if ($("lvLoop").checked) t %= total; else t = total - 1; }
+      let i = 0; while (i + 1 < pics.length && pics[i + 1].t0 <= t) i++;
+      return { img: pics[i].img, w: pics[i].img.width, h: pics[i].img.height };
+    },
+    pause(p) { if (p) s.held = performance.now() - s.from; else s.from = performance.now() - s.held; s.play = !p; } };
+  return s;
+}
+// a camera or a shared screen. Its frames are taken straight from the track where the
+// browser can: a <video> may stand still while this tab is in the background
+async function lvFromTrack(kind) {
+  if (!navigator.mediaDevices) throw new Error("this browser doesn't let a page do that");
+  const ms = kind === "cam" ? await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } } })
+    : await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30 } }, audio: false });
+  const t = ms.getVideoTracks()[0];
+  let last = null, gone = false, rd = null, v = null;
+  const s = { kind, name: kind === "cam" ? t.label || "camera" : "the shared screen", close() {
+    gone = true; if (rd) rd.cancel().catch(() => {}); if (last) last.close(); last = null; if (v) v.srcObject = null; ms.getTracks().forEach(x => x.stop()); } };
+  t.onended = () => { if (lv.src === s) lvClose(kind === "cam" ? "The camera was turned off." : "The sharing was stopped."); };
+  if ("MediaStreamTrackProcessor" in window) {
+    rd = new MediaStreamTrackProcessor({ track: t, maxBufferSize: 1 }).readable.getReader();
+    (async () => {
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (done) return;
+        if (gone) { value.close(); return; }
+        if (last) last.close();
+        last = value;
+      }
+    })().catch(() => {});
+    s.pic = () => last && { img: last, w: last.displayWidth, h: last.displayHeight };
+  } else {
+    v = document.createElement("video"); v.muted = true; v.playsInline = true; v.srcObject = ms; await v.play();
+    s.pic = () => v.videoWidth ? { img: v, w: v.videoWidth, h: v.videoHeight } : null;
+  }
+  return s;
+}
+// sound: bars from low to high, as loud as the loudest of late
+async function lvFromMic() {
+  if (!navigator.mediaDevices) throw new Error("this browser doesn't let a page do that");
+  const ms = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  const ac = new AudioContext(), an = ac.createAnalyser(), t = ms.getAudioTracks()[0];
+  an.fftSize = 2048; an.smoothingTimeConstant = .7; an.minDecibels = -95; an.maxDecibels = -20;
+  ac.createMediaStreamSource(ms).connect(an); await ac.resume();
+  const bins = new Uint8Array(an.frequencyBinCount), hz = ac.sampleRate / an.fftSize;
+  let top = 90, tips = [];
+  const s = { kind: "mic", name: t.label || "microphone", close() { ms.getTracks().forEach(x => x.stop()); ac.close(); },
+    lum(W, H) {   // 2 px a bar, 1 between: 15 lying down, 4 standing
+      an.getByteFrequencyData(bins);
+      const n = (W + 1) / 3, g = new Float32Array(W * H), v = [];
+      for (let i = 0; i < n; i++) {
+        const a = 60 * (9000 / 60) ** (i / n), b = 60 * (9000 / 60) ** ((i + 1) / n);
+        let m = 0; for (let k = Math.floor(a / hz); k <= Math.floor(b / hz); k++) m = Math.max(m, bins[k]);
+        v.push(m);
+      }
+      top = Math.max(90, top * .997, ...v);   // 90: silence stays low
+      if (tips.length !== n) tips = v.map(() => 0);
+      v.forEach((m, i) => {
+        const h = Math.max(0, (m - 30) / (top - 30)) * H; tips[i] = Math.max(h, tips[i] - H * .012);
+        const tip = Math.min(H - 1, Math.round(tips[i]));
+        for (let y = 0; y < H; y++) { const l = Math.max(0, Math.min(1, h - y)) * (.55 + .3 * y / H);
+          for (const x of [i * 3, i * 3 + 1]) g[(H - 1 - y) * W + x] = y === tip && tips[i] > .5 ? 1 : l; }
+      });
+      return g;
+    } };
+  t.onended = () => { if (lv.src === s) lvClose("The microphone was turned off."); };
+  return s;
+}
+
+const LV_NO = { NotAllowedError: { cam: "the browser wasn't allowed to use the camera", screen: "nothing was shared", mic: "the browser wasn't allowed to use the microphone" },
+  NotFoundError: { cam: "no camera was found", screen: "there is nothing to share", mic: "no microphone was found" },
+  NotReadableError: { cam: "the camera is busy in another program", screen: "that can't be shared", mic: "the microphone is busy in another program" } };
+async function lvOpen(kind, file) {
+  const turn = ++lv.opening;
+  lv.msg = "Opening…"; lvShow();
+  try {
+    const s = kind === "file" ? await lvFromFile(file) : kind === "mic" ? await lvFromMic() : await lvFromTrack(kind);
+    if (turn !== lv.opening) { s.close(); return; }   // something else was chosen meanwhile
+    const old = lv.src;
+    lv.src = s; lv.range = null; lv.msg = ""; lv.view = { cx: .5, cy: .5, z: 1, rot: lv.view.rot };
+    if (old) old.close();
+    lvClock(true);
+  } catch (e) {
+    if (turn !== lv.opening) return;
+    const m = (LV_NO[e.name] || {})[kind] || e.message; lv.msg = m[0].toUpperCase() + m.slice(1) + ".";
+  }
+  lvShow();
+}
+// the source goes; a stream that's on ends with it
+function lvClose(msg = "") {
+  lv.opening++;
+  const s = lv.src; lv.src = null; lv.f = null; lv.msg = msg;
+  if (s) s.close();
+  if (lv.on) lvStop(msg);
+  lvClock(false); lvShow();
+}
+
+// --- pictures to levels
+function lvMake() {
+  const s = lv.src, [W, H] = clipDims(lv.view);
+  let g;
+  if (s.lum) g = s.lum(W, H);
+  else {
+    const p = s.pic();
+    if (!p) return null;
+    lv.pic = p; g = clipLum(p.img, p.w, p.h, lv.view);
+    if ($("lvAuto").checked) {   // the darkest and brightest 2 % become the ends, a little at a time so it doesn't flicker
+      const o = Float32Array.from(g).sort(), lo = o[Math.floor(o.length * .02)], hi = o[Math.ceil(o.length * .98) - 1], r = lv.range;
+      lv.range = r ? [r[0] + (lo - r[0]) * .1, r[1] + (hi - r[1]) * .1] : [lo, hi];
+      const [a, b] = lv.range, d = Math.max(.12, b - a); g = g.map(v => (v - a) / d);
+    } else lv.range = null;
+    const k = 2 ** ($("lvCon").value / 40);
+    if (k !== 1) g = g.map(v => .5 + (v - .5) * k);
+  }
+  const inv = $("lvInvert").checked;
+  return clipTurn(g.map(v => clipLevel(inv ? 1 - v : v)), lv.view.rot);
+}
+
+// --- the clock: in a worker, as the browser slows the page's own timers when another tab or window is in front
+let lvWorker = null, lvInterval = 0;
+function lvClock(on) {
+  if (!lvWorker && !lvInterval && on) {
+    try {
+      lvWorker = new Worker(URL.createObjectURL(new Blob(["let t; onmessage = e => { clearInterval(t); if (e.data) t = setInterval(() => postMessage(0), e.data); }"], { type: "text/javascript" })));
+      lvWorker.onmessage = lvTick;
+      lvWorker.onerror = () => { lvWorker = null; lvInterval = setInterval(lvTick, 1000 / LV_FPS); };
+    } catch { lvInterval = setInterval(lvTick, 1000 / LV_FPS); }
+  }
+  if (lvWorker) lvWorker.postMessage(on ? 1000 / LV_FPS : 0);
+  else if (!on) { clearInterval(lvInterval); lvInterval = 0; }
+}
+// On a Mac even the worker's timer, and videos, drop to 10 a second once the page is out of sight.
+// Not while it plays sound: so then it plays one, far too weak to hear (true silence stops counting after a while)
+let lvHum = null;
+function lvAwake() {
+  if (lv.on && document.hidden) {
+    if (!lvHum) try {
+      lvHum = new AudioContext();
+      const c = lvHum.createConstantSource(), g = lvHum.createGain(); g.gain.value = 1e-6; c.connect(g).connect(lvHum.destination); c.start();
+    } catch { return; }
+    lvHum.resume().catch(() => {});
+  } else if (lvHum) { lvHum.close().catch(() => {}); lvHum = null; }
+}
+document.addEventListener("visibilitychange", lvAwake);
+const lvSeen = () => curTab === "live" && !document.hidden;
+function lvTick() {
+  if (!lv.src || (!lv.on && !lvSeen())) return;
+  const f = lvMake(), now = performance.now();
+  if (f) lv.f = f;
+  if (lv.on && lv.f) lvSend(now);
+  if (lvSeen() && now - lv.drawn > 25) { lv.drawn = now; lvDraw(); }
+  if (now - lv.fpsAt >= 1000) { lv.fps = lv.fpsAt ? lv.n * 1000 / (now - lv.fpsAt) : 0; lv.behind = lv.skipped > 5; lv.n = lv.skipped = 0; lv.fpsAt = now; if (lvSeen()) lvShow(); }
+}
+function lvSend(now) {
+  if (lv.sending) { lv.skipped++; return; }       // the badge or the computer is behind: this picture is skipped, the next is newer
+  if (now - lv.asked > 1000) { lv.asked = now; lvAsk(); }
+  // the same picture again only so the badge knows we're still here
+  if (lv.sentF && now - lv.sentAt < 1000 && lv.f.every((v, i) => v === lv.sentF[i])) return;
+  const f = lv.f;
+  lv.sending = true;
+  run(null, async l => { if (!lv.on) return; await l.frame(f); lv.n++; lv.sentF = f; lv.sentAt = performance.now(); })
+    .catch(e => { if (lv.on && link) lost(e.message); }).finally(() => { lv.sending = false; });
+}
+// once a second: still streaming? A button on the badge ends it
+function lvAsk() {
+  run(null, async l => {
+    if (!lv.on) return;
+    const st = parseStatus(await l.query([CMD_MISC, MISC_STATUS], "STA"));
+    lv.misses = 0; status = { ...status, ...st };
+    if (lv.on && !st.streaming) lvStop("Stopped with a button on the badge.", true);
+    else refreshUi();
+  }).catch(e => { if (lv.on && link && linkError(e) && ++lv.misses >= 3) lost("no answer while streaming"); });
+}
+
+// --- on and off
+const LV_BUSY = "stop Live first: it's using the cable";
+function lvWhyNot() {
+  if (!link) return isLost || reconnecting ? "the badge is gone: reconnecting" : "connect the badge first";
+  if (!onUsb(link)) return "Bluetooth is too slow for this: connect over USB";
+  if (!custom) return NOT_CUSTOM;
+  if (fwNo(status.firmware) < LV_FW) return `needs firmware v${LV_FW}: update it on the Badge tab`;
+  if (uploading) return "an upload is running";
+  return lv.src ? "" : "choose what to show";
+}
+async function lvStart() {
+  if (lv.on || lv.starting || lvWhyNot()) return;
+  lv.starting = true; lvShow();
+  try {
+    if (live) stopLive(true);   // the drawing's
+    await run("live", l => l.ng([CMD_STREAM_SET, 0, LV_QUIET]));
+    if (!lv.src) { run("live off", l => l.ng([CMD_STREAM_SET, 1])).catch(() => {}); return; }   // closed meanwhile
+    Object.assign(lv, { on: true, sentF: null, asked: performance.now(), misses: 0, n: 0, skipped: 0, behind: false, fps: 0, fpsAt: 0, msg: "" });
+    lvAwake();
+  } catch {} finally { lv.starting = false; refreshUi(); }
+}
+// told: the badge has stopped already
+function lvStop(msg = "", told = false) {
+  if (!lv.on) return Promise.resolve();
+  lv.on = false; lv.msg = msg; lvAwake();
+  if (msg) log(msg, "live");
+  const p = told || !link ? Promise.resolve() : run("live off", l => l.ng([CMD_STREAM_SET, 1])).catch(() => {});
+  if (curTab !== "live") lvLeft();
+  p.then(() => { if (!lv.on && link) { libPreview(KIND_CLIP); libPreview(KIND_CLOCK); } });
+  refreshUi();
+  return p;
+}
+// the tab was left: nothing listens or looks on without being used
+function lvLeft() { if (!lv.on && lv.src && lv.src.kind !== "file") lvClose(); }
+addEventListener("pagehide", () => { if (lv.on && link) { lv.on = false; link.ng([CMD_STREAM_SET, 1]).catch(() => {}); } });
+
+// --- the tab
+function lvShow() {
+  const s = lv.src, why = lv.on ? "" : lvWhyNot(), b = $("btnLvGo"), mic = !!s && s.kind === "mic", text = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
+  b.disabled = !lv.on && (!!why || lv.starting); text("btnLvGo", lv.on ? "Stop" : "Start"); b.classList.toggle("primary", !lv.on);
+  text("lvWhy", why);
+  $("tabBtn-live").classList.toggle("streaming", lv.on);
+  document.querySelectorAll("#lvPick [data-lv]").forEach(x => { const on = !!s && s.kind === x.dataset.lv; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
+  $("lvSrcRow").hidden = !s; $("lvPlayBox").hidden = !s || s.kind !== "file" || !!s.still; $("lvSeekRow").hidden = !s || !s.v;
+  for (const id of ["lvZoomBox", "lvFitBox", "lvAutoBox", "lvConBox"]) $(id).hidden = mic;
+  text("lvRot", `rotate ${lv.view.rot}°`);
+  $("lvSrc").hidden = !s || mic;
+  if (s) { text("lvName", s.name); text("btnLvClose", LV_CLOSE[s.kind]); text("btnLvPause", (s.v ? s.v.paused : !s.play) ? "Play" : "Pause"); }
+  text("lvHint", lv.msg || (!s ? "Choose what to show." : !lv.on ? "This is how it will look. Press Start to put it on the badge."
+    : `On the badge: ${Math.round(lv.fps)} pictures a second${lv.behind ? ", all the connection can take" : lv.fps < LV_FPS * .8 ? ", as only changes are sent" : ""}.`));
+  if (!s) lvDraw();
+}
+function lvDraw() {
+  const s = lv.src, cv = $("lvPad"), side = lv.view.rot % 180;
+  cv.classList.toggle("side", !!side); ledDraw(cv, lv.f || new Uint8Array(CLIP_N), lv.view.rot, 20);
+  if (!s || s.lum || !lv.pic) return;
+  const p = lv.pic, c = $("lvSrc"), k0 = Math.min(1, 640 / p.w), w = Math.max(1, Math.round(p.w * k0)), h = Math.max(1, Math.round(p.h * k0));
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const k = Math.min(560 / w, 300 / h, $("lvHint").clientWidth / w);
+  c.style.width = Math.round(w * k) + "px"; c.style.height = Math.round(h * k) + "px";
+  const ctx = c.getContext("2d"), b = clipBox(lv.view, w, h);
+  try { ctx.drawImage(p.img, 0, 0, w, h); } catch { return; }   // that picture has just been let go
+  ctx.fillStyle = "rgba(0,0,0,.6)";
+  ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.rect(b.x, b.y, b.w, b.h); ctx.fill("evenodd");
+  ctx.strokeStyle = "#ff4d3d"; ctx.lineWidth = Math.max(2, w / 320); ctx.strokeRect(b.x, b.y, b.w, b.h);
+  $("lvZoomV").textContent = lv.view.z.toFixed(2) + "×"; if (document.activeElement !== $("lvZoom")) $("lvZoom").value = Math.round(Math.log2(lv.view.z) * 100);
+  if (s.v && s.v.duration > 0) {
+    const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+    if (!lv.seeking) $("lvSeek").value = Math.round(s.v.currentTime / s.v.duration * 1000);
+    $("lvTime").textContent = `${mmss(s.v.currentTime)} / ${isFinite(s.v.duration) ? mmss(s.v.duration) : "?"}`;
+  }
+}
+$("btnLvGo").onclick = () => lv.on ? lvStop() : lvStart();
+document.querySelectorAll("#lvPick [data-lv]").forEach(b => b.onclick = () => b.dataset.lv === "file" ? $("lvFile").click() : lvOpen(b.dataset.lv));
+$("lvFile").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) lvOpen("file", f); };
+$("btnLvClose").onclick = () => lvClose();
+$("btnLvPause").onclick = () => { const s = lv.src; if (!s) return; if (s.v) { if (s.v.paused) s.v.play().catch(() => {}); else s.v.pause(); } else s.pause(s.play); lvShow(); };
+$("lvLoop").onchange = () => { const s = lv.src; if (s && s.v) { s.v.loop = $("lvLoop").checked; if (s.v.ended && s.v.loop) s.v.play().catch(() => {}); } lvPrefs(); };
+$("lvSeek").oninput = () => { const s = lv.src; lv.seeking = true; if (s && s.v && isFinite(s.v.duration)) s.v.currentTime = $("lvSeek").value / 1000 * s.v.duration; };
+$("lvSeek").onchange = () => { lv.seeking = false; };
+for (const id of ["lvInvert", "lvAuto", "lvCon"]) $(id).onchange = lvPrefs;
+$("lvZoom").oninput = () => { lv.view.z = 2 ** ($("lvZoom").value / 100); };
+$("lvFill").onclick = () => Object.assign(lv.view, { cx: .5, cy: .5, z: 1 });
+$("lvWhole").onclick = () => { if (!lv.pic) return; const [W, H] = clipDims(lv.view), a = W / lv.pic.w, b = H / lv.pic.h; Object.assign(lv.view, { cx: .5, cy: .5, z: Math.min(a, b) / Math.max(a, b) }); };
+$("lvRot").onclick = () => { lv.view.rot = (lv.view.rot + 90) % 360; lvPrefs(); lvShow(); lvDraw(); };
+{
+  const c = $("lvSrc"); let d = null;
+  const lim = v => Math.min(1.5, Math.max(-.5, v));
+  c.addEventListener("pointerdown", e => { const r = c.getBoundingClientRect(); d = { x: e.clientX, y: e.clientY, cx: lv.view.cx, cy: lv.view.cy, w: r.width, h: r.height }; c.setPointerCapture(e.pointerId); c.classList.add("drag"); });
+  c.addEventListener("pointermove", e => { if (d) { lv.view.cx = lim(d.cx + (e.clientX - d.x) / d.w); lv.view.cy = lim(d.cy + (e.clientY - d.y) / d.h); } });
+  for (const n of ["pointerup", "pointercancel"]) c.addEventListener(n, () => { d = null; c.classList.remove("drag"); });
+  c.addEventListener("wheel", e => { e.preventDefault(); lv.view.z = Math.min(8, Math.max(.25, lv.view.z * 2 ** (-e.deltaY / 500))); }, { passive: false });
+}
+// while it streams, what would get in its way is off, and says why
+function liveLock() {
+  document.querySelectorAll("[data-need], #btnSend, #btnPadSend, #btnLive, #showSlot button, #splash button, #bleOn button, #bleSec button, #linkPreset button, #chgScr, #pinIn").forEach(b => {
+    if (lv.on) { if (b.dataset.was == null) b.dataset.was = b.title; b.disabled = true; b.title = LV_BUSY; }
+    else if (b.dataset.was != null) { b.title = b.dataset.was; delete b.dataset.was; }
+  });
+}
+
 // ---------------------------------------------------------------- tabs
 const TABS = [...document.querySelectorAll("#tabs button")];
 function showTab(name) {
@@ -4455,8 +4827,11 @@ function showTab(name) {
     const on = b.dataset.tab === name;
     b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; $("tab-" + b.dataset.tab).hidden = !on;
   }
-  if (curTab !== name) delete notes[curTab];
+  const left = curTab;
+  if (left !== name) delete notes[left];
   curTab = name; noteShow();
+  if (left === "live" && name !== "live") lvLeft();
+  if (name === "live") lvShow();
   if (name === "badge") fwLook();
   libPreview(KIND_CLIP); libPreview(KIND_CLOCK);
 }

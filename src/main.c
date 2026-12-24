@@ -92,6 +92,8 @@ enum {
 #define AFTER_RX		(1 << 9)
 #define BATT_CHECK		(1 << 10)
 #define PERSIST_SAVE		(1 << 11)
+#define STREAM_SYNC		(1 << 12)
+#define STREAM_TICK		(1 << 13)
 
 /* Low-battery cutoff: every BATT_CHECK_T the battery is read, and after
  * LOW_BATT_COUNT readings in a row under LOW_BATT_MV the badge shows the
@@ -171,7 +173,13 @@ static inline void fb_clear(void)
 /* 0 = hold the current bank; KEY2 (bm_transition) steps/toggles. */
 volatile int mode, is_play_sequentially = 0;
 volatile int in_charging_screen;	/* boot not finished yet, BLE not started */
-int streaming_enabled;
+volatile int streaming_enabled;
+/* see stream_sync() */
+static uint8_t stream_on, stream_demo;	/* demo: a demo, text style, clip or clock was on */
+static volatile uint8_t stream_seen, stream_quiet;	/* a frame came; ticks since the last */
+static volatile uint8_t stream_limit;	/* that many end the stream; 0 = never */
+static volatile uint8_t stream_grey_on;
+#define STREAM_TICK_T	(500000 / 625)	/* 0.5 s */
 
 __HIGH_CODE
 
@@ -185,6 +193,7 @@ static void disp_menu();
 static void menu_up();
 static void menu_down();
 void return_to_menu();
+static void stream_sync();
 static void enter_games_submenu(void);
 static void enter_demos_submenu(void);
 static void enter_clips_submenu(int kind);
@@ -347,6 +356,22 @@ static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
 		return events ^ PERSIST_SAVE;
 	}
 
+	if (events & STREAM_SYNC) {
+		stream_sync();
+		return events ^ STREAM_SYNC;
+	}
+
+	if (events & STREAM_TICK) {
+		/* the page was closed or crashed: don't sit on its last picture.
+		 * Only if it asked for that: some send a picture once and leave it */
+		if (stream_seen && streaming_enabled && stream_limit
+		    && ++stream_quiet >= stream_limit) {
+			streaming_enabled = 0;
+			stream_sync();
+		}
+		return events ^ STREAM_TICK;
+	}
+
 	if (events & AFTER_RX) {
 		after_rx();
 		return events ^ AFTER_RX;
@@ -419,18 +444,6 @@ static void start_normal_animation()
 	tmos_stop_task(common_taskid, BLE_NEXT_STEP);
 }
 
-static void resume_from_streaming()
-{
-	/* Upstream keyed this on ble_always_on, assuming a stream could only
-	 * start from BT-PAIRING. Over USB, or from the slots, that put the
-	 * pairing animation up after every stream. */
-	if (mode != DOWNLOAD) {
-		start_normal_animation();
-	} else {
-		start_ble_animation();
-	}
-}
-
 static void stop_all_animation()
 {
 	tmos_stop_task(common_taskid, ANI_NEXT_STEP);
@@ -442,23 +455,67 @@ static void stop_all_animation()
 
 void return_to_menu();
 
+/* Streaming. streaming_enabled says what the app or the buttons want (set in
+ * the USB ISR or a task); stream_sync() makes it so, in the task: stopped from
+ * the ISR, a demo that was just drawing a frame would carry on over the stream. */
+void bt_pairing_refresh();
+
+static void stream_sync()
+{
+	if (stream_on == !!streaming_enabled)
+		return;
+	stream_on = !!streaming_enabled;
+	if (stream_on) {
+		stream_demo = demos_shows != 0;
+		if (mode != GAME || stream_demo)	/* a game plays on, unseen */
+			stop_all_animation();
+		if (stream_demo)
+			demos_stop();
+		grey_active = stream_grey_on;
+		tmos_start_reload_task(common_taskid, STREAM_TICK, STREAM_TICK_T);
+		return;
+	}
+	tmos_stop_task(common_taskid, STREAM_TICK);
+	grey_active = 0;
+	if (mode == POWER_OFF)
+		return;
+	/* back to what was showing (Upstream always resumed the bitmap animation) */
+	if (mode == GAME) {
+		if (stream_demo)
+			demos_resume();
+	} else if (mode == MENU) {
+		return_to_menu();
+	} else if (mode == DOWNLOAD) {
+		bt_pairing_refresh();	/* the PIN, or the animation */
+	} else {
+		start_normal_animation();
+	}
+}
+
+/* a key was pressed while streaming (button.c): it ends the stream, nothing else */
+void stream_key()
+{
+	streaming_enabled = 0;
+	stream_sync();
+}
+
+/* 0 [n]: enter, and leave by itself after n half seconds without a frame
+ * (once there was one); 1: leave */
 uint8_t streaming_setting(uint8_t *params, uint16_t len)
 {
+	if (len < 1)
+		return -2;
 	if (params[0] == 0x00) { // enter streaming mode
-		stop_all_animation();
-		demos_stop();
+		if (!streaming_enabled)
+			stream_seen = stream_quiet = stream_grey_on = 0;
+		stream_limit = len > 1 ? params[1] : 0;
 		streaming_enabled = 1;
-		grey_active = 0;
 	} else if (params[0] == 0x01) { // return to normal mode
 		streaming_enabled = 0;
-		grey_active = 0;
-		/* Go back to whatever was showing. Upstream always resumed the
-		 * bitmap animation. */
-		if (mode == MENU)
-			return_to_menu();
-		else
-			resume_from_streaming();
 	}
+	/* before the tasks run (boot): main() looks once they do */
+	if (common_taskid != INVALID_TASK_ID)
+		tmos_set_event(common_taskid, STREAM_SYNC);
 	return 0;
 }
 
@@ -469,7 +526,9 @@ uint8_t stream_bitmap(uint8_t *params, uint16_t len)
 	}
 
 	tmos_memcpy(fb, params, min(LED_COLS * 2, len));
-	grey_active = 0;
+	grey_active = stream_grey_on = 0;
+	stream_seen = 1;
+	stream_quiet = 0;
 	return 0;
 }
 
@@ -501,7 +560,10 @@ uint8_t stream_grey(uint8_t *params, uint16_t len)
 		for (int p = 0; p < 4; p++)
 			fb_grey[p][c] = out[p];
 	}
-	grey_active = 1;
+	stream_grey_on = stream_seen = 1;
+	stream_quiet = 0;
+	if (stream_on)	/* else stream_sync() shows it, once the demo is off */
+		grey_active = 1;
 	return 0;
 }
 
@@ -1552,6 +1614,8 @@ int main()
 	 * instead of the menu. */
 	persist_load();
 	boot_last_mode();
+	if (streaming_enabled)	/* asked for during the boot */
+		tmos_set_event(common_taskid, STREAM_SYNC);
 	while (1) {
 		TMOS_SystemProcess();
 		fb_lock = 0;

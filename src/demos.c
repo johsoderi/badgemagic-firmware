@@ -1641,6 +1641,15 @@ void demos_start_clip(int id)
 	demos_start(DEMO_VIDEO);
 }
 
+/* what demos_stop() stopped, from its start; after a stream (main.c) */
+void demos_resume(void)
+{
+	if (cur == DEMO_VIDEO && !uclip_by_id(vid_id))
+		return_to_menu();	/* removed meanwhile */
+	else
+		demos_start(cur);
+}
+
 void demos_start(int which)
 {
 	if (which < 0 || which >= DEMO_COUNT)
