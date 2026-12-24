@@ -1241,6 +1241,7 @@ static const struct demo demos[DEMO_COUNT] = {
 };
 
 static int cur;
+volatile uint8_t demos_shows;	/* SHOWS_* */
 
 static uint16_t frame_ms(void)
 {
@@ -1289,6 +1290,7 @@ void demos_stop(void)
 		tmos_stop_task(demos_taskid, EVT_FRAME);
 	grey_active = 0;
 	overlay_on = 0;
+	demos_shows = 0;
 }
 
 static void demos_exit(void)
@@ -1540,6 +1542,8 @@ void demos_start(int which)
 		remember_mode(MODE_KIND_CLIP, vid_id);
 	else
 		remember_mode(MODE_KIND_DEMO, cur);
+	demos_shows = cur != DEMO_VIDEO ? is_text_style(cur) ? SHOWS_TEXT : SHOWS_DEMO
+		: uclip_kind(uclip_by_id(vid_id)) == CLIP_KIND_CLOCK ? SHOWS_CLOCK : SHOWS_CLIP;
 
 	uint16_t yr, mo, dy, hr, mn, sc;
 	RTC_GetTime(&yr, &mo, &dy, &hr, &mn, &sc);

@@ -104,5 +104,9 @@ void demos_start_clip(int id);	/* userclip.h; 0 = the built-in clock */
 void demos_init(void);
 void demos_start(int which);
 void demos_stop(void);
+/* What's on, for the status reply (ngctrl.c); 0 = nothing of these. The apps
+ * know the numbers; 1 is for the games. */
+enum { SHOWS_GAME = 1, SHOWS_DEMO, SHOWS_TEXT, SHOWS_CLIP, SHOWS_CLOCK };
+extern volatile uint8_t demos_shows;
 
 #endif /* __DEMOS_H__ */

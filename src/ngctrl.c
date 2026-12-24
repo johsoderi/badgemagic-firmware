@@ -241,7 +241,8 @@ extern volatile int in_charging_screen;
  *  6 splash_speedT u16  8 reset_rx  9 ble_security  10 ble_devname[20]
  * 30 year u16  32 mon  33 day  34 hour  35 min  36 sec
  * 37 batt raw u16  39 batt mV u16  41 charging  42 mode
- * 43 flags: bit0 streaming, bit1 still on the boot charging screen
+ * 43 flags: bit0 streaming, bit1 still on the boot charging screen,
+ *    bits 2-4 what mode 4 is showing: SHOWS_* in demos.h (0 = before v48)
  * 44 VERSION, NUL padded (truncated to 18 chars)
  * 62 the board, see bootloader.h (new in v3)
  * 63 charging screen seconds (new in v2; v1 allowed 20 version chars, but
@@ -267,7 +268,8 @@ static uint8_t cfg_status(uint8_t *val, uint16_t len)
 	r[39] = mv & 0xff; r[40] = mv >> 8;
 	r[41] = charging_status();
 	r[42] = mode;
-	r[43] = (streaming_enabled ? 1 : 0) | (in_charging_screen ? 2 : 0);
+	r[43] = (streaming_enabled ? 1 : 0) | (in_charging_screen ? 2 : 0)
+	        | (mode == 4 ? (demos_shows ? demos_shows : SHOWS_GAME) << 2 : 0);
 	const char *v = VERSION;
 	for (int i = 0; i < 18 && v[i]; i++)
 		r[44 + i] = v[i];

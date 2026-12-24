@@ -99,7 +99,8 @@ LINK_REFUSED = {0xFF: "connection interval out of range", 0xFE: "latency out of 
                 0xFB: "advertising interval out of range", 0xFA: "bad radio power",
                 0xF0: "payload too short"}
 CHARGING_UNTIL_KEY = 255  # charging screen setting: wait for a button (firmware 1.5.0)
-MODES = ["menu", "slots", "BT download", "clock", "game", "power off"]
+MODES = ["menu", "Classic", "BT pairing", "clock", "game", "power off"]
+SHOWS = [None, "game", "demo", "Fancy Text", "clip", "clock"]   # v48: what mode 4 is; SHOWS_* in demos.h
 
 
 # 8x11 font of the FOSSASIA Badge Magic app (lib/others/data_to_bytearray_converter.dart):
@@ -462,7 +463,7 @@ def parse_status(r):
         "batt_raw": struct.unpack_from("<H", r, 37)[0],
         "batt_mv": struct.unpack_from("<H", r, 39)[0],
         "charging": bool(r[41]),
-        "mode": MODES[r[42]] if r[42] < len(MODES) else str(r[42]),
+        "mode": (r[42] == 4 and SHOWS[r[43] >> 2 & 7 if (r[43] >> 2 & 7) < len(SHOWS) else 0]) or MODES[r[42]] if r[42] < len(MODES) else str(r[42]),
         "streaming": bool(r[43] & 1),
         "charging_screen": bool(r[43] & 2),
     }
