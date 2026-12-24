@@ -122,6 +122,14 @@ WDOG_BAT_IRQHandler: 1:  j 1b
 	.weak	handle_reset
 	.align	1
 handle_reset:
+/* a note left before a software reset: go to the chip's USB bootloader (src/bootloader.c) */
+	li t0, 0x40001047			/* R8_GLOB_RESET_KEEP */
+	lbu t1, 0(t0)
+	li t2, 0xB5					/* BOOTLOADER_NOTE */
+	bne t1, t2, no_note
+	sb zero, 0(t0)				/* once: the next reset is a normal one */
+	j bootloader_enter
+no_note:
 .option push 
 .option	norelax 
 	la gp, __global_pointer$

@@ -3,6 +3,7 @@
 #include "rtc.h"
 #include "userclip.h"
 #include "textstore.h"
+#include "bootloader.h"
 uint8_t overlay_read_cmd(uint8_t *val, uint16_t len);
 
 #include "CH58xBLE_LIB.h"
@@ -235,18 +236,19 @@ extern int streaming_enabled;
 extern volatile int in_charging_screen;
 
 /* Everything the badge can tell about itself, as one 64-byte HID IN report
- * (layout v2, little endian; badgetool.py parses it):
+ * (layout v3, little endian; badgetool.py parses it):
  *  0 'STA'  3 layout version  4 ble_always_on  5 led_brightness
  *  6 splash_speedT u16  8 reset_rx  9 ble_security  10 ble_devname[20]
  * 30 year u16  32 mon  33 day  34 hour  35 min  36 sec
  * 37 batt raw u16  39 batt mV u16  41 charging  42 mode
  * 43 flags: bit0 streaming, bit1 still on the boot charging screen
- * 44 VERSION, NUL padded (truncated to 19 chars)
+ * 44 VERSION, NUL padded (truncated to 18 chars)
+ * 62 the board, see bootloader.h (new in v3)
  * 63 charging screen seconds (new in v2; v1 allowed 20 version chars, but
  *    readers stop at the NUL, so v1 readers keep working) */
 static uint8_t cfg_status(uint8_t *val, uint16_t len)
 {
-	uint8_t r[64] = { 'S', 'T', 'A', 2 };
+	uint8_t r[64] = { 'S', 'T', 'A', 3 };
 	uint16_t y, mo, d, h, mi, sec;
 	int raw = batt_raw();
 	int mv = batt_raw2mv(raw);
@@ -267,8 +269,9 @@ static uint8_t cfg_status(uint8_t *val, uint16_t len)
 	r[42] = mode;
 	r[43] = (streaming_enabled ? 1 : 0) | (in_charging_screen ? 2 : 0);
 	const char *v = VERSION;
-	for (int i = 0; i < 19 && v[i]; i++)
+	for (int i = 0; i < 18 && v[i]; i++)
 		r[44 + i] = v[i];
+	r[62] = FW_BOARD;
 	r[63] = badge_cfg.charging_screen_s;
 	ng_reply(r, sizeof(r));
 	return 0;
@@ -394,6 +397,15 @@ static uint8_t cfg_overlay(uint8_t *val, uint16_t len)
 	return overlay_set(val, len);
 }
 
+/* 18 'G' 'O', USB only: restart into the chip's bootloader. No reply. */
+static uint8_t bootloader_cmd(uint8_t *val, uint16_t len)
+{
+	if (!ng_from_usb) return -3;
+	if (len != 2 || val[0] != 'G' || val[1] != 'O') return -2;
+	bootloader_request();
+	return 0;
+}
+
 uint8_t misc(uint8_t *val, uint16_t len)
 {
 	PRINT(__func__);
@@ -419,6 +431,7 @@ uint8_t misc(uint8_t *val, uint16_t len)
 		texts_cmd,	/* 15: the texts they were made from */
 		overlay_read_cmd,	/* 16: read the overlay back (main.c) */
 		ovtexts_cmd,	/* 17: the texts it was made from */
+		bootloader_cmd,	/* 18: into the chip's bootloader, for an update */
 	};
 
 	uint8_t fn = val[0];

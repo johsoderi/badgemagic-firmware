@@ -55,6 +55,7 @@ details.linkbox summary { cursor: pointer; padding: 4px 0; }
 .cliprow input[type=number] { width: 72px; }
 .cliprow .grp { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }  /* a label never parts from its control */
 .cliprow input[type=text] { width: 130px; }
+.set[hidden] { display: none; }
 progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .spin { display: inline-block; width: 12px; height: 12px; margin-right: 7px; vertical-align: -1px;
   border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; }
@@ -423,6 +424,16 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
         </div>
         <p class="hint">Jumps to a slot from wherever the badge is. Empty slots are greyed out.</p>
       </div>
+      <h2 class="later">Firmware</h2>
+      <p id="fwNow"></p>
+      <div class="set" id="fwBoardRow" hidden><span>Which badge is it?</span><span class="seg" id="fwBoard">
+        <button data-v="1">USB-C</button><button data-v="2">micro-USB</button></span></div>
+      <div class="row">
+        <button id="btnFw" disabled>Update</button>
+        <button id="btnFwFile">From a file…</button><input type="file" id="fwFile" accept=".bin" hidden>
+      </div>
+      <div class="libBar" id="fwBar" hidden><i></i></div>
+      <p class="hint" id="fwWhy" role="status"></p>
       <h2 class="later">Power</h2>
       <div class="row">
         <button id="btnReboot" data-need="custom">Reboot</button>
@@ -972,7 +983,7 @@ function parseStatus(r) {
   const str = (a, b) => new TextDecoder().decode(r.subarray(a, b)).split("\0")[0];
   const y = v.getUint16(30, true), p2 = n => String(n).padStart(2, "0");
   return {
-    firmware: str(44, r[3] >= 2 ? 63 : 64), bleAlwaysOn: !!r[4], brightness: r[5], splashMs: v.getUint16(6, true),
+    firmware: str(44, r[3] >= 3 ? 62 : r[3] >= 2 ? 63 : 64), board: r[3] >= 3 ? r[62] : null, bleAlwaysOn: !!r[4], brightness: r[5], splashMs: v.getUint16(6, true),
     bleName: str(10, 30), time: `${y}-${p2(r[32])}-${p2(r[33])} ${p2(r[34])}:${p2(r[35])}:${p2(r[36])}`,
     mv: v.getUint16(39, true), charging: !!r[41], mode: MODES[r[42]] ?? String(r[42]), streaming: !!(r[43] & 1),
     bleSecurity: !!r[9], chargingScreen: !!(r[43] & 2),
@@ -1498,6 +1509,199 @@ setInterval(() => {
   });
 }, 2000);
 
+// ---------------------------------------------------------------- firmware updates
+// Over WebUSB, straight to the chip's own bootloader (WCH's USB ISP protocol). From
+// v46 the badge goes into it when asked; before that, by holding the button.
+
+const FW_ROOM = 248 * 1024;            // then come the messages', the overlay's and the clips' flash (src/badge.ld)
+const FW_BOARDS = { 1: "usb-c", 2: "micro-usb" }, FW_BOARD_TEXT = { 1: "USB-C", 2: "micro-USB" };
+const FW_HOME = "https://johsoderi.github.io/badgemagic-firmware/firmware/";
+const BOOT_IDS = [{ vendorId: 0x4348, productId: 0x55e0 }, { vendorId: 0x1a86, productId: 0x55e0 }];
+const FW_BUTTON = "hold the button nearest USB for 2-3 s, until a single pixel is lit";
+const fw = { list: null, asked: false, file: null, board: null, seen: null, busy: "", part: 0, hurt: false, msg: "" };
+const fwNo = v => +(/4bit-fw v(\d+)/.exec(v || "") || [])[1] || 0;
+
+function fwCheck(b, name) {
+  if (b.length < 64 * 1024) throw new Error("too small to be the badge's firmware");
+  if (b.length > FW_ROOM) throw new Error(`too big: ${b.length} bytes, and there is room for ${FW_ROOM}`);
+  // how a program for this chip starts: a jump, and the chip maker's mark
+  if ((b[0] & 0x7f) !== 0x6f || b[20] !== 0xa9 || b[21] !== 0xbd || b[22] !== 0xf9 || b[23] !== 0xf5) throw new Error("not firmware for this badge");
+  const text = new TextDecoder("latin1").decode(b), v = /4bit-fw v\d+/.exec(text) || /v0\.1-toolkit-[\d.]+/.exec(text);
+  if (!v) throw new Error("firmware for this chip, but not the 4bit-fw one");
+  const m = /4bit-fw board ([a-z-]+)/.exec(text), micro = /micro-?usb/i.test(name), c = /usb-?c/i.test(name);   // before v45 only the name tells
+  const board = m ? +Object.keys(FW_BOARDS).find(k => FW_BOARDS[k] === m[1]) || 0 : micro ? 2 : c ? 1 : null;
+  if (board === 0) throw new Error("built for another kind of badge");
+  const data = new Uint8Array(Math.ceil(b.length / 1024) * 1024); data.set(b);   // whole sectors, zeros after the end
+  return { data, name, version: v[0], board };
+}
+
+// the newest one: next to this page, or where it's published when the page is a file
+async function fwLook() {
+  if (fw.asked) return;
+  fw.asked = true;
+  for (const base of location.protocol.startsWith("http") ? [new URL("firmware/", location.href).href, FW_HOME] : [FW_HOME])
+    try {
+      const r = await fetch(base + "latest.json", { cache: "no-cache" });
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (Number.isInteger(j.version) && j.files) { fw.list = { version: j.version, files: j.files, base }; break; }
+    } catch {}
+  fwShow();
+}
+async function fwGet(board) {
+  const f = fw.list.files[FW_BOARDS[board]];
+  if (fw.list[board]) return fw.list[board];
+  const r = await fetch(new URL(f.name, fw.list.base), { cache: "no-cache" });
+  if (!r.ok) throw new Error(`the download failed (${r.status})`);
+  const b = new Uint8Array(await r.arrayBuffer());
+  if (crc32(b) !== f.crc) throw new Error("the download is damaged: try again");
+  const c = fwCheck(b, f.name);
+  if (c.board !== board || fwNo(c.version) !== fw.list.version) throw new Error("the published file isn't the one it should be");
+  return fw.list[board] = c;
+}
+
+const fwSelf = () => !!link && onUsb(link) && custom && fwNo(status.firmware) >= 46;   // can restart into its bootloader
+const fwBoardNow = () => (link && status.board) || fw.board;
+function fwShow() {
+  const usb = !!link && onUsb(link);
+  if (link && custom && status.firmware) {
+    fw.seen = status.firmware;
+    if (status.board) fw.board = status.board;
+  }
+  const b = fwBoardNow(), has = fwNo(link ? status.firmware : fw.seen), self = fwSelf();
+  $("fwNow").textContent = (link ? `On this badge: ${status.firmware || "not the 4bit-fw firmware, or it didn't answer"}` : fw.seen ? `Last seen: ${fw.seen}` : "No badge connected")
+    + (b ? ` (${FW_BOARD_TEXT[b]})` : "") + (fw.list ? `. Newest: v${fw.list.version}` : "") + (fw.file ? `. Your file: ${fw.file.version}` : "");
+  $("fwBoardRow").hidden = !!(link && status.board);
+  setSeg("fwBoard", fw.board);
+  document.querySelectorAll("#fwBoard button").forEach(x => x.disabled = !!fw.busy);
+  const btn = $("btnFw"), v = fw.file ? fwNo(fw.file.version) : fw.list && fw.list.version;
+  btn.textContent = fw.file ? "Flash your file" : !fw.list ? "Update" : has && has === v ? `Install v${v} again` : has > v ? `Go back to v${v}` : has ? `Update to v${v}` : `Install v${v}`;
+  btn.classList.toggle("primary", !!fw.file || (!!fw.list && v > has));
+  const no = fw.busy ? "" : !navigator.usb ? "This browser can't flash the badge: use Chrome, Edge or Brave on a computer."
+    : uploading ? "An upload is running."
+    : link && !usb ? "Connect over USB to update it."
+    : link && status.board === 0 ? "This badge runs a build for another board, and there are no updates for it here."
+    : !fw.file && !fw.list ? (fw.asked ? "The newest version couldn't be looked up. You can choose a file instead." : "Looking up the newest version…")
+    : !b ? "Choose which badge it is first: the wrong one's firmware shows two dark columns and a flickering row."
+    : fw.file && fw.file.board && fw.file.board !== b ? `That file is for the ${FW_BOARD_TEXT[fw.file.board]} badge.` : "";
+  btn.disabled = !!fw.busy || !!no; $("btnFwFile").disabled = !!fw.busy;
+  $("fwBar").hidden = !fw.busy; $("fwBar").firstElementChild.style.width = fw.part * 100 + "%";
+  $("fwWhy").textContent = fw.busy || [fw.msg, no || (fw.msg ? "" : (self ? "Pick the badge in the list that opens, and keep it plugged in."
+    : `First ${FW_BUTTON}. Then click this within 10 seconds, and pick the badge in the list.`) + " It takes about 10 seconds. Clips, clocks, messages and settings stay."
+    + (/Win/.test(navigator.platform) ? " Windows needs the WinUSB driver for the badge's bootloader first, installed with Zadig." : ""))].filter(Boolean).join(" ");
+}
+
+const BL = { IDENTIFY: 0xa1, END: 0xa2, KEY: 0xa3, ERASE: 0xa4, PROGRAM: 0xa5, VERIFY: 0xa6, READ_CONFIG: 0xa7 };
+const u32le = v => [v & 255, v >> 8 & 255, v >> 16 & 255, v >>> 24], hexOf = b => Array.from(b, v => v.toString(16).padStart(2, "0")).join(" ");
+async function blAsk(dev, what, cmd, payload, ms = 2000) {
+  const out = await withTimeout(dev.transferOut(2, Uint8Array.from([cmd, payload.length & 255, payload.length >> 8, ...payload])), ms, what);
+  if (out.status !== "ok") throw new Error(`${what}: ${out.status}`);
+  for (let old = 0; ; old++) {
+    const r = await withTimeout(dev.transferIn(2, 64), ms, what);
+    if (r.status !== "ok") throw new Error(`${what}: ${r.status}`);
+    const b = new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
+    if (cmd === BL.IDENTIFY && b[0] !== cmd && old < 3) continue;   // left over from a try that was cut off
+    if (b.length < 4 || b[0] !== cmd || b.length - 4 !== (b[2] | b[3] << 8)) throw new Error(`${what}: unexpected answer ${hexOf(b)}`);
+    if (b[1] !== 0 && b[1] !== 0x82) throw new Error(`${what}: error ${b[1].toString(16)}`);
+    return b.slice(4);
+  }
+}
+async function blMeet(dev) {
+  const id = await blAsk(dev, "asking which chip it is", BL.IDENTIFY, [0, 0, ...new TextEncoder().encode("MCU ISP & WCH.CN")]);
+  if (id[0] !== 0x82 || id[1] !== 0x16) throw new Error(`that's another chip (${hexOf(id)}), not the badge's CH582`);
+  const c = await blAsk(dev, "reading its settings", BL.READ_CONFIG, [0x1f, 0]), uid = c.slice(18, 26), w = i => uid[i] | uid[i + 1] << 8;
+  if (uid.length !== 8 || (w(0) + w(2) + w(4) & 0xffff) !== w(6)) throw new Error("its chip id doesn't add up: try again");
+  // 'wchisp config reset', part of the first install, leaves 4f here; factory badges have 45
+  if (c[10] !== 0x4f) throw new Error("this badge still has its factory settings. The first install needs wchisp or badgetool: see the guide");
+  // data goes over scrambled with a key made from the chip id
+  const sum = uid.reduce((a, b) => a + b & 255, 0), key = new Uint8Array(8).fill(sum);
+  key[7] = sum + id[0] & 255;
+  return key;
+}
+async function blKey(dev, key) {
+  const r = await blAsk(dev, "agreeing on the key", BL.KEY, new Array(30).fill(0));
+  if (r[0] !== key.reduce((a, b) => a + b & 255, 0)) throw new Error("the key doesn't match: try again");
+}
+async function blEach(dev, cmd, what, key, data, progress) {
+  for (let at = 0; at < data.length; at += 56) {
+    const part = data.subarray(at, at + 56), r = await blAsk(dev, `${what} at ${at}`, cmd, [...u32le(at), 0, ...part.map((v, i) => v ^ key[i & 7])]);
+    if (r[0] !== 0) throw new Error(`${what} at ${at}: ${cmd === BL.VERIFY ? "the badge has something else there" : "refused"}`);
+    progress(Math.min(at + 56, data.length) / data.length);
+  }
+}
+async function blFlash(dev, f) {
+  const say = (t, part) => { if (t !== fw.busy) { fw.busy = t; fw.part = part; fwShow(); } };
+  const show = (what, from, to) => p => say(`${what} ${Math.floor(p * 100)} %. Keep it plugged in.`, from + (to - from) * p);
+  const kb = Math.ceil(f.data.length / 4096) * 4;   // the flash is erased 4 KB at a time
+  if (kb * 1024 > FW_ROOM) throw new Error("it would reach the badge's messages");
+  const key = await blMeet(dev);
+  await blKey(dev, key);
+  say("Erasing the old firmware. Keep it plugged in.", .03); fw.hurt = true;
+  await blAsk(dev, "erasing", BL.ERASE, u32le(kb), 10000);
+  await sleep(1000);
+  await blKey(dev, key);
+  await blEach(dev, BL.PROGRAM, "writing", key, f.data, show("Writing", .05, .7));
+  const last = await blAsk(dev, "finishing the writing", BL.PROGRAM, [...u32le(f.data.length), 0]);   // an empty write ends it
+  if (last[0] !== 0) throw new Error("finishing the writing: refused");
+  await sleep(500);
+  await blKey(dev, key);
+  await blEach(dev, BL.VERIFY, "checking", key, f.data, show("Checking", .7, 1));
+  fw.hurt = false;
+  await blAsk(dev, "restarting", BL.END, [1]).catch(() => {});   // it may be gone before it answers
+}
+
+async function fwGo() {
+  if (fw.busy) return;
+  fw.msg = ""; fw.part = 0; fw.busy = "Getting the firmware ready…"; fwShow();
+  let asked = false, dev = null;
+  try {
+    const f = fw.file || await fwGet(fwBoardNow());
+    // From v46 it goes into the bootloader by itself. The list is opened right after,
+    // while the click still counts for the browser, and the badge turns up in it.
+    if (fwSelf()) {
+      const l = link;
+      if (live) await run("live off", liveOff).catch(() => {});
+      rebootPending = asked = true; stopLive();
+      await run(null, k => { if (k === l) return k.ng([CMD_MISC, 18, 71, 79]); }).catch(() => {});   // 'G' 'O'; it's gone before it answers
+      link = null; custom = false; status = {}; l.close();
+    }
+    fw.busy = "Pick the badge in the browser's list. It can take a few seconds to turn up."; refreshUi();
+    dev = (await navigator.usb.getDevices()).find(d => BOOT_IDS.some(i => i.vendorId === d.vendorId && i.productId === d.productId)) || await navigator.usb.requestDevice({ filters: BOOT_IDS });
+    fw.busy = "Connecting…"; fwShow();
+    await withTimeout(dev.open(), 3000, "opening it");
+    if (!dev.configuration) await dev.selectConfiguration(1);
+    await dev.claimInterface(0);
+    log(`flashing ${f.version}`, "badge");
+    await blFlash(dev, f);
+    fw.seen = f.version; fw.file = null; rebootPending = !!lastDev && lastDev.kind !== "ble";
+    if (rebootPending) setTimeout(() => { if (rebootPending && !link) { rebootPending = false; isLost = true; refreshUi(); } }, 40000);
+    fw.msg = `Done: ${f.version} is on the badge, every byte checked, and it's restarting. If it stays dark, short C3 briefly without holding a button.`;
+    log(`${f.version} flashed and checked`, "badge");
+  } catch (e) {
+    const why = e.message.replace(/\.$/, ""), none = !dev && e.name === "NotFoundError";
+    rebootPending = false; if (asked) isLost = true;
+    fw.msg = fw.hurt ? `Stopped halfway${none ? "" : ": " + why}. The badge may have no working firmware now, but its bootloader is untouched. Click the button to try again; if the badge isn't in the list, power it up with the button nearest USB held.`
+      : none ? "No badge was picked, and nothing was changed." + (asked ? " It starts again by itself in a moment; if it stays dark, short C3 briefly." : ` If the list was empty, ${FW_BUTTON}, and try again.`)
+      : `Nothing was changed on the badge: ${why}.`;
+    log("firmware: " + (none ? "no badge was picked" : why), "badge");
+  } finally {
+    if (dev) await withTimeout(dev.close(), 1000, "closing").catch(() => {});
+    fw.busy = ""; refreshUi();
+  }
+}
+$("btnFw").onclick = fwGo;
+$("btnFwFile").onclick = () => $("fwFile").click();
+$("fwFile").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f || fw.busy) return;
+  fw.msg = "";
+  try { fw.file = fwCheck(new Uint8Array(await f.arrayBuffer()), f.name); if (fw.file.board == null) fw.msg = "This file doesn't say which badge it's for: make sure it's the right one."; }
+  catch (err) { fw.file = null; fw.msg = `${f.name}: ${err.message}.`; }
+  fwShow();
+};
+document.querySelectorAll("#fwBoard button").forEach(b => b.onclick = () => { fw.board = +b.dataset.v; fwShow(); });
+addEventListener("beforeunload", e => { if (fw.busy && (fw.part || fw.hurt)) e.preventDefault(); });
+
 // ---------------------------------------------------------------- UI: status + settings
 
 function stat(label, value) { return `<div class="stat"><b>${value}</b><span>${label}</span></div>`; }
@@ -1528,6 +1732,7 @@ function refreshUi() {
   if (!link && lib) libShow(null);
   libState();
   refreshUploads();
+  fwShow();
   $("pinIn").disabled = !pinOk;
   $("pinHint").textContent = !link || pinOk ? "(USB only)"
     : onUsb(link) ? "(needs firmware 1.4.0)" : "(change it over USB)";
@@ -3748,6 +3953,7 @@ function showTab(name) {
   store.set("tab", name);
   if (curTab !== name) delete notes[curTab];
   curTab = name; noteShow();
+  if (name === "badge") fwLook();
   libPreview(KIND_CLIP); libPreview(KIND_CLOCK);
 }
 TABS.forEach((b, i) => {

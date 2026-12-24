@@ -373,7 +373,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v44`: the web app shows it on
+The badge reports its version as `4bit-fw v46`: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge. Builds before v44 all say
 `v0.1-toolkit-1.7.1`, the upstream version and the toolkit release this
@@ -381,7 +381,24 @@ branch is based on.
 
 ## Flash
 
-The first time (over factory firmware): power the badge up from nothing with
+**Updating a badge that already has this firmware:** open the
+[web app](https://johsoderi.github.io/badgemagic-firmware/) in Chrome, Edge or
+Brave on a computer, connect over USB, and on the **Badge** tab click
+**Update**. Pick the badge in the list that opens and keep it plugged in for
+the 10 seconds it takes. Clips, clocks, messages and settings stay. It checks
+every byte, and can be tried again if it is interrupted. A badge with a version
+before v46 can't restart into its bootloader by itself: hold the button nearest
+USB for 2-3 s first, until a single pixel is lit. **From a file…** flashes a
+build of your own.
+
+Windows needs the WinUSB driver for the bootloader (4348:55e0), which
+[Zadig](https://zadig.akeo.ie/) installs; Linux needs a udev rule that lets you
+open it.
+
+With wchisp instead: `badgetool.py bootloader` (from v46) or the button, then
+`wchisp flash build/badgemagic-ch582.bin`.
+
+**The first time** (over factory firmware): power the badge up from nothing with
 the button nearest USB held, by unplugging the battery or briefly shorting C3,
 then within ~10 s:
 
@@ -434,6 +451,10 @@ toolkit's web panel (`web/panel.src.html`), extended for this branch:
 - My Clocks: the same for the clocks. **New clock** opens the sprite editor with
   the built-in one to start from
 - sending keeps the texts on the badge, in the same format badgetool uses
+- **Update** on the Badge tab: [flashes the newest firmware](#flash), or a file
+
+`python web/firmware.py usbc.bin microusb.bin` puts a new build in
+`docs/firmware`, where that button gets it.
 
 `python web/build.py` builds `web/index.html` (and `docs/index.html`, which
 GitHub Pages serves) with the fonts taken from `tools/badgetool.py`, so both

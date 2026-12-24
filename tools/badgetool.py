@@ -15,6 +15,7 @@ Run without arguments for an interactive menu, or use a command:
   python badgetool.py charging-screen 0-60      seconds it shows at boot, 0 = boot straight to the slots
   python badgetool.py security on|off           on = Bluetooth devices must pair with the PIN (USB only)
   python badgetool.py pin [123456|random]       show / set the pairing PIN (USB only)
+  python badgetool.py bootloader                restart into the bootloader (v46, USB only)
   python badgetool.py forget-bonds              remove every paired device (USB only)
   python badgetool.py pair --ble                pair this PC with a badge (Windows); unpair undoes it
   python badgetool.py link [fast|default|saver]  show / set the Bluetooth link; --interval --adv --tx ...
@@ -84,6 +85,7 @@ MISC_SPLASH, MISC_BRIGHTNESS, MISC_TIME, MISC_BATTERY, MISC_STATUS, MISC_CHARGIN
 MISC_SECURITY, MISC_PIN, MISC_FORGET_BONDS = 6, 7, 8  # firmware 1.4.0, USB only
 MISC_SLOT = 9  # firmware 1.5.0: show slot N / which slots are filled
 MISC_LINK = 10  # firmware 1.7.0: Bluetooth link settings
+MISC_BOOTLOADER = 18  # v46: restart into the bootloader, USB only
 MISC_OVERLAY = 12  # demos firmware: text/clock drawn over the demos and clips
 # Bluetooth units: intervals 1.25 ms, timeout 10 ms, advertising 0.625 ms
 LINK_FIELDS = ("conn_min", "conn_max", "latency", "timeout", "adv_min", "adv_max", "tx_dbm")
@@ -445,9 +447,11 @@ def parse_status(r):
     y = struct.unpack_from("<H", r, 30)[0]
     layout = r[3]
     return {
-        "firmware": r[44:63 if layout >= 2 else 64].split(b"\0")[0].decode(errors="replace"),
+        "firmware": r[44:62 if layout >= 3 else 63 if layout >= 2 else 64].split(b"\0")[0].decode(errors="replace"),
         # layout 2 (firmware 1.3.0) added it; None = firmware too old to have the setting
         "charging_screen_s": r[63] if layout >= 2 else None,
+        # layout 3 (v45): which board the firmware is built for
+        "board": {1: "USB-C", 2: "micro-USB"}.get(r[62], "other") if layout >= 3 else None,
         "ble_always_on": bool(r[4]),
         "brightness": r[5],
         "splash_ms": struct.unpack_from("<H", r, 6)[0],
@@ -3112,6 +3116,20 @@ def cmd_pin(a):
         print("note: security is off, so the PIN isn't asked for ('badgetool.py security on')")
 
 
+def cmd_bootloader(a):
+    """Restart into the chip's own bootloader, for flashing (firmware v46, USB only)."""
+    b = open_one(a)
+    v = re.match(r"4bit-fw v(\d+)", b.status()["firmware"])
+    if isinstance(b, BleBadge) or not v or int(v[1]) < 46:
+        sys.exit("this needs a USB connection and firmware v46: hold the button nearest USB "
+                 "for 2-3 s instead, until a single pixel is lit")
+    try:
+        b.ng(bytes([CMD_MISC, MISC_BOOTLOADER]) + b"GO")
+    except Exception:
+        pass            # it is gone before it answers
+    print("the badge is restarting into its bootloader; it goes on by itself if nothing flashes it")
+
+
 def cmd_forget(a):
     b = open_usb_pin(a)
     b.ng(bytes([CMD_MISC, MISC_FORGET_BONDS]))
@@ -4177,6 +4195,7 @@ def main():
     s.add_argument("state", choices=["on", "off"]); s.set_defaults(f=cmd_security)
     s = sub.add_parser("pin", help="show or set the 6-digit pairing PIN (USB only)")
     s.add_argument("pin", nargs="?", metavar="NNNNNN|random"); s.set_defaults(f=cmd_pin)
+    sub.add_parser("bootloader", help="restart into the bootloader, ready for wchisp (v46, USB only)").set_defaults(f=cmd_bootloader)
     sub.add_parser("forget-bonds", help="remove every device paired with the badge (USB only)").set_defaults(f=cmd_forget)
     sub.add_parser("pair", help="pair this PC with a badge over Bluetooth (Windows)").set_defaults(f=cmd_pair)
     sub.add_parser("unpair", help="remove this PC's pairing with a badge (Windows)").set_defaults(f=cmd_unpair)

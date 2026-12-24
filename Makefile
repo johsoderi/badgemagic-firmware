@@ -21,8 +21,8 @@ OPT = -Os
 # Get current version
 #######################################
 # What the badge reports (status over USB and Bluetooth, the web app): count it
-# up for every build that goes onto a badge. At most 19 characters are shown.
-FW_BUILD = 44
+# up for every build that goes onto a badge. At most 18 characters are shown.
+FW_BUILD = 46
 VERSION = 4bit-fw v$(FW_BUILD)
 # The upstream version this is based on (with badgemagic-toolkit 1.7.1). It's in
 # the USB serial number, which stays the same from build to build: browsers
@@ -104,6 +104,7 @@ src/demos.c \
 src/rtc.c \
 src/fontmini.c \
 src/userclip.c \
+src/bootloader.c \
 src/textstore.c \
 
 # Aux buttons (KEY3/KEY4) only exist on 4-key hardware
