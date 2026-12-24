@@ -79,7 +79,8 @@ button.busy:disabled { opacity: 1; }
 #spritePad, .ledShow { width: 420px; max-width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px; margin: 8px auto; }
 #spritePad.side, .ledShow.side { width: auto; height: 420px; aspect-ratio: 11 / 44; margin: 8px auto; }
 #spritePal { display: flex; flex-wrap: wrap; gap: 6px; }
-#spritePal .spr { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 6px;
+#spritePal { max-height: 260px; overflow: auto; }
+#spritePal .spr { font: inherit; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 6px;
   border: 1px solid var(--line); border-radius: 8px; background: #1c1f25; cursor: pointer; font-size: 11px; color: var(--dim); }
 #spritePal .spr:hover { border-color: var(--accent); }
 #spritePal canvas { image-rendering: pixelated; }
@@ -109,10 +110,19 @@ button.busy:disabled { opacity: 1; }
 .repoItem canvas.side { width: auto; height: 240px; margin: 0 auto; }
 .repoItem b { overflow-wrap: anywhere; }
 #repoSkipped { overflow-wrap: anywhere; white-space: pre-line; }
-.sprField { display: inline-flex; gap: 4px; align-items: center; }
-.sprField input { width: 92px; }
-.sprField.target input { border-color: var(--accent); }
-#sprScript { width: 260px; }
+.scriptBox { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 10px; }
+.scriptEd { display: flex; height: 440px; border: 1px solid var(--line); border-radius: 8px; background: #120f10; overflow: hidden; min-width: 0; }
+.scriptEd:focus-within { border-color: var(--accent); }
+.scriptEd, .scriptEd textarea { font: 13px/20px ui-monospace, Menlo, Consolas, monospace; }
+#sprLines { flex: none; min-width: 34px; padding: 8px 6px 24px 0; text-align: right; color: var(--dim); overflow: hidden; user-select: none; opacity: .7; }
+#sprLines i { display: block; font-style: normal; padding: 0 4px; } #sprLines i.bad { background: var(--accent); color: #fff; border-radius: 4px; }
+#sprScript { flex: 1; min-width: 0; border: 0; outline: 0; resize: none; background: none; color: var(--text); padding: 8px 8px 8px 4px; white-space: pre; overflow: auto; tab-size: 4; }
+.scriptShow { min-width: 0; } #sprEvents button { padding: 4px 10px; font-size: 13px; }
+@media (min-width: 720px) { .scriptBox.side { grid-template-columns: minmax(0, 1fr) 230px; } .scriptBox.side .scriptEd { height: 560px; } }
+#sprHint { margin: 10px 0 0; } #sprHint.bad { color: var(--accent); }
+.cliprow .grp[hidden] { display: none; }
+input[type=time] { font: inherit; color: var(--text); color-scheme: dark; background: #20232a; border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px; }
+#sprHelp code { white-space: nowrap; } #sprHelp td:first-child { width: 34%; }
 #pad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px;
   touch-action: none; cursor: crosshair; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; } .stats[hidden] { display: none; }
@@ -310,40 +320,38 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
     <div class="row" style="margin-bottom:8px">
       <h2 class="grow" style="margin:0" id="clocksTitle">New clock</h2>
       <button id="btnClockBack">Back to the list</button>
-      <button id="btnSprOver" title="drop these settings and start from the built-in clock's">Start over</button>
-      <button id="btnSprFile">Sprite sheet…</button>
-      <input type="file" id="sprFile" accept="image/png,image/gif,image/webp,image/bmp" hidden>
+      <button id="btnSprOver" title="drop this and start from Cheezy, the built-in clock">Start over</button>
+      <button id="btnSprFile" title="one or more pictures">Sprites…</button>
+      <input type="file" id="sprFile" accept="image/png,image/gif,image/webp,image/bmp" multiple hidden>
       <span class="why" id="sprWhy"></span>
       <button id="btnSprSend" class="primary" disabled>Upload to My Clocks</button>
     </div>
     <div id="spritePal"></div>
     <div class="cliprow">
-      <span class="sprField target" data-f="run">run <input type="text" id="sprRun" placeholder="0,1,2,1"></span>
-      <span class="sprField" data-f="jump">jump <input type="text" id="sprJump" placeholder="like run"></span>
-      <span class="sprField" data-f="stand">stand <input type="text" id="sprStand" placeholder="like run"></span>
-      <span class="sprField" data-f="crouch">crouch <input type="text" id="sprCrouch" placeholder="none"></span>
-      <span class="sprField" data-f="halt">halt <input type="text" id="sprHalt" placeholder="none"></span>
+      <span class="grp" title="how the picture is taken apart">sprites <select id="sprSplit"><option value="">found by themselves</option><option value="tile">in even tiles of</option><option value="whole">one per picture</option></select></span>
+      <span class="grp" id="sprTileBox"><input type="text" id="sprTile" value="11x11" aria-label="tile size, width x height in pixels" style="width:72px"> px</span>
+      <span class="grp" id="sprGapBox" title="parts closer than this belong to one sprite">gap <input type="number" id="sprGap" min="0" max="20" value="3"></span>
+      <span class="grp" title="pixels in the picture per sprite pixel">scale <input type="number" id="sprScale" min="1" max="32" placeholder="auto"></span>
     </div>
-    <div class="cliprow">
-      <span class="grp">script <input type="text" id="sprScript" placeholder="run 3s; jump"></span>
-      <span class="grp">fps <input type="number" id="sprFps" min="1" max="50" value="10"></span>
-      <span class="grp">jump takes <input type="number" id="sprJumpTime" min="0.1" step="0.1" value="0.8"> s</span>
-      <span class="grp">jump height <input type="number" id="sprJumpH" min="0" max="44" placeholder="auto"> px</span>
+    <div class="scriptBox">
+      <div class="scriptEd"><div id="sprLines" aria-hidden="true"></div>
+        <textarea id="sprScript" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="the script" aria-describedby="sprHint"></textarea></div>
+      <div class="scriptShow">
+        <canvas id="spritePad" width="880" height="220"></canvas>
+        <div class="cliprow"><span class="grp">time <input type="time" id="sprAt" step="1" title="the preview goes on from here"></span>
+          <span class="grp">speed <select id="sprSpeed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.2">⅕×</option></select></span>
+          <button id="btnSprNow" title="back to the time it is">Now</button></div>
+        <div class="cliprow" id="sprEvents"></div>
+        <div class="hint" id="sprNow" role="status"></div>
+      </div>
     </div>
-    <div class="cliprow">
-      <span class="grp" title="off: the script loops at its own length. Every N s: the loop is made exactly N s long (the run before the first jump is stretched) and the jump takes off on the clock's multiples of N">loop on the clock
-        <select id="sprSync"><option value="0">off: loop at the script's own length</option></select></span>
-    </div>
+    <p id="sprHint" role="status">Pick a sprite sheet: sprites on a plain or transparent background, or an animated GIF (one sprite a frame).</p>
     <div class="cliprow">
       <span class="grp">rotate <select id="sprRot"><option>0</option><option>90</option><option>180</option><option>270</option></select></span>
-      <label class="chk grp"><input type="checkbox" id="sprFlip">flip</label>
-      <span class="grp">sprite x <input type="number" id="sprX" min="-44" max="44" value="0"></span>
       <span class="grp">ground <input type="number" id="sprGround" min="0" max="5" value="0"></span>
       <label class="chk grp"><input type="checkbox" id="sprInvert">invert</label>
       <label class="chk grp"><input type="checkbox" id="sprNegative">negative</label>
       <label class="chk grp" title="the sheet's shades spread evenly from dark to bright: for sheets with a few close shades (two light greys, say)"><input type="checkbox" id="sprEven">even shades</label>
-      <span class="grp" title="parts closer than this belong to one sprite">sheet gap <input type="number" id="sprGap" min="0" max="20" value="3"></span>
-      <span class="grp" title="sheet pixels per sprite pixel">sheet scale <input type="number" id="sprScale" min="1" max="32" placeholder="auto"></span>
     </div>
     <div class="cliprow">
       <label class="chk grp" title="without a clock it's a clip, and goes to My Clips"><input type="checkbox" id="sprClock">clock behind it</label>
@@ -353,14 +361,41 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <span class="grp">clock gap <input type="number" id="sprClockGap" min="0" max="10" value="1"></span>
       <span class="grp">clock x <input type="number" id="sprClockX" min="-20" max="20" value="0"></span>
     </div>
-    <canvas id="spritePad" width="880" height="220"></canvas>
-    <div class="cliprow">
-      <span class="grp">name <input type="text" id="sprName" maxlength="11" placeholder="menu name"></span>
-      <span class="grow" id="sprHint">Pick a sprite sheet: sprites on a plain or transparent background, or an animated GIF (one sprite a frame).</span>
-    </div>
+    <div class="cliprow"><span class="grp">name <input type="text" id="sprName" maxlength="11" placeholder="menu name"></span></div>
+    <details class="linkbox howto" id="sprHelp">
+      <summary>How a script works <span class="hint">Every word there is</span></summary>
+      <p>A script says which sprite shows and how it moves, and when. The numbers are sprites: click one above to put its number in. Anything after <code>#</code> is a note to yourself. In a new clock, Cheezy's script is there as an example.</p>
+      <table>
+        <tr><th colspan="2">When</th></tr>
+        <tr><td><code>always</code></td><td>What goes on the rest of the time.</td></tr>
+        <tr><td><code>every 10s</code></td><td>On :00, :10, :20 … Any time goes: <code>60s</code>, <code>5m</code>, <code>1h</code>. <code>every 10s after 5s</code> is on :05, :15 …</td></tr>
+        <tr><td><code>at 13:37</code></td><td>Once a day.</td></tr>
+        <tr><td><code>on press</code></td><td>When the bottom button is pressed. In such a clock it no longer turns the overlay on, and the overlay isn't shown.</td></tr>
+        <tr><td><code>chance 30%</code></td><td>After any of these: only that often.</td></tr>
+        <tr><td><code>pick</code></td><td>After any of these: one of several, at random. Each starts with a dash and a name, <code>- wave</code>, with its lines under it.</td></tr>
+        <tr><td colspan="2">When two fall together, <code>at</code> wins over <code>every</code>, and a longer interval over a shorter one. <code>priority 5</code> after them changes that: the highest number wins. The button comes last: a press while something else is on does nothing.</td></tr>
+        <tr><th colspan="2">The lines under it: a time, then what happens</th></tr>
+        <tr><td><code>-1.00</code></td><td>Seconds from the time above it: this is one second before. Under <code>always</code> you can leave it out.</td></tr>
+        <tr><td><code>3</code></td><td>Shows sprite 3, until another one.</td></tr>
+        <tr><td><code>5 6 7 6 120ms</code></td><td>Shows them in turn, 120 ms each, over and over. With <code>once</code> after it, it stops on the last. <code>10-15</code> is 10 to 15.</td></tr>
+        <tr><td><code>hop 5px 0.6s</code></td><td>Up in an arc and back down, 0.6 s in all.</td></tr>
+        <tr><td><code>up 5px 0.3s</code></td><td>Slower and slower, and it stays up there. <code>down</code> goes faster and faster. With <code>steady</code> after it: at an even speed.</td></tr>
+        <tr><td><code>left</code>, <code>right</code></td><td>The same sideways, at an even speed. Without a time, it's there at once.</td></tr>
+        <tr><td><code>move 3px 2px 1s</code></td><td>Right and up at the same time; <code>-3px</code> is left, or down.</td></tr>
+        <tr><td><code>flip</code>, <code>flip off</code></td><td>Mirrored, and back.</td></tr>
+        <tr><td><code>hide</code>, <code>show</code></td><td>Out of sight, and back.</td></tr>
+        <tr><td><code>clock hide</code></td><td>The digits: <code>clock</code> before <code>hide</code>, <code>show</code> or any movement.</td></tr>
+        <tr><td><code>end</code></td><td>Back to <code>always</code>. Under <code>always</code>: start it over. Movements add up until then.</td></tr>
+        <tr><th colspan="2">Names of your own</th></tr>
+        <tr><td><code>run = 5 6 7 6</code></td><td>Then <code>run 120ms</code> shows them.</td></tr>
+        <tr><td><code>shake = left 1px 0.05s, right 1px 0.05s</code></td><td>Movements one after another. Then <code>shake</code> does them.</td></tr>
+        <tr><th colspan="2">More than one character, up to four</th></tr>
+        <tr><td><code>character cheese</code></td><td>What follows is about this one, up to the next <code>character</code>. The last one is in front. The same event line in two of them happens to both.</td></tr>
+        <tr><td><code>x 3</code>, <code>y 2</code>, <code>flip</code></td><td>Right under it, before <code>always</code>: where it stands (from the middle, and up from the ground), and which way it looks.</td></tr>
+      </table>
+    </details>
     <div class="cliprow"><code class="hint" id="sprCli"></code></div>
-    <p class="hint">Click a sprite to add its number to the field with the red edge (click a field to choose it). The script loops at its own length, in steps <code>run</code>, <code>jump</code>, <code>stand</code>, <code>crouch</code> and <code>halt</code> (a skid, 0.5 s unless it says): <code>run 2s; halt; crouch 1s; jump</code>. With <b>loop on the clock</b> set, the loop is exactly that long instead: the run before the first jump is stretched to fill it, so <code>run 1s; stand 1s; crouch 1s; jump</code> every 10 s runs until 2 s are left, stands, crouches and jumps on the ten. Rotate 90 turns it for a badge held on its side, for sprites taller than 11 px. Loop on the clock: the first jump takes off on the seconds it says (the badge needs to know the time). Like <code>badgetool.py sprite</code> and <code>clock</code>.</p>
-    <p class="hint">With <b>clock behind it</b> off it's a clip, and goes to My Clips. One on the badge with the same name is replaced. The badge keeps the settings and the sprites they use along with the animation, so it can be read back and changed. A <b>?</b> is a sprite of the sheet that isn't on the badge: open the sheet to use it.</p>
+    <p class="hint">With <b>clock behind it</b> off it's a clip, and goes to My Clips. One on the badge with the same name is replaced. Rotate 90 or 270 is for a badge held on its side, for sprites taller than 11 px. The badge keeps the script and the sprites it uses, so it can be read back and changed. A <b>?</b> is a sprite of the sheet that isn't on the badge: open the sheet to use it.</p>
     </div>
   </section>
   </div>
@@ -456,7 +491,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
           <tr><td>Press</td><td>Up</td><td>Down</td></tr>
           <tr><td>Hold</td><td><b>Open</b> what &gt; points at</td><td>Back to the main menu</td></tr>
           <tr><th colspan="3">While something plays</th></tr>
-          <tr><td>Press</td><td><b>Menu</b></td><td>Next message; in demos, clips and clocks: overlay on or off</td></tr>
+          <tr><td>Press</td><td><b>Menu</b></td><td>Next message; in demos, clips and clocks: overlay on or off, or what the clock does on a press</td></tr>
           <tr><td>Hold</td><td>Brightness, 4 levels</td><td>Switch off</td></tr>
         </table>
         <p class="hint">Hold means half a second. The top button switches the badge on again. Holding both buttons for a second switches it off from anywhere, games too.</p>
@@ -2896,7 +2931,9 @@ function clipFileParse(text) {
   if (![0, 90, 180, 270].includes(rot) || side !== !!(rot % 180)) throw new Error("its orientation doesn't make sense");
   const levels = frames >= 1 && frames <= 65535 && ms >= 10 && ms <= 2000 ? clipDecode(data.subarray(0, Math.max(0, len - extra - src)), frames) : null;
   if (!levels) throw new Error("its frames are damaged");
-  return { data, frames, ms, name: name[1].slice(0, 11) || "Clip", extra, src, kind, rot, levels };
+  const more = data.subarray(len - extra - src, len - src), script = more[0] === 2;   // else frames, like before firmware v49
+  if (script && !scriptCheck(more)) throw new Error("its script is damaged");
+  return { data, frames, ms, name: name[1].slice(0, 11) || "Clip", extra, src, kind, rot, levels, script };
 }
 // the frames, or null when the bytes aren't exactly that many
 function clipDecode(data, frames) {
@@ -2942,9 +2979,7 @@ function clipClock(e) {
 async function clipToText(l, h, progress) {
   const data = await clipRead(l, h.id, 0, h.len, progress);
   if (crc32(data) !== h.crc) throw new Error(`"${h.name}" didn't come across right, try again`);
-  let rot = h.rot;
-  if (h.src && !rot) rot = spriteSrcParse(data.subarray(h.len - h.src)).conf.rotate;   // from before firmware v42: its settings know
-  return clipFileText({ ...h, data, rot });
+  return clipFileText({ ...h, data });
 }
 // Export and Copy: btn shows how far it is
 async function clipExport(btn, h, copy) {
@@ -3005,17 +3040,17 @@ function libRow(c) {
   const row = document.createElement("div"), nm = document.createElement("button"), what = document.createElement("span");
   row.className = "libRow"; row.dataset.id = c.id; nm.className = "libName"; nm.textContent = c.name; nm.title = `show "${c.name}"`; what.className = "hint grow";
   what.textContent = c.kind === KIND_CLOCK ? (own ? `${clipBlocks(c.len) * 4} KB` : "built in")
-    : `${(c.frames * c.ms / 1000).toFixed(1)} s, ${Math.round(1000 / c.ms)} fps, ${sp ? clipBlocks(c.len) * 4 + " KB" : c.len + " bytes"}`;
+    : (c.src && c.frames === 1 ? "script, " : `${(c.frames * c.ms / 1000).toFixed(1)} s, ${Math.round(1000 / c.ms)} fps, `) + `${sp ? clipBlocks(c.len) * 4 + " KB" : c.len + " bytes"}`;
   row.append(nm, what);
   if (sp) row.onclick = e => { if (e.target === nm || !e.target.closest("button")) libSelect(c.kind, c.id); };
-  const btn = (label, title, fn) => { const b = document.createElement("button"); b.textContent = label; b.title = title; b.onclick = fn; row.append(b); return b; };
+  const btn = (label, title, fn) => { const b = document.createElement("button"); b.textContent = label; b.title = title; b.onclick = fn; row.append(b); return b; }, old = c.src && c.frames > 1;
   const exp = (label, title, copy) => { btn(label, title, e => clipExport(e.target, c, copy)); };
   if (sp) { exp("Export", `save "${c.name}" as a clip file (.h)`, false); exp("Copy", `copy "${c.name}" as clip file text, to paste into Pastebin, say`, true); }
   if (sp && c.kind === KIND_CLIP) btn("Edit", `change the name of "${c.name}"`, () => libRename(row, c));
-  if (c.src) btn(c.kind === KIND_CLIP ? "Edit sprites" : "Edit", "load its settings and sprites into the editor", () => {
+  if (c.src) btn(c.kind === KIND_CLIP ? "Edit script" : "Edit", old ? "from before scripts (firmware v49): it plays, but can't be changed" : "load its script and sprites into the editor", () => {
     if (sprDirty && !confirm("The clock you were making wasn't uploaded. Drop it, and edit this one?")) return;
     run("clip", async l => { await sprFromBadge(l, c); showTab("clocks"); editOpen(KIND_CLOCK, `Edit "${c.name}"`); });
-  });
+  }).disabled = !!old;
   const rm = btn("Remove", own ? `remove "${c.name}" from the badge` : `"${c.name}" is built in, it stays`, () => {
     if (uploading || !confirm(`Remove "${c.name}" from the badge?`)) return;
     run("clip", async l => {
@@ -3117,9 +3152,7 @@ function libPreview(kind) {
     });
     const end = c.len - c.src, extra = data.subarray(end - c.extra, end), frames = crc32(data) === c.crc && clipDecode(data.subarray(0, end - c.extra), c.frames);
     if (!frames) throw new Error("it didn't come across right");
-    let rot = c.rot;
-    if (c.src && !rot) rot = spriteSrcParse(data.subarray(end)).conf.rotate;   // from before firmware v42
-    mine.play = { frames, ms: c.ms, sync: extra.length >= 8 && extra[0] === 1 ? extra[7] : 0, draw: clipClock(extra), rot };
+    mine.play = clipPlay(frames, c, extra);
     libPlays.set(key, mine.play);
     if (libNow[kind] === mine) { cv.hidden = false; hint(""); }
   }).catch(e => {
@@ -3313,6 +3346,8 @@ const uploadLabel = kind => kind === KIND_CLOCK ? "Upload to My Clocks" : "Uploa
 const sprKind = () => $("sprClock").checked && !(lib && !lib.space) ? KIND_CLOCK : KIND_CLIP;
 const sprNameDef = () => sprKind() === KIND_CLOCK ? "Clock" : "Sprite";
 const clipNameNow = () => $("clipName").value.trim() || "Clip", sprNameNow = () => $("sprName").value.trim() || sprNameDef();
+// firmware v49 plays scripts
+const scriptsOk = () => !lib || !!lib.space && lib.space.version >= 4, NO_SCRIPTS = "scripts need firmware v49: update it on the Badge tab";
 function uploadWhy(btn) {
   if (!link) return isLost || reconnecting ? "the badge is gone: reconnecting" : "connect the badge first";
   if (!custom) return NOT_CUSTOM;
@@ -3323,6 +3358,7 @@ function uploadWhy(btn) {
     return noRoom(clip.bytes, clipNameNow(), KIND_CLIP);
   }
   if (!sprites.length) return "pick a sprite sheet";
+  if (!scriptsOk()) return NO_SCRIPTS;
   if (!sprClip) return "see the message below";
   if (sprKind() === KIND_CLOCK && lib && lib.clocks.some(c => !c.id && c.name === sprNameNow())) return `"${sprNameNow()}" is the built-in one: give yours another name`;
   return noRoom(sprClip.bytes, sprNameNow(), sprKind());
@@ -3379,10 +3415,8 @@ $("btnClipBack").onclick = () => editClose(KIND_CLIP);
 clipDraw(null);
 
 // ---------------------------------------------------------------- sprites
-// Ported from badgetool.py sprite: find the sprites in a sheet (or the frames of
-// an animated GIF), animate them with a script (run, jump, stand), optionally a
-// live clock behind them and the loop locked to the clock, and upload it all as
-// the badge's clip.
+// Sprites from a sheet (or the frames of an animated GIF), played by the badge from a
+// script, optionally with a live clock behind them. As badgetool.py sprite and clock.
 
 // a picture -> [{ data (RGBA), w, h }], one per frame
 async function sheetImages(file) {
@@ -3412,8 +3446,9 @@ async function sheetImages(file) {
 }
 
 // as badgetool.py sprite_sheet(): -> [grid], a grid being rows of perceived
-// brightness 0..1, null = background, at the sprites' own pixel size
-function spriteSheet(sheets, gap, scale) {
+// brightness 0..1, null = background, at the sprites' own pixel size. tile: [w, h], cut it up
+// in even tiles instead, the empty ones left out
+function spriteSheet(sheets, gap, scale, tile = null) {
   const found = [];
   sheets.forEach((im, si) => {
     const { data: d, w, h } = im, P = (x, y) => (y * w + x) * 4;
@@ -3432,6 +3467,29 @@ function spriteSheet(sheets, gap, scale) {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const p = P(x, y);
       mask[y * w + x] = d[p + 3] >= 128 && (!bg || Math.abs(d[p] - bg[0]) + Math.abs(d[p + 1] - bg[1]) + Math.abs(d[p + 2] - bg[2]) > 48) ? 1 : 0;
+    }
+    const lightBg = bg && (bg[0] + bg[1] + bg[2]) / 3 > 127;
+    const cut = (bx0, by0, bw, bh, k) => {
+      const grid = [];
+      for (let gy = 0; gy < Math.floor(bh / k); gy++) {
+        const row = [];
+        for (let gx = 0; gx < Math.floor(bw / k); gx++) {
+          const x = bx0 + gx * k + (k >> 1), y = by0 + gy * k + (k >> 1);
+          if (!mask[y * w + x]) { row.push(null); continue; }
+          const p = P(x, y), lum = (0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2]) / 255;
+          row.push(Math.floor((lightBg ? 1 - lum : lum) * 255 + 0.5) / 255);   // in 1/255ths, so the badge can keep them exactly
+        }
+        grid.push(row);
+      }
+      return grid;
+    };
+    if (tile) {
+      const [tw, th] = tile;
+      for (let ty = 0; ty < Math.floor(h / th); ty++) for (let tx = 0; tx < Math.floor(w / tw); tx++) {
+        const grid = cut(tx * tw, ty * th, tw, th, scale || 1);
+        if (grid.some(r => r.some(v => v !== null))) found.push({ si, x: tx * tw, y: ty * 8, grid });
+      }
+      return;
     }
     const seen = new Uint8Array(w * h), boxes = [];
     for (let y0 = 0; y0 < h; y0++) for (let x0 = 0; x0 < w; x0++) {
@@ -3459,7 +3517,6 @@ function spriteSheet(sheets, gap, scale) {
         }
       }
     }
-    const lightBg = bg && (bg[0] + bg[1] + bg[2]) / 3 > 127;
     const same = (a, b) => d[a] === d[b] && d[a + 1] === d[b + 1] && d[a + 2] === d[b + 2] && d[a + 3] === d[b + 3];
     // the size of one sprite pixel in an enlarged sheet
     const spriteScale = (x0, y0, bw, bh) => {
@@ -3478,18 +3535,8 @@ function spriteSheet(sheets, gap, scale) {
       return 1;
     };
     for (const [bx0, by0, bx1, by1] of boxes) {
-      const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1, k = scale || spriteScale(bx0, by0, bw, bh), grid = [];
-      for (let gy = 0; gy < Math.floor(bh / k); gy++) {
-        const row = [];
-        for (let gx = 0; gx < Math.floor(bw / k); gx++) {
-          const x = bx0 + gx * k + (k >> 1), y = by0 + gy * k + (k >> 1);
-          if (!mask[y * w + x]) { row.push(null); continue; }
-          const p = P(x, y), lum = (0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2]) / 255;
-          row.push(Math.floor((lightBg ? 1 - lum : lum) * 255 + 0.5) / 255);   // in 1/255ths, so the badge can keep them exactly
-        }
-        grid.push(row);
-      }
-      found.push({ si, x: bx0, y: by0, grid });
+      const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1;
+      found.push({ si, x: bx0, y: by0, grid: cut(bx0, by0, bw, bh, scale || spriteScale(bx0, by0, bw, bh)) });
     }
   });
   // reading order: by sheet, then rows (by top), then left to right
@@ -3499,46 +3546,466 @@ function spriteSheet(sheets, gap, scale) {
 
 // as badgetool.py sprite_palette(): every shade the sheet uses, dark to bright
 const spritePalette = sprites => [...new Set(sprites.flatMap(g => g ? g.flatMap(r => r.filter(v => v != null)) : []))].sort((a, b) => a - b);
-// as badgetool.py sprite_even_shades(): the shades (vals: the whole sheet's), spread evenly 0..1 by order
-function spriteEvenShades(sprites, vals) {
-  if (vals.length < 2) return sprites;
-  const to = new Map(vals.map((v, i) => [v, i / (vals.length - 1)]));
-  return sprites.map(g => g && g.map(r => r.map(v => v == null ? null : to.get(v))));
+// ---------------------------------------------------------------- scripts
+// What the sprites do, as text. The badge plays the compiled bytes: src/script.h
+// describes them, 4BIT_FW.md explains the language. Compiled as badgetool.py does
+// (class _Script, script_pack()): the same bytes, the same messages.
+const DAY = 86400000, SCR_SHOW = 0, SCR_MOVE = 1, SCR_FLIP = 2, SCR_HIDE = 3, SCR_STEADY = 0, SCR_UP = 1, SCR_DOWN = 2, SCR_HOP = 3;
+const SCRIPT_CHARS = 4, SCRIPT_UNITS = { ms: 1, s: 1000, m: 60000, h: 3600000 }, SCRIPT_MOVES = ["hop", "up", "down", "left", "right", "move"];
+const SCRIPT_WORDS = [...SCRIPT_MOVES, "steady", "once", "clock", "hide", "show", "flip", "on", "off", "end", "always", "every", "at", "press", "pick",
+  "chance", "priority", "after", "character", "x", "y"];
+const words = t => t.split(/\s+/).filter(Boolean);
+
+// -> the characters; throws an Error with .line, its message naming the line
+function scriptParse(text, sprites) {
+  const seqs = new Map(), moves = new Map(), chars = [], ids = new Map();
+  let line = 0, char = null, event = null, tl = null;
+  const fail = (msg, at) => { throw Object.assign(new Error(`line ${at || line}: ${msg}`), { line: at || line }); };
+  const time = (tok, what) => {
+    const m = /^([0-9]*\.?[0-9]+)(ms|s|m|h)$/.exec(tok);
+    if (!m) fail(`"${tok}" isn't ${what}, like 0.6s or 120ms`);
+    return Math.floor(parseFloat(m[1]) * SCRIPT_UNITS[m[2]] + 0.5);
+  };
+  // -> { list: [[starts, shape, right, up, ms]], took }
+  const movement = w => {
+    const a = w[0]; let args = w.slice(1);
+    if (moves.has(a)) {
+      if (args.length) fail(`"${a}" is all set where it's defined, nothing goes after it`);
+      return moves.get(a);
+    }
+    if (!SCRIPT_MOVES.includes(a)) fail(`"${a}" isn't a movement`);
+    const steady = args[args.length - 1] === "steady";
+    if (steady) args = args.slice(0, -1);
+    const n = a === "move" ? 2 : 1, px = [];
+    for (const t of args.slice(0, n)) {
+      const m = (a === "move" ? /^([+-]?[0-9]+)(px)?$/ : /^([0-9]+)(px)?$/).exec(t);
+      if (!m) fail(`"${t}" isn't a number of pixels`);
+      if (Math.abs(parseInt(m[1], 10)) > 127) fail("127 pixels at most");
+      px.push(parseInt(m[1], 10));
+    }
+    if (px.length < n) fail(a === "move" ? "how far? Like move 3px 2px 0.5s (right, up)" : `how far? Like ${a} 5px 0.5s`);
+    if (args.length > n + 1) fail(`"${args[n + 1]}" is too much here`);
+    const ms = args.length > n ? time(args[n], "a time") : 0;
+    if (ms > 65535) fail("a movement takes 65 s at most");
+    if (a === "hop" && !ms) fail("how long is the hop? Like hop 5px 0.6s");
+    const shape = a === "hop" ? SCR_HOP : steady ? SCR_STEADY : a === "up" ? SCR_UP : a === "down" ? SCR_DOWN : SCR_STEADY;
+    const [dx, dy] = { left: [-px[0], 0], right: [px[0], 0], down: [0, -px[0]], move: [px[0], px[1]] }[a] || [0, px[0]];
+    return { list: [[0, shape, dx, dy, ms]], took: ms };
+  };
+  // -> { nums, ms (or null), once }
+  const sequence = (w, use) => {
+    const nums = []; let ms = null, once = false, own = null;
+    for (const t of words(w.join(" ").replaceAll(",", " "))) {
+      const m = /^([0-9]+)(?:-([0-9]+))?$/.exec(t);
+      if (t === "once") once = true;
+      else if (m) {
+        const a = parseInt(m[1], 10), b = parseInt(m[2] || m[1], 10);
+        if (Math.max(a, b) > 65535) fail(`there is no sprite ${Math.max(a, b)}`);
+        for (let i = a; ; i += a <= b ? 1 : -1) { nums.push(i); if (i === b) break; }
+      } else if (seqs.has(t)) { const s = seqs.get(t); nums.push(...s.nums); own = own || s.ms; once = once || s.once; }
+      else if (/^[0-9.]/.test(t)) {
+        ms = time(t, "a time");
+        if (!(ms >= 10 && ms <= 65535)) fail("a sprite shows for 10 ms to 65 s");
+      } else fail(`"${t}" isn't a sprite, a sequence or a movement`);
+    }
+    if (!nums.length) fail("which sprites?");
+    if (nums.length > 250) fail("250 sprites in a sequence at most");
+    if (use) for (const i of nums) {
+      if (i < 1 || i > sprites.length) fail(`there is no sprite ${i}, they go from 1 to ${sprites.length}`);
+      if (!sprites[i - 1]) fail(`sprite ${i} isn't on the badge, open its sheet to use it`);
+    }
+    return { nums, ms: ms || own, once };
+  };
+  const define = (name, w) => {
+    if (!/^[a-z_][a-z0-9_-]*$/.test(name)) fail(`"${name}" can't be a name: letters, digits, - and _, a letter first`);
+    if (SCRIPT_WORDS.includes(name)) fail(`"${name}" is a word of the language, use another name`);
+    if (seqs.has(name) || moves.has(name)) fail(`there is already a "${name}"`);
+    if (!w.length) fail(`"${name}" is empty`);
+    const parts = w.join(" ").split(",").map(words), first = parts[0][0] || "";
+    if (SCRIPT_MOVES.includes(first) || moves.has(first)) {
+      const list = []; let at = 0;
+      for (const p of parts) {
+        if (!p.length) fail("there is a comma too many");
+        const m = movement(p);
+        for (const [o, ...rest] of m.list) list.push([at + o, ...rest]);
+        at += m.took;
+      }
+      moves.set(name, { list, took: at });
+    } else seqs.set(name, sequence(w, false));
+  };
+  const character = fresh => {
+    if (fresh || !char) {
+      if (chars.length === SCRIPT_CHARS) fail(`${SCRIPT_CHARS} characters at most`);
+      chars.push(char = { x: 0, y: 0, flip: 0, always: null, events: [] });
+      event = tl = null;
+    }
+    return char;
+  };
+  const timeline = always => tl = { steps: [], end: null, line, always: !!always };
+  const section = (w, title) => {
+    const c = character();
+    if (w[0] === "always") {
+      if (w.length > 1) fail("always stands alone on its line");
+      if (c.always) fail("there is already an always for this character");
+      event = null; c.always = timeline(true);
+      return;
+    }
+    const e = { kind: 0, period: DAY, phase: 0, chance: 100, priority: 0, pick: false, tls: [], line, title };
+    if (w[0] === "on") {
+      if (w[1] !== "press") fail("on press is the only one there is");
+      e.kind = 1;
+    } else if (w[0] === "every") {
+      if (w.length < 2) fail("every what? Like every 10s, every 60s or every 1h");
+      e.period = time(w[1], "a time");
+      if (!(e.period >= 100 && e.period <= DAY)) fail("every 0.1s to every 24h");
+    } else {
+      const m = /^([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?$/.exec(w[1] || "");
+      if (!m || +m[1] > 23 || +m[2] > 59 || +(m[3] || 0) > 59) fail("at what time? Like at 13:37 or at 7:30:15");
+      e.phase = (+m[1] * 3600 + +m[2] * 60 + +(m[3] || 0)) * 1000;
+    }
+    for (let i = 2; i < w.length; i += 2) {
+      const arg = w[i + 1] || "";
+      if (w[i] === "pick") { e.pick = true; i--; }
+      else if (w[i] === "after" && w[0] === "every") {
+        e.phase = time(arg, "a time");
+        if (e.phase >= e.period) fail("after has to be shorter than every");
+      } else if (w[i] === "chance") {
+        const m = /^([0-9]+)%$/.exec(arg);
+        if (!m || +m[1] < 1 || +m[1] > 100) fail("what chance? Like chance 30%");
+        e.chance = +m[1];
+      } else if (w[i] === "priority" && !e.kind) {
+        if (!/^[0-9]{1,3}$/.test(arg)) fail("what priority? A number, the higher one wins");
+        e.priority = +arg;
+      } else fail(`"${w[i]}" doesn't belong here`);
+    }
+    if (c.events.length === 100) fail("100 events for a character at most");
+    // the same line in two characters: the same chance, so they can act together
+    e.base = [e.kind, e.period, e.phase, e.chance, e.pick].join();
+    const key = e.base + "," + c.events.filter(o => o.base === e.base).length;
+    if (!ids.has(key)) ids.set(key, ids.size);
+    e.id = ids.get(key);
+    c.events.push(e); event = e; tl = null;
+    if (!e.pick) e.tls.push(timeline());
+  };
+  const step = w => {
+    const T = tl;
+    if (!T) fail(event ? "under pick, each choice starts with a dash, like - wave" : "when? Put it under always, every, at or on press");
+    let t = 0;
+    const m = /^([+-]?)([0-9]*\.?[0-9]+)(ms|s|m|h)?$/.exec(w[0]);
+    if (!T.always && !m) fail("it starts with a time in seconds, like 0.50 or -1.00");
+    if (T.always ? m && w.length > 1 && (m[1] || m[3] || m[2].includes(".")) : m) {
+      t = Math.floor(parseFloat(m[2]) * SCRIPT_UNITS[m[3] || "s"] + 0.5);
+      if (t >= DAY) fail("that's more than a day");
+      if (m[1] === "-") t = -t || 0;
+      w = w.slice(1);
+      if (!w.length) fail("what happens at this time?");
+    }
+    if (t < 0 && (T.always || event.kind)) fail(T.always ? "always starts at 0" : "nothing can happen before the press");
+    let who = 0;
+    if (w[0] === "clock") { who = 1; w = w.slice(1); if (!w.length) fail("what should the clock do? hide, show or a movement"); }
+    const a = w[0], put = (at, op, ...rest) => T.steps.push({ at, line, op, a: rest });
+    if (["end", "hide", "show", "flip"].includes(a) && w.length > (a === "flip" ? 2 : 1)) fail(`"${w[w.length - 1]}" is too much here`);
+    if (a === "end" && !who) {
+      if (T.end !== null) fail("it already has an end");
+      if (T.always && !t) fail("when? Like 5.0 end, to start always over every 5 s");
+      T.end = t;
+    } else if (a === "hide" || a === "show") put(t, SCR_HIDE, who, +(a === "hide"));
+    else if (a === "flip" && !who) {
+      if (w.length > 1 && w[1] !== "on" && w[1] !== "off") fail("flip, or flip off");
+      put(t, SCR_FLIP, +(w[1] !== "off"));
+    } else if (SCRIPT_MOVES.includes(a) || moves.has(a)) for (const [o, ...rest] of movement(w).list) put(t + o, SCR_MOVE, who, ...rest);
+    else if (who) fail(`the clock can't "${a}": it can hide, show and move`);
+    else { const s = sequence(w, true); put(t, SCR_SHOW, s.nums, s.ms || 100, +s.once); }
+  };
+  const finish = (T, start, end) => {
+    const steps = T.steps.sort((a, b) => a.at - b.at), last = steps[steps.length - 1];
+    if (!steps.length) fail("nothing happens in it", T.line);
+    if (steps.length > 255) fail("255 steps at most", T.line);
+    T.start = start === null ? steps[0].at : start;
+    if (end === null) {   // when the last thing is over
+      end = Math.max(...steps.map(s => s.at + (s.op === SCR_MOVE ? s.a[4] : s.op === SCR_SHOW ? s.a[0].length * s.a[1] : 0)));
+      if (end <= T.start) fail("when is it over? Add a line with end, like 1.00 end", T.line);
+    }
+    if (T.always ? end && end <= last.at : end <= last.at && T.end !== null) fail("this comes after the end", last.line);
+    if (Math.abs(end) > DAY || Math.abs(T.start) >= DAY || Math.abs(last.at) >= DAY) fail("that's more than a day", T.line);
+    T.stop = end;
+  };
+  for (const raw of text.split("\n")) {
+    line++;
+    const full = raw.split("#")[0].trim(), l = full.toLowerCase(), d = /^([^\s=]+)\s*=(.*)$/.exec(l);
+    if (d) { define(d[1], words(d[2])); continue; }
+    const w = words(l.replace(/\s*:$/, ""));
+    if (!w.length) continue;
+    if (w[0] === "character") character(true);
+    else if (["x", "y", "flip"].includes(w[0]) && !tl && !event) {
+      const c = character();
+      if (w[0] === "flip") { if (w.length > 1) fail(`"${w[1]}" is too much here`); c.flip = 1; }
+      else {
+        if (w.length !== 2 || !/^[+-]?[0-9]{1,3}(px)?$/.test(w[1]) || Math.abs(parseInt(w[1], 10)) > 127) fail(`${w[0]} is a number of pixels, like ${w[0]} 3 or ${w[0]} -3`);
+        c[w[0]] = parseInt(w[1], 10);
+      }
+    } else if (w[0] === "x" || w[0] === "y") fail(`${w[0]} comes before always and the events of its character`);
+    else if (["always", "every", "at", "on"].includes(w[0])) section(w, full.replace(/\s*:$/, ""));
+    else if (w[0][0] === "-" && !/^-[0-9.]/.test(w[0])) {
+      if (!event || !event.pick) fail("a dash starts a choice, after a line with pick");
+      if (event.tls.length === 100) fail("100 choices at most");
+      event.tls.push(timeline());
+    } else step(w);
+  }
+  if (!chars.length) fail("the script is empty", 1);
+  for (const c of chars) {
+    if (c.always) finish(c.always, 0, c.always.end || 0);
+    for (const e of c.events) {
+      if (!e.tls.length) fail("nothing to pick from: each choice starts with a dash, like - wave", e.line);
+      for (const T of e.tls) finish(T, e.kind ? 0 : null, T.end);
+      e.from = Math.min(...e.tls.map(T => T.start)); e.to = Math.max(...e.tls.map(T => T.stop));
+      if (e.to - e.from > e.period) fail("it takes longer than the time until the next one", e.line);
+    }
+  }
+  return chars;
 }
 
-// What a sprite clip was made from, kept with it on the badge: the format is
-// described at SPRITE_CONF in badgetool.py, and the bytes are the same
-const SPRITE_CONF = { run: "0", jump: "", stand: "", crouch: "", halt: "", script: "run 3s; jump", fps: 10, jump_time: 0.8, jump_height: null,
-  sync: 0, rotate: 0, flip: false, x: 0, ground: 0, invert: false, negative: false, shades: "sheet", gap: 3, scale: 0,
-  clock: false, clock_seconds: false, clock_font: "dandy", clock_top: 2, clock_gap: 1, clock_x: 0 };
-const SPRITE_LISTS = ["run", "jump", "stand", "crouch", "halt"];
-const spriteNumbers = spec => String(spec || "").split(",").map(v => v.trim()).filter(v => v !== "").map(Number);
-function spriteSrc(sprites, palette, conf) {
-  const used = [...new Set(SPRITE_LISTS.flatMap(k => spriteNumbers(conf[k])))].sort((a, b) => a - b);
-  if (used.length > 255 || sprites.length > 65535 || used.some(i => sprites[i].length > 255 || sprites[i][0].length > 255)) return new Uint8Array(0);
-  const byte = v => Math.floor(v * 255 + 0.5), shades = palette.map(byte).slice(-255), at = new Map(shades.map((v, i) => [v, i + 1])), wide = shades.length > 15;
-  const out = [1, wide ? 1 : 0, ...u16(sprites.length), shades.length, ...shades, used.length];
-  for (const i of used) {
-    const g = sprites[i], px = g.flatMap(r => r.map(v => v == null ? 0 : at.get(byte(v)) || 1));
-    out.push(...u16(i), g[0].length, g.length);
-    if (wide) out.push(...px); else for (let k = 0; k < px.length; k += 2) out.push(px[k] << 4 | (px[k + 1] || 0));
+// the sprites it shows, by number (from 1)
+const scriptUsed = chars => [...new Set(chars.flatMap(c => [c.always, ...c.events.flatMap(e => e.tls)]).filter(Boolean)
+  .flatMap(T => T.steps.filter(s => s.op === SCR_SHOW).flatMap(s => s.a[0])))].sort((a, b) => a - b);
+
+// the most important first; the button's come last, they wait for the clock's
+const scriptOrder = (a, b) => a.kind - b.kind || b.priority - a.priority || b.period - a.period;
+function scriptPack(chars, used) {
+  const at = new Map(used.map((n, i) => [n, i])), out = [chars.length];
+  const size = (head, body) => { if (body.length > 65535) throw new Error("the script is too long"); return [...head, ...u16(body.length), ...body]; };
+  const timeline = T => size([...u32(T.start), ...u32(T.stop), T.steps.length], T.steps.flatMap(s => {
+    const b = s.op === SCR_SHOW ? [...u16(s.a[1]), s.a[2], ...s.a[0].map(n => at.get(n))]
+      : s.op === SCR_MOVE ? [s.a[0], s.a[1], s.a[2] & 255, s.a[3] & 255, ...u16(s.a[4])] : s.a;
+    return [...u32(s.at), s.op, b.length, ...b];
+  }));
+  for (const c of chars) {
+    const events = [...c.events].sort(scriptOrder);
+    const body = [...timeline(c.always || { start: 0, stop: 0, steps: [] }), events.length];
+    for (const e of events) body.push(...size([e.kind, e.chance, e.tls.length, e.id],
+      [...u32(e.period), ...u32(e.phase), ...u32(e.from), ...u32(e.to), ...e.tls.flatMap(timeline)]));
+    out.push(...size([c.x & 255, c.y & 255, c.flip], body));
   }
+  return out;
+}
+
+// --- the player: src/script.c in JavaScript, step by step the same. e: the compiled bytes
+const rd16 = (e, p) => e[p] | e[p + 1] << 8, rd32 = (e, p) => e[p] | e[p + 1] << 8 | e[p + 2] << 16 | e[p + 3] << 24, s8 = v => v << 24 >> 24;
+const scrLevels = e => 8 + (e[3] ? e[3] * 3 + e[6] * e[4] * 2 : 0);
+const scrSprites = e => { const p = scrLevels(e); return p + 1 + e[p] + 2; };
+const scrChars = e => { const p = scrSprites(e); return p + 1 + e[p] * 4; };
+const tlLen = (e, p) => 11 + rd16(e, p + 9);
+
+// every part is as it should be (script_check())
+function scriptCheck(e) {
+  const n = e.length;
+  if (n < 8 || e[0] !== 2 || e[7] > 3) return false;
+  if (e[3]) {
+    if (e[3] > 6 || !e[4] || !e[5] || e[5] > 16 || e[6] < 11 || scrLevels(e) > n) return false;
+    for (let i = 0; i < e[3]; i++) if (e[8 + i * 3 + 2] > 5) return false;
+  }
+  let p = scrLevels(e);
+  if (n - p < 1 || n - p < 1 + e[p] + 3) return false;
+  p = scrSprites(e);
+  const nspr = e[p];
+  if (n - p < 1 + nspr * 4 + 1) return false;
+  for (let i = 0; i < nspr; i++) { const q = p + 1 + i * 4; if (rd16(e, q) + ((e[q + 2] * e[q + 3] + 1) >> 1) > n) return false; }
+  const tlCheck = (q, room) => {
+    if (room < 11 || room < tlLen(e, q)) return -1;
+    const from = rd32(e, q), to = rd32(e, q + 4), end = q + tlLen(e, q);
+    if (from > to || from <= -DAY || to > DAY) return -1;
+    let s = q + 11;
+    for (let i = 0; i < e[q + 8]; i++) {
+      if (end - s < 6 || end - s < 6 + e[s + 5]) return -1;
+      const at = rd32(e, s), k = e[s + 5], a = s + 6;
+      if (at <= -DAY || at > DAY) return -1;
+      if (e[s + 4] === SCR_SHOW) {
+        if (k < 4 || !rd16(e, a)) return -1;
+        for (let j = 3; j < k; j++) if (e[a + j] >= nspr) return -1;
+      } else if (e[s + 4] === SCR_MOVE) { if (k !== 6 || e[a + 1] > SCR_HOP) return -1; }
+      else if (e[s + 4] === SCR_FLIP) { if (k !== 1) return -1; }
+      else if (e[s + 4] === SCR_HIDE) { if (k !== 2) return -1; }
+      else return -1;
+      s += 6 + k;
+    }
+    return s === end ? tlLen(e, q) : -1;
+  };
+  const evCheck = (q, room) => {
+    const rest = rd16(e, q + 4);
+    if (room < 22 || room < 6 + rest || rest < 16) return -1;
+    const period = rd32(e, q + 6), phase = rd32(e, q + 10), a = rd32(e, q + 14), b = rd32(e, q + 18), end = q + 6 + rest;
+    if (e[q] > 1 || !e[q + 2] || period < 1 || period > DAY || phase < 0 || phase >= DAY || a <= -DAY || a > b || b > DAY) return -1;
+    let s = q + 22;
+    for (let i = 0; i < e[q + 2]; i++) { const k = tlCheck(s, end - s); if (k < 0) return -1; s += k; }
+    return s === end ? 6 + rest : -1;
+  };
+  p = scrChars(e);
+  let nch = e[p++];
+  if (nch > SCRIPT_CHARS) return false;
+  for (; nch; nch--) {
+    if (n - p < 5 || n - p < 5 + rd16(e, p + 3)) return false;
+    let q = p + 5; const stop = q + rd16(e, p + 3);
+    let k = tlCheck(q, stop - q);
+    if (k < 0 || rd32(e, q + 4) < 0 || stop - q < k + 1) return false;
+    q += k;
+    for (let nev = e[q++]; nev; nev--) { k = evCheck(q, stop - q); if (k < 0) return false; q += k; }
+    if (q !== stop) return false;
+    p = stop;
+  }
+  return true;
+}
+
+function scrMoved(d, shape, u, len) {
+  if (u >= len) return shape === SCR_HOP ? 0 : d;
+  const a = Math.abs(d), den = len * len;
+  const num = shape === SCR_UP ? a * u * (2 * len - u) : shape === SCR_DOWN ? a * u * u : shape === SCR_HOP ? 4 * a * u * (len - u) : a * u * len;
+  const r = Math.floor((2 * num + den) / (2 * den));
+  return d < 0 ? -r || 0 : r;
+}
+function scrPlay(e, tl, t, ch, s) {
+  let p = tl + 11;
+  for (let i = e[tl + 8]; i; i--, p += 6 + e[p + 5]) {
+    const u = t - rd32(e, p), a = p + 6;
+    if (u < 0) break;
+    switch (e[p + 4]) {
+      case SCR_SHOW: { const n = e[p + 5] - 3, k = Math.floor(u / rd16(e, a)); ch.spr = e[a + 3 + (e[a + 2] & 1 && k >= n ? n - 1 : k % n)]; break; }
+      case SCR_MOVE: {
+        const dx = scrMoved(s8(e[a + 2]), e[a + 1], u, rd16(e, a + 4)), dy = scrMoved(s8(e[a + 3]), e[a + 1], u, rd16(e, a + 4));
+        if (e[a]) { s.clockX += dx; s.clockY += dy; } else { ch.x += dx; ch.y += dy; }
+        break;
+      }
+      case SCR_FLIP: ch.flip = e[a]; break;
+      case SCR_HIDE: if (e[a]) s.clockHide = e[a + 1]; else ch.hide = e[a + 1]; break;
+    }
+  }
+}
+function scrDice(day, at, id, salt) {
+  let h = Math.imul(day, 73856093) ^ Math.imul(at, 19349663) ^ Math.imul(id * 4 + salt, 83492791);
+  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d);
+  return (h ^ h >>> 12) >>> 0;
+}
+// the timeline of the event at ev that is on now -> [its place, the time in it], or null
+function scrEvent(e, ev, ms, day, press) {
+  const period = rd32(e, ev + 6), a = rd32(e, ev + 14), b = rd32(e, ev + 18);
+  let at, t;
+  if (e[ev] === 1) {
+    if (press < 0) return null;
+    t = press; at = (ms - press + DAY) % DAY; day = 0;
+  } else {
+    let now = ms - rd32(e, ev + 10);
+    const last = Math.floor((DAY - 1) / period) * period;
+    if (now < 0) { now += DAY; day--; }
+    if (now - DAY >= a) { at = 0; t = now - DAY; day++; }
+    else if (now >= a) { at = Math.min(Math.floor((now - a) / period) * period, last); t = now - at; }
+    else { at = last; t = now - last + DAY; day--; }
+  }
+  if (t < a || t >= b || scrDice(day, at, e[ev + 3], 1) % 100 >= e[ev + 1]) return null;
+  let tl = ev + 22;
+  for (let k = e[ev + 2] > 1 ? scrDice(day, at, e[ev + 3], 2) % e[ev + 2] : 0; k; k--) tl += tlLen(e, tl);
+  return t >= rd32(e, tl) && t < rd32(e, tl + 4) ? [tl, t] : null;
+}
+// ms of the day, the day's number, ms since the button (-1: wasn't pressed) -> the scene;
+// on: bits as script_eval()'s, events: for each character, where its event is (0: always)
+function scriptEval(e, ms, day, press) {
+  let p = scrChars(e);
+  const s = { ch: [], clockX: 0, clockY: 0, clockHide: 0, on: 0, events: [] };
+  for (let n = e[p++]; n; n--) {
+    const ch = { spr: -1, x: s8(e[p]), y: s8(e[p + 1]), flip: 0, hide: 0 }, loop = rd32(e, p + 9);
+    let q = p + 5, on = 0;
+    s.ch.push(ch);
+    scrPlay(e, q, loop ? ms % loop : ms, ch, s);
+    q += tlLen(e, q);
+    for (let k = e[q++]; k; k--, q += 6 + rd16(e, q + 4)) {
+      const now = scrEvent(e, q, ms, day, press);
+      if (now) { scrPlay(e, now[0], now[1], ch, s); s.on |= e[q] ? 2 : 1; on = q; break; }
+    }
+    s.events.push(on);
+    ch.flip ^= e[p + 2] & 1;
+    p += 5 + rd16(e, p + 3);
+  }
+  return s;
+}
+// the scene as 44 x 11 levels; digit: what each of hhmmss shows, 0-9, 10 = "-"
+function scriptDraw(e, s, digit) {
+  const lv = new Uint8Array(CLIP_N).fill(e[1]), rot = e[7], cw = rot & 1 ? ROWS : COLS, ch = rot & 1 ? COLS : ROWS;
+  const lev = scrLevels(e), spr = scrSprites(e), ground = e[lev + 1 + e[lev]];
+  const led = (x, y, l) => { if (x >= 0 && x < COLS && y >= 0 && y < ROWS) lv[y * COLS + x] = l; };
+  const put = (x, y, l) => rot === 0 ? led(x, y, l) : rot === 1 ? led(COLS - 1 - y, x, l) : rot === 2 ? led(COLS - 1 - x, ROWS - 1 - y, l) : led(y, ROWS - 1 - x, l);
+  if (e[3] && !s.clockHide) {
+    const x = s.clockX, y = -s.clockY, [dx, dy] = [[x, y], [-y, x], [-x, -y], [y, -x]][rot], gw = e[4], gh = e[5];
+    for (let i = 0; i < e[3]; i++) {
+      const sl = 8 + i * 3, g = 8 + e[3] * 3 + digit[e[sl + 2]] * gw * 2;
+      for (let c = 0; c < gw; c++) for (let r = 0; r < gh; r++) if (rd16(e, g + 2 * c) >> r & 1) led(e[sl] + c + dx, e[sl + 1] + r + dy, e[2]);
+    }
+  }
+  if (ground) for (let x = 0; x < cw; x++) put(x, ch - ground, e[lev + 2 + e[lev]]);
+  for (const c of s.ch) {
+    if (c.spr < 0 || c.hide) continue;
+    const q = spr + 1 + c.spr * 4, px = rd16(e, q), w = e[q + 2], h = e[q + 3], x0 = -((w - cw) >> 1) + c.x, top = ch - ground - h - c.y;
+    for (let i = 0; i < w * h; i++) {
+      const v = e[px + (i >> 1)] >> (i & 1 ? 0 : 4) & 15, x = i % w;
+      if (v && v <= e[lev]) put(x0 + (c.flip ? w - 1 - x : x), top + Math.floor(i / w), e[lev + v]);
+    }
+  }
+  return lv;
+}
+// as day_number() in demos.c, so the chances fall as on the badge
+function scriptDay(d) {
+  let y = d.getFullYear(), m = d.getMonth() + 1;
+  if (m < 3) { y--; m += 12; }
+  return 365 * y + (y >> 2) - Math.floor(y / 100) + Math.floor(y / 400) + Math.floor((153 * (m - 3) + 2) / 5) + d.getDate();
+}
+const scriptDigits = ms => [ms / 3600000, ms / 60000 % 60, ms / 1000 % 60].flatMap(v => [Math.floor(v / 10), Math.floor(v % 10)]);
+
+// --- the sprites and settings behind it, as in badgetool.py: SPRITE_CONF, sprite_clip(), sprite_src_parse()
+const SPRITE_CONF = { script: "", rotate: 0, ground: 0, invert: false, negative: false, shades: "sheet", gap: 3, scale: 0, split: "",
+  clock: false, clock_seconds: false, clock_font: "dandy", clock_top: 2, clock_gap: 1, clock_x: 0 };
+const SPRITE_SHADES = 15;
+function spriteRead(pictures, c) {
+  const tile = /^([1-9][0-9]{0,3})x([1-9][0-9]{0,3})$/.exec(c.split);
+  let out = pictures.flatMap(p => spriteSheet(p, c.split === "whole" ? 1 << 20 : c.gap, c.scale, tile && [+tile[1], +tile[2]]));
+  // the badge keeps 15 shades: more than that become 15 evenly spread ones
+  if (spritePalette(out).length > SPRITE_SHADES) {
+    const near = v => Math.floor((Math.floor((Math.floor(v * 255 + 0.5) * 28 + 255) / 510) * 510 + 14) / 28) / 255;
+    out = out.map(g => g.map(r => r.map(v => v == null ? null : near(v))));
+  }
+  return out;
+}
+// -> { extra: what the badge plays, src: what it was made from, chars }
+function spriteClip(sprites, shades, conf) {
+  const chars = scriptParse(conf.script, sprites), used = scriptUsed(chars), n = shades.length;
+  if (used.length > 255) throw new Error("255 different sprites at most");
+  if (used.some(i => sprites[i - 1].length > 255 || sprites[i - 1][0].length > 255)) throw new Error("a sprite is over 255 pixels: is the sheet's scale right?");
+  const level = v => clipLevel(conf.negative ? 1 - v : v), even = conf.shades === "even" && n > 1, bg = level(0);
+  // never quite dark, or it would melt into the background
+  const levels = shades.map((s, i) => { const v = even ? i / (n - 1) : s; return level(Math.max(conf.invert ? 1 - v : v, 0.08)); });
+  const side = conf.rotate % 180 !== 0, head = conf.clock ? spriteClock(conf, side ? ROWS : COLS, side ? COLS : ROWS, bg, 15 - bg) : [2, bg, 15 - bg, 0, 0, 0, 0, 0];
+  head[7] = conf.rotate / 90;
+  head.push(n, ...levels, conf.ground, level(0.35), used.length);
+  const play = scriptPack(chars, used), at = head.length + 4 * used.length + play.length, table = [], pixels = [], value = new Map(shades.map((v, i) => [v, i + 1]));
+  for (const i of used) {
+    const g = sprites[i - 1], px = g.flatMap(r => r.map(v => v == null ? 0 : value.get(v)));
+    table.push(...u16(Math.min(at + pixels.length, 65535)), g[0].length, g.length);
+    for (let k = 0; k < px.length; k += 2) pixels.push(px[k] << 4 | (px[k + 1] || 0));
+  }
+  if (at + pixels.length > 65535) throw new Error("too much for one clip: fewer or smaller sprites");
   const js = new TextEncoder().encode(JSON.stringify(conf));
-  return Uint8Array.from([...out, ...u16(js.length), ...js]);
+  const src = [2, ...u16(sprites.length), n, ...shades.map(v => Math.floor(v * 255 + 0.5)), used.length, ...used.flatMap(u16), ...u16(js.length), ...js];
+  if (src.length > 65535) throw new Error("the script is too long");
+  return { extra: Uint8Array.from([...head, ...table, ...play, ...pixels]), src: Uint8Array.from(src), chars };
 }
 // -> { sprites (null: not on the badge), palette, conf }
-function spriteSrcParse(b) {
-  if (b[0] !== 1) throw new Error("made with a newer version of this page");
-  const total = b[2] | b[3] << 8, palette = Array.from(b.subarray(5, 5 + b[4]), v => v / 255), sprites = new Array(total).fill(null);
-  let p = 5 + b[4];
-  for (let n = b[p++]; n > 0; n--) {
-    const i = b[p] | b[p + 1] << 8, w = b[p + 2], h = b[p + 3], px = []; p += 4;
-    if (b[1] & 1) { px.push(...b.subarray(p, p + w * h)); p += w * h; }
-    else { const k = (w * h + 1) >> 1; for (const v of b.subarray(p, p + k)) px.push(v >> 4, v & 15); p += k; }
-    sprites[i] = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => { const v = px[y * w + x]; return v ? palette[v - 1] : null; }));
+function spriteSrcParse(e, b) {
+  if (b[0] !== 2 || !scriptCheck(e)) throw new Error(b[0] === 1 ? "made before scripts (firmware v49): make it again from its sprites" : "made with a newer version of this page");
+  const sprites = new Array(b[1] | b[2] << 8).fill(null), palette = Array.from(b.subarray(4, 4 + b[3]), v => v / 255), table = scrSprites(e) + 1;
+  let p = 4 + b[3];
+  const n = b[p++];
+  for (let i = 0; i < n; i++, p += 2) {
+    const q = table + 4 * i, off = rd16(e, q), w = e[q + 2], h = e[q + 3];
+    sprites[rd16(b, p) - 1] = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => {
+      const k = y * w + x, v = e[off + (k >> 1)] >> (k & 1 ? 0 : 4) & 15; return v ? palette[v - 1] : null; }));
   }
-  const n = b[p] | b[p + 1] << 8;
-  return { sprites, palette, conf: { ...SPRITE_CONF, ...JSON.parse(new TextDecoder().decode(b.subarray(p + 2, p + 2 + n))) } };
+  return { sprites, palette, conf: { ...SPRITE_CONF, ...JSON.parse(new TextDecoder().decode(b.subarray(p + 2, p + 2 + rd16(b, p)))) } };
 }
 
 // turn a grid (rows) clockwise r quarter turns, like the stage
@@ -3547,12 +4014,12 @@ function turnGrid(g, r) {
   return g;
 }
 
-// the clock behind the sprite, as badgetool.py sprite_clock(): -> { extra, draw }
+// the clock behind the sprites, as badgetool.py sprite_clock(): the start of the compiled bytes
 const CLOCK_FONTS = ["dandy", "slim", "thin", "4x6", "mini"];
 function spriteClock(o, cw, ch, bg, fg) {
   const chars = "0123456789-";
-  const render = c => o.clockFont === "thin" ? renderThin(c)
-    : colsToImg(fontCols(o.clockFont, c, o.clockFont === "slim" ? SLIM_SPACE : 2));
+  const render = c => o.clock_font === "thin" ? renderThin(c)
+    : colsToImg(fontCols(o.clock_font, c, o.clock_font === "slim" ? SLIM_SPACE : 2));
   const imgs = {}; for (const c of chars) imgs[c] = render(c);
   const rows = new Set();
   for (const c of chars) imgs[c].forEach((r, y) => { if (r.some(Boolean)) rows.add(y); });
@@ -3572,13 +4039,13 @@ function spriteClock(o, cw, ch, bg, fg) {
     glyphs[c] = Array.from({ length: dh }, (_, y) => Array.from({ length: dw }, (_, x) =>
       x >= pad && x < pad + w ? !!imgs[c][y0 + y][x0 + x - pad] : false));
   }
-  const total = 2 * dw + 1, sx = ((cw - total + 1) >> 1) + (o.clockX || 0), sy = o.clockTop;
-  const lines = o.clockSeconds ? 3 : 2, slots = [];
+  const total = 2 * dw + 1, sx = ((cw - total + 1) >> 1) + (o.clock_x || 0), sy = o.clock_top;
+  const lines = o.clock_seconds ? 3 : 2, slots = [];
   for (let ln = 0; ln < lines; ln++) {
-    const y = sy + ln * (dh + o.clockGap);
+    const y = sy + ln * (dh + o.clock_gap);
     slots.push([sx, y, 2 * ln], [sx + dw + 1, y, 2 * ln + 1]);
   }
-  const tall = lines * dh + (lines - 1) * o.clockGap, base = (cw - total + 1) >> 1;
+  const tall = lines * dh + (lines - 1) * o.clock_gap, base = (cw - total + 1) >> 1;
   if (sx < 0 || sx + total > cw) {
     const lo = -base, hi = cw - total - base;
     throw new Error(`the clock is ${total} px wide and the stage ${cw}: its x ` +
@@ -3597,287 +4064,167 @@ function spriteClock(o, cw, ch, bg, fg) {
   });
   const bglyphs = [...chars].map(c => turnGrid(glyphs[c], rot));
   const gh = bglyphs[0].length, gw = bglyphs[0][0].length;
-  const extra = [1, bg, fg, bslots.length, gw, gh, chars.length, 0];
+  const extra = [2, bg, fg, bslots.length, gw, gh, chars.length, 0];
   for (const [x, y, f] of bslots) extra.push(x, y, f);
   for (const g of bglyphs) for (let x = 0; x < gw; x++) {
     let v = 0; for (let y = 0; y < gh; y++) if (g[y][x]) v |= 1 << y;
     extra.push(...u16(v));
   }
-  const draw = (levels, hhmmss) => {
-    const out = Uint8Array.from(levels);
-    for (const [x, y, f] of bslots) {
-      const g = bglyphs[chars.indexOf(hhmmss[f])];
-      for (let yy = 0; yy < gh; yy++) for (let xx = 0; xx < gw; xx++) {
-        const i = (y + yy) * COLS + x + xx;
-        if (g[yy][xx] && out[i] === bg) out[i] = fg;
-      }
-    }
-    return out;
-  };
-  return { extra: Uint8Array.from(extra), draw };
-}
-
-// as badgetool.py cmd_sprite(): -> { frames, ms, extra, draw (or null) }
-// o: run, jump, stand, crouch (sprite numbers, "3,4,5"), script, fps, jumpTime,
-// jumpHeight (null: all the room), rotate, flip, x, ground, invert, negative,
-// clock, clockSeconds, clockFont, clockTop, clockGap, clockX, sync (0: none)
-function spriteClip(sprites, o) {
-  const pick = (spec, what) => {
-    const idx = String(spec).split(",").map(v => v.trim()).filter(v => v !== "").map(Number);
-    for (const i of idx) if (!(Number.isInteger(i) && i >= 0 && i < sprites.length))
-      throw new Error(`${what} ${i}: there are ${sprites.length} sprites (0-${sprites.length - 1})`);
-    for (const i of idx) if (!sprites[i]) throw new Error(`${what} ${i}: that sprite isn't on the badge, open the sheet to use it`);
-    return idx.map(i => sprites[i]);
-  };
-  const run = pick(o.run, "run");
-  if (!run.length) throw new Error("pick at least one sprite to run with");
-  const jump = String(o.jump).trim() ? pick(o.jump, "jump") : run.slice(0, 1);
-  const stand = String(o.stand).trim() ? pick(o.stand, "stand") : run.slice(0, 1);
-  const crouch = String(o.crouch || "").trim() ? pick(o.crouch, "crouch") : [];
-  const halt = String(o.halt || "").trim() ? pick(o.halt, "halt") : [];
-  const side = o.rotate === 90 || o.rotate === 270;
-  const [cw, ch] = side ? [ROWS, COLS] : [COLS, ROWS];
-  const fps = o.fps, ms = pyRound(1000 / fps);
-  const all = [...run, ...jump, ...stand, ...crouch, ...halt];
-  const shh = Math.max(...all.map(g => g.length));
-  const room = ch - o.ground - shh;
-  const height = o.jumpHeight != null ? o.jumpHeight : Math.max(0, room);
-  const stage = (grid, lift) => {
-    const pxs = Array.from({ length: ch }, () => new Array(cw).fill(0));
-    const gh = grid.length, gw = grid[0].length;
-    const x0 = -Math.floor((gw - cw) / 2) + (o.x || 0), top = ch - o.ground - gh - lift;
-    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
-      let v = grid[y][x];
-      if (v == null) continue;
-      const X = o.flip ? gw - 1 - x : x;
-      if (o.invert) v = 1 - v;
-      if (top + y >= 0 && top + y < ch && x0 + X >= 0 && x0 + X < cw) pxs[top + y][x0 + X] = Math.max(v, 0.08);
-    }
-    if (o.ground) for (let x = 0; x < cw; x++) pxs[ch - o.ground][x] = Math.max(pxs[ch - o.ground][x], 0.35);
-    return pxs;
-  };
-  const toBadge = pxs => {
-    const g = turnGrid(pxs, (o.rotate / 90) % 4), f = new Uint8Array(CLIP_N);
-    let i = 0;
-    for (const row of g) for (const v of row) f[i++] = clipLevel(o.negative ? 1 - v : v);
-    return f;
-  };
-  // the script as [step, frames]
-  const steps = [];
-  for (const part of String(o.script).split(";").map(p => p.trim()).filter(Boolean)) {
-    const words = part.split(/\s+/), act = words[0].toLowerCase();
-    const secs = words.length > 1 ? parseFloat(words[1].replace(/s$/, "")) : null;
-    let n;
-    if (act === "run") n = pyRound((secs || 2) * fps);
-    else if (act === "stand" || act === "wait") n = pyRound((secs || 1) * fps);
-    else if (act === "crouch") {
-      if (!crouch.length) throw new Error("the script crouches: pick the crouch sprites");
-      n = pyRound((secs || 1) * fps);
-    }
-    else if (act === "halt") {
-      if (!halt.length) throw new Error("the script halts: pick the halt sprites");
-      n = pyRound((secs || 0.5) * fps);
-    }
-    else if (act === "jump") n = Math.max(2, pyRound((secs || o.jumpTime) * fps));
-    else throw new Error(`unknown step "${act}" in the script (run, jump, stand, crouch, halt)`);
-    steps.push([act, n]);
-  }
-  if (o.sync) {   // one loop of exactly sync seconds: the run before the first jump gets longer
-    const want = pyRound(o.sync * fps), have = steps.reduce((a, s) => a + s[1], 0);
-    if (have > want) throw new Error(`the script is ${(have / fps).toFixed(1)} s, longer than the ${o.sync} s it syncs to; shorten it (e.g. "run 1s; jump")`);
-    if (have < want) {
-      const acts = steps.map(s => s[0]), j = acts.includes("jump") ? acts.indexOf("jump") : steps.length;
-      const runs = acts.map((a, i) => a === "run" ? i : -1).filter(i => i >= 0);
-      const before = runs.filter(i => i < j).length ? runs.filter(i => i < j) : runs;
-      if (before.length) steps[before[before.length - 1]][1] += want - have;
-      else steps.splice(j, 0, ["run", want - have]);
-    }
-  }
-  let frames = [], step = 0, firstJump = null;
-  for (const [act, n] of steps) {
-    if (act === "run") for (let i = 0; i < n; i++) { frames.push(toBadge(stage(run[step % run.length], 0))); step++; }
-    else if (act === "stand" || act === "wait") for (let i = 0; i < n; i++) frames.push(toBadge(stage(stand[i % stand.length], 0)));
-    else if (act === "crouch" || act === "halt") {
-      const seq = act === "crouch" ? crouch : halt;
-      for (let i = 0; i < n; i++) frames.push(toBadge(stage(seq[i % seq.length], 0)));
-    }
-    else {
-      if (firstJump == null) firstJump = frames.length;
-      for (let i = 0; i < n; i++) {
-        const t = i / (n - 1);
-        const g = jump[Math.min(jump.length - 1, Math.floor(t * jump.length))];
-        frames.push(toBadge(stage(g, pyRound(4 * height * t * (1 - t)))));
-      }
-    }
-  }
-  if (!frames.length) throw new Error("the script made no frames");
-  const bg = clipLevel(o.negative ? 1 : 0);
-  if (o.sync) { const k = firstJump || 0; frames = [...frames.slice(k), ...frames.slice(0, k)]; }
-  let extra = new Uint8Array(0), draw = null;
-  if (o.clock) ({ extra, draw } = spriteClock(o, cw, ch, bg, 15 - bg));
-  if (o.sync) {
-    if (!extra.length) extra = Uint8Array.from([1, bg, 15 - bg, 0, 0, 0, 0, 0]);
-    extra = Uint8Array.from(extra); extra[7] = o.sync;
-  }
-  return { frames, ms, extra, draw, side, rot: o.rotate };
-}
-// Python's round(): halves to even
-function pyRound(v) {
-  const f = Math.floor(v), d = v - f;
-  if (Math.abs(d - 0.5) < 1e-9) return f % 2 === 0 ? f : f + 1;
-  return Math.round(v);
+  return extra;
 }
 
 // --- the sprite card
-let sprSheets = null, sprites = [], sprShades = [], sprClip = null, sprErr = "", sprTarget = "run";
-const SPR_IDS = { run: "sprRun", jump: "sprJump", stand: "sprStand", crouch: "sprCrouch", halt: "sprHalt" };
-const SPR_KEEP = ["sprRun", "sprJump", "sprStand", "sprCrouch", "sprHalt", "sprScript", "sprFps", "sprJumpTime", "sprJumpH", "sprRot",
-  "sprFlip", "sprX", "sprGround", "sprInvert", "sprNegative", "sprEven", "sprGap", "sprScale", "sprClock", "sprSecs", "sprClockFont",
-  "sprClockTop", "sprClockGap", "sprClockX", "sprSync", "sprName"];
+let sprPics = null, sprites = [], sprShades = [], sprClip = null, sprErr = "";
+const SPR_CONF_IDS = { script: "sprScript", rotate: "sprRot", ground: "sprGround", invert: "sprInvert", negative: "sprNegative", gap: "sprGap", clock: "sprClock",
+  clock_seconds: "sprSecs", clock_font: "sprClockFont", clock_top: "sprClockTop", clock_gap: "sprClockGap", clock_x: "sprClockX" };
+const SPR_KEEP = [...Object.values(SPR_CONF_IDS), "sprEven", "sprScale", "sprSplit", "sprTile", "sprName"];
 CLOCK_FONTS.forEach(f => $("sprClockFont").add(new Option(f, f)));
-[2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60].forEach(v => $("sprSync").add(new Option(`every ${v} s: the jump on the clock`, v)));
-{ const k = store.get("sprite", {});
+{ const k = store.get("scriptClock", {});
   for (const id of SPR_KEEP) if (id in k) { if ($(id).type === "checkbox") $(id).checked = k[id]; else $(id).value = k[id]; } }
-// settings changed since they were uploaded or read: a badge that connects doesn't replace them
-let sprDirty = store.get("spriteDirty", !!store.get("sprite", null));
-const sprSetDirty = v => { sprDirty = v; store.set("spriteDirty", v); };
-const sprSave = () => store.set("sprite", Object.fromEntries(SPR_KEEP.map(id => [id, $(id).type === "checkbox" ? $(id).checked : $(id).value])));
-const num = (id, d) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : d; };
-function sprOpts() {
-  return { run: $("sprRun").value || "0", jump: $("sprJump").value, stand: $("sprStand").value, crouch: $("sprCrouch").value, halt: $("sprHalt").value,
-    script: $("sprScript").value.trim() || "run 3s; jump", fps: Math.max(1, Math.min(50, num("sprFps", 10))),
-    jumpTime: Math.max(0.1, num("sprJumpTime", 0.8)), jumpHeight: $("sprJumpH").value === "" ? null : num("sprJumpH", 0),
-    rotate: +$("sprRot").value, flip: $("sprFlip").checked, x: num("sprX", 0), ground: num("sprGround", 0),
-    invert: $("sprInvert").checked, negative: $("sprNegative").checked,
-    clock: $("sprClock").checked, clockSeconds: $("sprSecs").checked, clockFont: $("sprClockFont").value,
-    clockTop: num("sprClockTop", 2), clockGap: num("sprClockGap", 1), clockX: num("sprClockX", 0), sync: +$("sprSync").value };
-}
+// settings changed since they were uploaded or read: New clock doesn't replace them
+let sprDirty = store.get("scriptDirty", false);
+const sprSetDirty = v => { sprDirty = v; store.set("scriptDirty", v); };
+const sprSave = () => store.set("scriptClock", Object.fromEntries(SPR_KEEP.map(id => [id, $(id).type === "checkbox" ? $(id).checked : $(id).value])));
+const num = (id, d) => { const v = parseInt($(id).value, 10); return Number.isFinite(v) ? v : d; };
 // the settings the way they're kept on the badge (keys and order as in badgetool)
-function sprConf(o) {
-  const list = v => spriteNumbers(v).join(",");
-  return { run: list(o.run), jump: list(o.jump), stand: list(o.stand), crouch: list(o.crouch), halt: list(o.halt), script: o.script, fps: o.fps,
-    jump_time: o.jumpTime, jump_height: o.jumpHeight, sync: o.sync, rotate: o.rotate, flip: o.flip, x: o.x, ground: o.ground, invert: o.invert,
-    negative: o.negative, shades: $("sprEven").checked ? "even" : "sheet", gap: Math.max(0, num("sprGap", 3)), scale: num("sprScale", 0),
-    clock: o.clock, clock_seconds: o.clockSeconds, clock_font: o.clockFont, clock_top: o.clockTop, clock_gap: o.clockGap, clock_x: o.clockX };
+function sprConf() {
+  return { script: $("sprScript").value.replaceAll("\r\n", "\n").trimEnd(), rotate: +$("sprRot").value, ground: Math.max(0, Math.min(44, num("sprGround", 0))),
+    invert: $("sprInvert").checked, negative: $("sprNegative").checked, shades: $("sprEven").checked ? "even" : "sheet", gap: Math.max(0, num("sprGap", 3)),
+    scale: Math.max(0, num("sprScale", 0)), split: $("sprSplit").value === "tile" ? $("sprTile").value.trim().toLowerCase() : $("sprSplit").value,
+    clock: $("sprClock").checked, clock_seconds: $("sprSecs").checked, clock_font: $("sprClockFont").value,
+    clock_top: Math.max(0, num("sprClockTop", 2)), clock_gap: Math.max(0, num("sprClockGap", 1)), clock_x: num("sprClockX", 0) };
 }
-const SPR_CONF_IDS = { run: "sprRun", jump: "sprJump", stand: "sprStand", crouch: "sprCrouch", halt: "sprHalt", script: "sprScript", fps: "sprFps",
-  jump_time: "sprJumpTime", jump_height: "sprJumpH", sync: "sprSync", rotate: "sprRot", flip: "sprFlip", x: "sprX", ground: "sprGround",
-  invert: "sprInvert", negative: "sprNegative", gap: "sprGap", clock: "sprClock", clock_seconds: "sprSecs", clock_font: "sprClockFont",
-  clock_top: "sprClockTop", clock_gap: "sprClockGap", clock_x: "sprClockX" };
-// a clip's settings and sprites, from the badge into the editor
-async function sprFromBadge(l, c) {
-  if (!c.src) { log(`"${c.name}" was uploaded without its settings, so there is nothing to read`, "clocks"); return; }
-  const got = spriteSrcParse(await clipRead(l, c.id, c.len - c.src, c.src));
-  for (const [k, id] of Object.entries(SPR_CONF_IDS))
-    if (typeof got.conf[k] === "boolean") $(id).checked = got.conf[k]; else $(id).value = got.conf[k] ?? "";
-  $("sprEven").checked = got.conf.shades === "even"; $("sprScale").value = got.conf.scale || "";
-  $("sprName").value = c.id ? c.name : "";
-  sprSheets = null; sprites = got.sprites; sprShades = got.palette;
+// settings and sprites into the editor
+function sprLoad(extra, src, name) {
+  const got = spriteSrcParse(extra, src), c = got.conf;
+  for (const [k, id] of Object.entries(SPR_CONF_IDS)) if (typeof c[k] === "boolean") $(id).checked = c[k]; else $(id).value = c[k];
+  $("sprEven").checked = c.shades === "even"; $("sprScale").value = c.scale || "";
+  $("sprSplit").value = /^\d/.test(c.split) ? "tile" : c.split; if (/^\d/.test(c.split)) $("sprTile").value = c.split;
+  $("sprName").value = name;
+  sprPics = null; sprites = got.sprites; sprShades = got.palette; sprTime = null; sprAt = {};
+  $("sprScript").scrollTop = 0;
   sprSave(); sprSetDirty(false); sprPalette(); sprMake();
+}
+async function sprFromBadge(l, c) {
+  const d = await clipRead(l, c.id, c.len - c.src - c.extra, c.extra + c.src);
+  sprLoad(d.subarray(0, c.extra), d.subarray(c.extra), c.id ? c.name : "");
   log(`"${c.name}" loaded from the badge`, "clocks");
 }
 // the same as a badgetool command, to copy
 function sprCli(o) {
-  const a = [`python badgetool.py sprite SHEET --name "${sprNameNow()}" --run ${o.run}`];
-  if (o.jump) a.push(`--jump ${o.jump}`); if (o.stand) a.push(`--stand ${o.stand}`); if (o.crouch) a.push(`--crouch ${o.crouch}`);
-  if (o.halt) a.push(`--halt ${o.halt}`);
-  a.push(`--script "${o.script}"`);
-  if (o.fps !== 10) a.push(`--fps ${o.fps}`); if (o.jumpTime !== 0.8) a.push(`--jump-time ${o.jumpTime}`);
-  if (o.jumpHeight != null) a.push(`--jump-height ${o.jumpHeight}`); if (o.rotate) a.push(`--rotate ${o.rotate}`);
-  if (o.flip) a.push("--flip"); if (o.x) a.push(`--x ${o.x}`); if (o.ground) a.push(`--ground ${o.ground}`);
-  if (o.invert) a.push("--invert"); if (o.negative) a.push("--negative");
-  if ($("sprEven").checked) a.push("--shades even");
-  if (num("sprGap", 3) !== 3) a.push(`--gap ${num("sprGap", 3)}`); if ($("sprScale").value) a.push(`--scale ${$("sprScale").value}`);
-  if (o.clock) {
-    a.push("--clock"); if (o.clockSeconds) a.push("--clock-seconds"); if (o.clockFont !== "dandy") a.push(`--clock-font ${o.clockFont}`);
-    if (o.clockTop !== 2) a.push(`--clock-top ${o.clockTop}`); if (o.clockGap !== 1) a.push(`--clock-gap ${o.clockGap}`);
-    if (o.clockX) a.push(`--clock-x ${o.clockX}`);
-  }
-  if (o.sync) a.push(`--sync ${o.sync}`);
+  const a = [`python badgetool.py sprite SHEET --script FILE --name "${sprNameNow()}"`];
+  for (const [k, d] of Object.entries(SPRITE_CONF)) if (k !== "script" && o[k] !== d) a.push(`--${k.replaceAll("_", "-")}` + (o[k] === true ? "" : ` ${o[k]}`));
   return a.join(" ");
 }
 function sprPalette() {
   const box = $("spritePal");
   box.innerHTML = "";
   sprites.forEach((g, i) => {
+    const n = i + 1;
     if (!g) {
       const el = document.createElement("div"), b = document.createElement("b");
-      el.className = "spr gone"; el.title = `sprite ${i} isn't on the badge: open the sheet to use it`;
-      b.textContent = "?"; el.append(b, String(i)); box.appendChild(el);
+      el.className = "spr gone"; el.title = `sprite ${n} isn't on the badge: open the sheet to use it`;
+      b.textContent = "?"; el.append(b, String(n)); box.appendChild(el);
       return;
     }
-    const el = document.createElement("div"), c = document.createElement("canvas"), k = Math.max(2, Math.min(5, Math.floor(48 / Math.max(g.length, g[0].length))));
-    el.className = "spr"; el.title = `sprite ${i}: ${g[0].length} x ${g.length} px`;
+    const el = document.createElement("button"), c = document.createElement("canvas"), k = Math.max(2, Math.min(5, Math.floor(48 / Math.max(g.length, g[0].length))));
+    el.className = "spr"; el.title = `sprite ${n}: ${g[0].length} x ${g.length} px. Click to put its number in the script`;
     c.width = g[0].length * k; c.height = g.length * k;
     const ctx = c.getContext("2d");
     ctx.fillStyle = "#120b0a"; ctx.fillRect(0, 0, c.width, c.height);
     g.forEach((row, y) => row.forEach((v, x) => { if (v != null) { ctx.fillStyle = `rgba(255,77,61,${0.15 + 0.85 * v})`; ctx.fillRect(x * k, y * k, k, k); } }));
-    el.append(c, String(i));
+    el.append(c, String(n));
     el.onclick = () => {
-      const f = $(SPR_IDS[sprTarget]);
-      f.value = f.value.trim() ? f.value.trim().replace(/,$/, "") + "," + i : String(i);
-      sprChanged();
+      const t = $("sprScript"), a = t.selectionStart, b = t.selectionEnd, before = t.value.slice(0, a), after = t.value.slice(b);
+      const s = (/[^\s,=]$/.test(before) ? " " : "") + n + (/^[^\s,]/.test(after) ? " " : "");
+      t.setRangeText(s, a, b, "end"); t.focus(); sprChanged();
     };
     box.appendChild(el);
   });
 }
+// the numbers beside the script, the line with a mistake marked
+function sprGutter() {
+  const n = $("sprScript").value.split("\n").length, box = $("sprLines");
+  while (box.children.length < n) { const i = document.createElement("i"); i.textContent = box.children.length + 1; box.append(i); }
+  while (box.children.length > n) box.lastChild.remove();
+  const bad = sprErr && sprErr.line;
+  for (const i of box.children) i.classList.toggle("bad", i.textContent === String(bad));
+  box.scrollTop = $("sprScript").scrollTop;
+}
+const sprSay = (msg, bad = false) => { $("sprHint").textContent = msg; $("sprHint").classList.toggle("bad", bad); };
 function sprMake() {
   sprClip = null; sprErr = "";
-  if (!sprites.length) { refreshUi(); return; }
-  const o = sprOpts();
-  try {
-    sprClip = spriteClip($("sprEven").checked ? spriteEvenShades(sprites, sprShades) : sprites, o);
-    sprClip.src = spriteSrc(sprites, sprShades, sprConf(o));
-    const bytes = clipEncode(sprClip.frames).length + sprClip.extra.length + sprClip.src.length;
-    sprClip.bytes = bytes;
-    $("sprHint").textContent = `${sprClip.frames.length} frames, ${(sprClip.frames.length * sprClip.ms / 1000).toFixed(1)} s, ${bytes} bytes`
-      + (bytes > CLIP_MAX ? ": too much, shorten the script or lower the fps" : "");
-  } catch (e) { sprErr = e.message; $("sprHint").textContent = e.message; }
-  $("sprCli").textContent = sprites.length ? sprCli(o) : "";
-  const side = o.rotate === 90 || o.rotate === 270, cv = $("spritePad");
-  cv.classList.toggle("side", side);
-  if (cv.width !== (side ? ROWS : COLS) * 20) { cv.width = (side ? ROWS : COLS) * 20; cv.height = (side ? COLS : ROWS) * 20; }
-  if (!sprClip) {   // nothing to play: dark LEDs, not the last good frame
-    const ctx = cv.getContext("2d");
-    ctx.clearRect(0, 0, cv.width, cv.height); ctx.fillStyle = "#1a0f0d";
-    for (let y = 0; y < cv.height / 20; y++) for (let x = 0; x < cv.width / 20; x++) {
-      ctx.beginPath(); ctx.arc((x + .5) * 20, (y + .5) * 20, 7.2, 0, 7); ctx.fill();
-    }
+  $("sprTileBox").hidden = $("sprSplit").value !== "tile"; $("sprGapBox").hidden = $("sprSplit").value !== "";
+  $("sprScript").setAttribute("aria-invalid", "false");
+  if (sprites.length) {
+    const o = sprConf();
+    try {
+      const c = spriteClip(sprites, sprShades, o);
+      sprClip = { ...c, rot: o.rotate, play: { script: c.extra, rot: o.rotate }, bytes: 4 + c.extra.length + c.src.length };
+      let p = scrChars(c.extra) + 1;   // where each event is in the bytes, to know which one is on
+      for (const ch of c.chars) {
+        let q = p + 5; q += tlLen(c.extra, q) + 1;
+        for (const e of [...ch.events].sort(scriptOrder)) { e.place = q; q += 6 + rd16(c.extra, q + 4); }
+        p += 5 + rd16(c.extra, p + 3);
+      }
+      sprSay(`No mistakes. ${sprClip.bytes} bytes, ${clipBlocks(sprClip.bytes) * 4} KB on the badge.`);
+    } catch (e) { sprErr = e; sprSay(e.message[0].toUpperCase() + e.message.slice(1), true); $("sprScript").setAttribute("aria-invalid", String(!!e.line)); }
+    $("sprCli").textContent = sprCli(o);
+  } else { $("sprCli").textContent = ""; sprSay(sprPics ? "Found nothing on a plain background in that picture." : sprDirty ? "Open your sprite sheet again: the page keeps the script, not the pictures." : "Pick a sprite sheet."); }
+  const side = +$("sprRot").value % 180 !== 0, cv = $("spritePad");
+  cv.classList.toggle("side", side); cv.closest(".scriptBox").classList.toggle("side", side);
+  if (!sprClip) {   // nothing to play: dark LEDs, not the last good picture
+    ledDraw(cv, new Uint8Array(CLIP_N), side ? 90 : 0, 20); $("sprNow").textContent = "";
   }
-  refreshUi();
+  sprGutter(); sprChips(); refreshUi();
 }
 const sprChanged = () => { sprSave(); sprSetDirty(true); sprMake(); };
-document.querySelectorAll(".sprField").forEach(el => el.querySelector("input").addEventListener("focus", () => {
-  sprTarget = el.dataset.f;
-  document.querySelectorAll(".sprField").forEach(e => e.classList.toggle("target", e === el));
-}));
 for (const id of SPR_KEEP) $(id).addEventListener($(id).tagName === "SELECT" || $(id).type === "checkbox" ? "change" : "input", () => {
-  if (id === "sprGap" || id === "sprScale") { sprFind(); return; }
+  if (["sprGap", "sprScale", "sprSplit", "sprTile"].includes(id)) { sprSave(); sprSetDirty(true); sprFind(); return; }
   sprChanged();
 });
+$("sprScript").addEventListener("scroll", () => { $("sprLines").scrollTop = $("sprScript").scrollTop; });
 function sprFind() {
-  sprSave(); sprSetDirty(true);
-  if (!sprSheets) return;
-  sprites = spriteSheet(sprSheets, Math.max(0, num("sprGap", 3)), $("sprScale").value ? Math.max(1, num("sprScale", 1)) : 0);
-  sprShades = spritePalette(sprites);
-  sprPalette();
-  if (!sprites.length) { sprClip = null; $("sprHint").textContent = "found nothing on a plain background in that picture"; refreshUi(); return; }
+  if (sprPics) {
+    const c = sprConf();
+    if ($("sprSplit").value === "tile" && !/^[1-9][0-9]{0,3}x[1-9][0-9]{0,3}$/.test(c.split)) { sprSay("The size of a tile is width x height, like 11x11.", true); return; }
+    sprites = spriteRead(sprPics, c); sprShades = spritePalette(sprites);
+    sprPalette();
+  }
   sprMake();
 }
 $("btnSprFile").onclick = () => $("sprFile").click();
 $("sprFile").onchange = async e => {
-  const f = e.target.files[0];
+  const files = [...e.target.files].sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
   e.target.value = "";
-  if (!f) return;
-  try { sprSheets = await sheetImages(f); } catch (err) { $("sprHint").textContent = "can't read that picture: " + err.message; return; }
-  if (!$("sprName").value) $("sprName").value = f.name.replace(/\.[^.]*$/, "").replace(/[^\x20-\xff]/g, "").slice(0, 11);
-  sprFind();
+  if (!files.length) return;
+  const pics = [];
+  for (const f of files) try { pics.push(await sheetImages(f)); } catch (err) { sprSay(`Can't read ${f.name}: ${err.message}`, true); return; }
+  // even shades makes darker and lighter sheets look the same: not left over from the sprites
+  // before. Kept when the same sheet comes back, for the ones missing or after a reload
+  if (sprites.length && sprites.every(Boolean) && $("sprEven").checked) {
+    $("sprEven").checked = false; note("Even shades is off for the new sprites, so they show as bright as they are", "clocks");
+  }
+  sprPics = pics;
+  if (files.length > 1 && !$("sprSplit").value) $("sprSplit").value = "whole"; else if (files.length === 1 && $("sprSplit").value === "whole") $("sprSplit").value = "";
+  if (!$("sprName").value) $("sprName").value = files[0].name.replace(/\.[^.]*$/, "").replace(/[^\x20-\xff]/g, "").slice(0, 11);
+  sprSave(); sprSetDirty(true); sprFind();
 };
-// Plays a clip on a canvas like the badge does, turned back upright: the clock
-// from this device's time, a synced loop's frame picked by the time.
-// c: { frames, ms, sync (s, 0: none), draw (the clock, or null), rot }; at: { i, t },
-// where it is; cell: canvas pixels per LED
+
+// --- playing: a clip on a canvas like the badge does, turned back upright, with this
+// device's time. c: { rot, script (compiled) } or { rot, frames, ms, sync (s, 0: none),
+// draw (the clock, or null) }; at: where it is; cell: canvas pixels per LED
 function ledPlay(cv, c, at, cell) {
+  if (c.script) {
+    const { ms, day } = at.time ? at.time() : clockNow();
+    let since = at.press == null ? -1 : (ms - at.press + DAY) % DAY, s = scriptEval(c.script, ms, day, since);
+    if (since >= 0 && s.on !== 2) { at.press = null; if (s.on) s = scriptEval(c.script, ms, day, -1); }   // over, or the clock's turn
+    at.scene = s;
+    const f = scriptDraw(c.script, s, scriptDigits(ms));
+    if (at.of === c && at.f && f.every((v, i) => v === at.f[i])) return;
+    at.of = c; at.f = f; ledDraw(cv, f, c.rot, cell);
+    return;
+  }
   const now = performance.now(), d = new Date(), p2 = n => String(n).padStart(2, "0");
   let i = at.i || 0;
   if (c.sync) {
@@ -3889,54 +4236,107 @@ function ledPlay(cv, c, at, cell) {
   const hms = c.draw ? p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()) : "", shown = at.i + " " + hms;
   if (at.shown === shown && at.of === c) return;
   at.shown = shown; at.of = c;
-  const f = c.draw ? c.draw(c.frames[at.i], hms) : c.frames[at.i];
-  const side = c.rot % 180, W = (side ? ROWS : COLS) * cell, H = (side ? COLS : ROWS) * cell;
+  ledDraw(cv, c.draw ? c.draw(c.frames[at.i], hms) : c.frames[at.i], c.rot, cell);
+}
+function ledDraw(cv, f, r, cell) {
+  const side = r % 180, W = (side ? ROWS : COLS) * cell, H = (side ? COLS : ROWS) * cell;
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const ctx = cv.getContext("2d");
   ctx.clearRect(0, 0, W, H);
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    const v = f[y * COLS + x] / 15, r = c.rot;
+    const v = f[y * COLS + x] / 15;
     // badge (x, y) -> where it shows with the badge turned back
     const [px, py] = r === 90 ? [y, COLS - 1 - x] : r === 270 ? [ROWS - 1 - y, x] : r === 180 ? [COLS - 1 - x, ROWS - 1 - y] : [x, y];
     ctx.fillStyle = v ? `rgba(255,77,61,${0.08 + 0.92 * v})` : "#1a0f0d";
     ctx.beginPath(); ctx.arc((px + .5) * cell, (py + .5) * cell, cell * .36, 0, 7); ctx.fill();
   }
 }
-let sprAt = {};
+// what a clip's bytes play as; extra: what follows its frames
+const clipPlay = (frames, c, extra) => c.frames === 1 && scriptCheck(extra) ? { script: extra, rot: c.rot }
+  : { frames, ms: c.ms, sync: extra.length >= 8 && extra[0] === 1 ? extra[7] : 0, draw: clipClock(extra), rot: c.rot };
+
+// --- the preview's own time: null is now, else { ms (since day 0 of scriptDay()), t0, speed }
+let sprTime = null, sprAt = {};
+const clockNow = () => { const d = new Date(); return { ms: ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1000 + d.getMilliseconds(), day: scriptDay(d) }; };
+function sprClockNow() {
+  if (!sprTime) return clockNow();
+  const v = Math.floor(sprTime.ms + (performance.now() - sprTime.t0) * sprTime.speed);
+  return { ms: v % DAY, day: Math.floor(v / DAY) };
+}
+function sprGo(ms, day) { sprTime = { ms: day * DAY + ms, t0: performance.now(), speed: +$("sprSpeed").value }; sprAt.press = null; }
+$("sprSpeed").onchange = () => { const { ms, day } = sprClockNow(), p = sprAt.press; if (sprTime || $("sprSpeed").value !== "1") { sprGo(ms, day); sprAt.press = p; } };
+$("btnSprNow").onclick = () => { sprTime = null; $("sprSpeed").value = "1"; sprAt.press = null; };
+$("sprAt").onchange = () => {
+  const [h, m, s] = $("sprAt").value.split(":").map(Number);
+  if (Number.isFinite(h)) sprGo(((h * 60 + m) * 60 + (s || 0)) * 1000, sprClockNow().day);
+};
+// a button for each event: the preview goes to the next time it happens
+function sprChips() {
+  const chips = sprClip ? sprClip.chars.flatMap((c, i) => c.events.map(e => ({ e, i }))) : [], many = sprClip && sprClip.chars.length > 1;
+  $("sprEvents").replaceChildren(...chips.map(({ e, i }) => {
+    const b = document.createElement("button");
+    b.textContent = (many ? `${i + 1}: ` : "") + (e.kind ? "Press the button" : e.title); b.dataset.place = e.place;
+    b.title = e.kind ? "as on the badge: the bottom button" : "show the next time this happens";
+    b.onclick = () => e.kind ? sprPressed() : sprSeek(e, i);
+    return b;
+  }));
+}
+function sprPressed() {
+  const { ms, day } = sprClockNow();
+  if (scriptEval(sprClip.extra, ms, day, -1).on & 1) { note("The badge ignores the button while something else is on", "clocks"); return; }
+  sprAt.press = ms;
+}
+function sprSeek(e, i) {
+  const now = sprClockNow();
+  let left = 20000;
+  for (let day = now.day; left > 0; day++) for (let at = e.phase; at < DAY + e.phase && at - e.phase < DAY && left > 0; at += e.period, left--)
+    for (const T of e.tls) {
+      const v = day * DAY + at + T.start;   // when it would start
+      if (v <= now.day * DAY + now.ms + 1600) continue;
+      const ms = (v % DAY + DAY) % DAY, d = Math.floor(v / DAY);
+      if (scriptEval(sprClip.extra, ms, d, -1).events[i] !== e.place) continue;
+      sprGo((ms - 1500 + DAY) % DAY, ms < 1500 ? d - 1 : d);
+      return;
+    }
+  note(`"${e.title}" never gets its turn: something more important is always on then`, "clocks");
+}
 setInterval(() => {
-  const c = sprClip;
-  if (!c || !c.frames.length) { sprAt = {}; return; }
-  if (sprAt.clip !== c) sprAt = { clip: c, i: sprAt.i, t: sprAt.t, c: { frames: c.frames, ms: c.ms, sync: c.extra[7] || 0, draw: c.draw, rot: c.rot || 0 } };
-  if (!$("tab-clocks").hidden) ledPlay($("spritePad"), sprAt.c, sprAt, 20);
+  if (!sprClip || $("tab-clocks").hidden || $("clocksEdit").hidden) return;
+  sprAt.time = sprClockNow;
+  ledPlay($("spritePad"), sprClip.play, sprAt, 20);
+  const { ms } = sprClockNow(), p2 = n => String(Math.floor(n)).padStart(2, "0"), on = sprAt.scene.events.filter(Boolean);
+  const hms = `${p2(ms / 3600000)}:${p2(ms / 60000 % 60)}:${p2(ms / 1000 % 60)}`;
+  if (document.activeElement !== $("sprAt") && $("sprAt").value !== hms) $("sprAt").value = hms;
+  for (const b of $("sprEvents").children) b.classList.toggle("on", on.includes(+b.dataset.place));
+  $("btnSprNow").disabled = !sprTime;
+  const t = sprTime ? "Not the real time: Now goes back to it." : ""; if ($("sprNow").textContent !== t) $("sprNow").textContent = t;
 }, 15);
+
 $("btnSprSend").onclick = () => run("sprite", async l => {
   if (!sprClip || uploading) return;
   const name = sprNameNow(), kind = sprKind(), c = sprClip;
-  const n = await uploadClip("btnSprSend", l, clipPack(c.frames, c.ms, name, { extra: c.extra, src: c.src, kind, rot: c.rot || 0 }));
+  const n = await uploadClip("btnSprSend", l, clipPack([new Uint8Array(CLIP_N)], 20, name, { extra: c.extra, src: c.src, kind, rot: c.rot }));
   sprSetDirty(false);
-  log(`"${name}" uploaded (${c.frames.length} frames, ${n} bytes): ${clipWhere(kind)}`, kindTab(kind));
+  log(`"${name}" uploaded (${n} bytes): ${clipWhere(kind)}`, kindTab(kind));
   editClose(KIND_CLOCK); showTab(kind === KIND_CLOCK ? "clocks" : "clips");
 });
-// a new clock starts as the built-in one, to swap sprites and settings in; one
-// that wasn't uploaded yet is still there
-async function sprFresh() {
-  const c = libOf(KIND_CLOCK)[0];
-  if (c && c.src) await run("sprite", l => sprFromBadge(l, c));
-  $("sprName").value = ""; sprSave();
+// a new clock starts as Cheezy, the built-in one, to swap sprites and script in; one that
+// wasn't uploaded yet is still there
+const CHEEZY = Uint8Array.from(atob("VUNMMtQLAAB38ulYAQAUAENoZWV6eQAAAAAAADYEmgcAMUphf39/YwIPAAYHAwsDAQYAAQIBCgYCCgIDEwYEEwIFAgAHAAUABQAFAAUAAgACAAYABgACAAIAAgAHAAIABwAFAAEAAgAEAAcABgAHAAEAAgABAAEABgABAAMABQAHAAEAAQABAAcABwAEAAYAAQAFAAIAAwAHAAQABgAFAAUAAgAHAAcAAQABAAIAAgACAAIABwAFAAIABQAFAAYAAgAHAAUABQADAAEAAgAAAAAAAAAHAAAAAAAAAAQAAQYMAAYHQQILDo4CCw7bAgsOKAMLDXADCw69AwsI6QMLDgEAAABjAQAAAAAAAAAAAQwAAAAAAAAGZAAAAAECAwBkAQGvAGDqAAAAAAAASPT//6QGAABI9P//pAYAAA2UAEj0//8ABjwAAAABAkj0//8BBgAA9AAgA2j3//8BBgAAGAAAADD4//8BBgAA9AAgA1D7//8ABGQAAAUAAAAAAARkAAADAAAAAAEGAAMAHYQDhAMAAAAEZAAABYQDAAABBgEA/wAyALYDAAABBgEAAgBkABoEAAABBgEA/wAyALAEAAAABGQAAAOwBAAAAQYAAwAJ9AEAZAEATwAQJwAAAAAAADz2//+EAwAAPPb//4QDAAAFNAA89v//AARkAAAGMPj//wAEZAAABBj8//8ABGQAAAUAAAAAAARkAAADAAAAAAEGAAMAHYQDAWQBAjsAAFwmBQAAAAAAAAAA6AMAAAAAAADoAwAAAyAAAAAAAAAEZAAAAwAAAAABBgADAAxYAlgCAAAABGQAAAQBEAAAAAEzEQAAABMzMRAAATMzMxEAE0Q0QzEBNBNBMzETQTQTMRETMzMzEREzETMzESIhEiIhAREREREAARAAEQABEAAAEQAQAAAAEQEQAAAAATMRAAAAEzMxEAABMzMzEQATRDRDMQE0E0EzMRNBNBMxERMzMzMRETMRMzMRIiESIiEBEREREQAAEQEQAAABAAEQAAARAAAAARAAAAABMxEAAAATMzEQAAEzMzMRABNENEMxATQTQTMxE0E0EzEREzMzMxERMxEzMxEiIRIiIQERERERAAABEQAAAAARAAAAAAERAAABEAAAAAEzEQAAABMzMRAAATMzMxEAE0Q0QzEBNBNBMzETQTQTMRETMzMzEREzETMzESIhEiIhAREREREAEQAAARARAAAAARABEAAAAAEzEQAAABMzMRAAATMzMxEAE0Q0QzEBNBNBMzETQTQTMRETMzMzEREzETMzESIhEiIhAREREREAABAAEAAAAQABAAAAEQARAAERAAAAATMxEQAAE0Q0QRABNBNBMxARMzMzMxESIRIiIQERERERABEAAAEQARAAAAABMxEAAAATMzEQAAEzMzMRABNENEMxATQTQTMxE0E0EzEREzETMxERMTMTMxEiIiIRIQERERERAAARAAEQAAARAAEQAAARABECBwAEAFqq/wcBAAIAAwAEAAUABgAHAIEHeyJzY3JpcHQiOiIjIENoZWV6eSwgYSB3ZWRnZSBvZiBjaGVlc2UuIFRoZSBudW1iZXJzIGFyZSBzcHJpdGVzLlxuI1xuIyBXSEVOOiBhbHdheXMgaXMgd2hhdCBnb2VzIG9uIHRoZSByZXN0IG9mIHRoZSB0aW1lLiBldmVyeSwgYXRcbiMgYW5kIG9uIHByZXNzICh0aGUgYm90dG9tIGJ1dHRvbikgdGFrZSBvdmVyIHVudGlsIHRoZWlyIGVuZC5cbiMgVGhlaXIgbGluZXMgc3RhcnQgd2l0aCBhIHRpbWUgaW4gc2Vjb25kczogMC4wMCBpcyBvbiB0aGUgZG90LFxuIyAtMS4wMCBhIHNlY29uZCBiZWZvcmUgaXQuXG4jXG4jIFdIQVQ6IDUgc2hvd3Mgc3ByaXRlIDUuIHJ1biAxMDBtcyBzaG93cyB0aGUgb25lcyBpbiBydW4gKGFcbiMgbmFtZSBvZiB5b3VyIG93biwgc2VlIGJlbG93KSBpbiB0dXJuLCAxMDAgbXMgZWFjaC5cbiNcbiMgV09SRFMgdGhhdCBhcmUgYnVpbHQgaW4sIGFsbCBvZiB0aGVtIGFib3V0IG1vdmluZzpcbiMgIGhvcCA1cHggMC42cyAgICB1cCBpbiBhbiBhcmMgYW5kIGJhY2sgZG93biwgMC42IHMgaW4gYWxsXG4jICB1cCA1cHggMC4zcyAgICAgcmlzZXMsIHNsb3dlciBhbmQgc2xvd2VyLCBhbmQgc3RheXMgdGhlcmVcbiMgIGRvd24gNXB4IDAuM3MgICBmYWxscywgZmFzdGVyIGFuZCBmYXN0ZXJcbiMgIGxlZnQsIHJpZ2h0ICAgICBzbGlkZSBzaWRld2F5cywgYXQgYW4gZXZlbiBzcGVlZFxuIyAgbW92ZSAzcHggMnB4IDFzIHJpZ2h0IGFuZCB1cCBhdCBvbmNlLCBhdCBhbiBldmVuIHNwZWVkXG4jICBmbGlwICAgICAgICAgICAgbWlycm9yZWQsIHVudGlsIGZsaXAgb2ZmXG4jICBoaWRlLCBzaG93ICAgICAgb3V0IG9mIHNpZ2h0LCBhbmQgYmFja1xuIyAgY2xvY2sgLi4uICAgICAgIGhpZGUsIHNob3cgb3IgbW92ZSB0aGUgZGlnaXRzIGluc3RlYWRcbiMgIGVuZCAgICAgICAgICAgICBiYWNrIHRvIGFsd2F5c1xuIyBNb3ZlcyBvbmx5IG1vdmU6IHRoZSBzcHJpdGUgaXMgYSBsaW5lIG9mIGl0cyBvd24uXG5cbnJ1biAgID0gMSAyIDNcbnNoYWtlID0gbGVmdCAxcHggMC4wNXMsIHJpZ2h0IDJweCAwLjFzLCBsZWZ0IDFweCAwLjA1c1xuXG5hbHdheXNcbiAgcnVuIDEwMG1zXG5cbmV2ZXJ5IDEwc1xuICAtMi41MCAgNyAgICAgICAgICAgICAgICAgIyBza2lkc1xuICAtMi4wMCAgNSAgICAgICAgICAgICAgICAgIyBzdGFuZHNcbiAgLTEuMDAgIDYgICAgICAgICAgICAgICAgICMgZHVja3NcbiAgIDAuMDAgIDRcbiAgIDAuMDAgIGhvcCAyOXB4IDAuOXMgICAgICMgdGFrZXMgb2ZmIG9uIHRoZSB0ZW5cbiAgKzAuOTAgIGVuZFxuXG5ldmVyeSA2MHMgICAgICAgICAgICAgICAgICAjIGluc3RlYWQgb2YgdGhlIG9uZSBhYm92ZVxuICAtMy4wMCAgcnVuIDYwbXNcbiAgLTMuMDAgIGxlZnQgMTJweCAwLjhzICAgICMgb3V0IG9uIHRoZSBsZWZ0XG4gIC0yLjIwICByaWdodCAyNHB4ICAgICAgICAjIHJvdW5kIHRoZSBiYWNrLCB1bnNlZW5cbiAgLTIuMDAgIGxlZnQgMTJweCAwLjhzICAgICMgYW5kIGluIGZyb20gdGhlIHJpZ2h0XG4gIC0xLjIwICA2XG4gICAwLjAwICA0XG4gICAwLjAwICBob3AgMjlweCAwLjlzXG4gICswLjkwICA2XG4gICswLjkwICBjbG9jayBzaGFrZSAgICAgICAjIHdoYXQgYSB0aHVkXG4gICsxLjIwICA0XG4gICsxLjIwICBob3AgOXB4IDAuNXNcbiAgKzEuNzAgIGVuZFxuXG5vbiBwcmVzc1xuICAgMC4wMCAgNFxuICAgMC4wMCAgaG9wIDEycHggMC42c1xuICArMC42MCAgNVxuICArMS4wMCAgZW5kIiwicm90YXRlIjoyNzAsImdyb3VuZCI6MCwiaW52ZXJ0Ijp0cnVlLCJuZWdhdGl2ZSI6dHJ1ZSwic2hhZGVzIjoiZXZlbiIsImdhcCI6Mywic2NhbGUiOjAsInNwbGl0IjoiIiwiY2xvY2siOnRydWUsImNsb2NrX3NlY29uZHMiOnRydWUsImNsb2NrX2ZvbnQiOiJkYW5keSIsImNsb2NrX3RvcCI6MSwiY2xvY2tfZ2FwIjoyLCJjbG9ja194IjowfQ=="), c => c.charCodeAt(0));   // src/jumpy_default.h: a clip's header and data
+function sprFresh() {
+  const extra = rd16(CHEEZY, 28), src = rd16(CHEEZY, 30), end = CHEEZY.length;
+  sprLoad(CHEEZY.subarray(end - src - extra, end - src), CHEEZY.subarray(end - src), "");
 }
-$("btnClockNew").onclick = async () => {
+$("btnClockNew").onclick = () => {
   const kept = sprDirty;
-  if (!kept) await sprFresh().catch(() => {});
+  if (!kept) sprFresh(); else sprMake();
   editOpen(KIND_CLOCK, "New clock"); refreshUploads();
   if (kept) note("Here is what you hadn't uploaded yet. Start over begins afresh.", "clocks");
 };
 $("btnClockBack").onclick = () => editClose(KIND_CLOCK);
 $("btnSprOver").onclick = () => {
-  if (sprDirty && !confirm("Drop these settings and start over?")) return;
-  if (libOf(KIND_CLOCK)[0]?.src) { sprFresh().catch(() => {}); editOpen(KIND_CLOCK, "New clock"); return; }
-  for (const id of SPR_KEEP) { const e = $(id); if (e.type === "checkbox") e.checked = e.defaultChecked; else if (e.tagName === "SELECT") e.selectedIndex = 0; else e.value = e.defaultValue; }
-  sprSheets = sprClip = null; sprites = []; sprSave(); sprSetDirty(false); sprPalette(); $("sprCli").textContent = "";
-  $("sprHint").textContent = "Pick a sprite sheet."; sprMake(); editOpen(KIND_CLOCK, "New clock");
+  if (sprDirty && !confirm("Drop this script and start over?")) return;
+  sprFresh(); editOpen(KIND_CLOCK, "New clock");
 };
 $("btnLibRead").onclick = $("btnClockRead").onclick = () => run("clips", l => libLoad(l));
 
@@ -4007,13 +4407,13 @@ function repoItem(c, url) {
   const el = document.createElement("div"); el.className = "repoItem"; el.title = url;
   const cv = add("canvas", c.rot % 180 ? "side" : "");
   add("b", "", c.name);
-  add("span", "hint", `${c.frames} frames, ${c.data.length} bytes`);
+  add("span", "hint", (c.script ? "" : `${c.frames} frames, `) + `${c.data.length} bytes`);
   const btn = add("button"), why = add("span", "why"), extra = c.data.subarray(c.data.length - c.extra - c.src, c.data.length - c.src);
-  const item = { c, el, cv, btn, why, at: {}, play: { frames: c.levels, ms: c.ms, sync: extra.length >= 8 && extra[0] === 1 ? extra[7] : 0, draw: clipClock(extra), rot: c.rot } };
+  const item = { c, el, cv, btn, why, at: {}, play: clipPlay(c.levels, c, extra) };
   btn.onclick = () => run("upload", async l => {
     if (uploading) return;
     const n = await uploadClip(item, l, c);
-    log(`"${c.name}" uploaded (${c.frames} frames, ${n} bytes): ${clipWhere(c.kind)}`, "repo");
+    log(`"${c.name}" uploaded (${n} bytes): ${clipWhere(c.kind)}`, "repo");
   });
   return item;
 }
@@ -4028,7 +4428,7 @@ function repoButtons() {
   for (const r of repo) {
     const clock = r.c.kind === KIND_CLOCK;
     let why = !link ? "connect the badge first" : !custom ? NOT_CUSTOM : clock && lib && !lib.space ? "clocks need firmware v41"
-      : noRoom(r.c.data.length, r.c.name, r.c.kind), label = uploadLabel(r.c.kind);
+      : r.c.script && !scriptsOk() ? NO_SCRIPTS : noRoom(r.c.data.length, r.c.name, r.c.kind), label = uploadLabel(r.c.kind);
     const off = !!why || !!uploading, mine = uploading && uploading.btn === r;
     if (uploading) { why = mine ? "" : "another upload is running"; if (mine) label = `Uploading ${uploading.pct} %`; }
     else if (!why) why = replaces(r.c.name, r.c.kind);

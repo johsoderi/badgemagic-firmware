@@ -1,6 +1,6 @@
 """Builds index.html from panel.src.html, with every font taken from
 tools/badgetool.py so the page renders exactly what badgetool sends."""
-import base64, json, os, sys, unicodedata
+import base64, json, os, re, sys, unicodedata
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tools"))
 import badgetool as bt
@@ -47,6 +47,9 @@ out = (src.replace("__APPFONT__", json.dumps(bt.APP_FONT, ensure_ascii=False))
 for pic in ("usbc-button", "usbc-c3", "microusb"):   # in the page, so that it stays one file
     out = out.replace(f"__PIC_{pic}__", "data:image/jpeg;base64," + base64.b64encode(
         open(os.path.join(HERE, "guide", pic + ".jpg"), "rb").read()).decode())
+# the built-in clock, which a new one starts from
+blob = re.findall(r"0x(\w\w)", open(os.path.join(os.path.dirname(HERE), "src", "jumpy_default.h")).read())
+out = out.replace("__CHEEZY__", base64.b64encode(bytes.fromhex("".join(blob))).decode())
 open(os.path.join(HERE, "index.html"), "w", encoding="utf-8").write(out)
 # and the copy GitHub Pages serves (Settings > Pages: branch 4bit-fw, /docs)
 os.makedirs(os.path.join(os.path.dirname(HERE), "docs"), exist_ok=True)

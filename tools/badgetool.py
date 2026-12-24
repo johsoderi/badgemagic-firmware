@@ -2136,7 +2136,8 @@ def clip_send(b, data, nframes, frame_ms, name, extra=0, src=0, kind=CLIP_KIND_C
         sys.exit(f"clip: the badge's copy didn't check out ({st}); try again")
     where = ("in My Clocks" if kind & 15 == CLIP_KIND_CLOCK else
              "in My Clips" if space else "last in Demos")
-    print(f"'{name}': {nframes} frames, {frame_ms} ms each, {len(data)} bytes - {where}")
+    what = f"{nframes} frames, {frame_ms} ms each, " if nframes > 1 or not extra else ""
+    print(f"'{name}': {what}{len(data)} bytes - {where}")
     if space:
         print(f"{clip_space(b)['free'] * 4} of {space['blocks'] * 4} KB free")
 
@@ -2241,10 +2242,7 @@ def clip_export(b, h, folder):
     data = clip_read(b, h["id"], 0, h["len"])
     if zlib.crc32(data) != h["crc"]:
         sys.exit(f"clip: '{h['name']}' didn't come across right, try again")
-    rot = h["rot"]
-    if h["src"] and not rot:            # uploaded before firmware v42: its settings know
-        rot = sprite_src_parse(data[-h["src"]:])[2]["rotate"]
-    c = dict(h, data=data, type=CLIP_TYPES[h["kind"]], rot=rot)
+    c = dict(h, data=data, type=CLIP_TYPES[h["kind"]])
     os.makedirs(folder, exist_ok=True)
     base = path = os.path.join(folder, clip_ident(h["name"]))
     n = 1
@@ -2293,8 +2291,10 @@ def clip_list(b):
             print(f"'{name}': {frames} frames, {ms} ms each, {ln} bytes")
         return
     for c in clip_library(b):
-        print(f"{c['name']:12s}{c['frames'] * c['ms'] / 1000:6.1f} s  {1000 / c['ms']:3.0f} fps"
-              f"{clip_blocks(c['len']) * 4:5d} KB" + ("  (sprites)" if c["src"] else ""))
+        scripted = c["frames"] == 1 and c["extra"]
+        print(f"{c['name']:12s}" + (f"{'':16s}" if scripted else
+                                    f"{c['frames'] * c['ms'] / 1000:6.1f} s  {1000 / c['ms']:3.0f} fps")
+              + f"{clip_blocks(c['len']) * 4:5d} KB" + ("  (sprites)" if c["src"] else ""))
     if not space["clips"]:
         print("no clips yet")
     if space["version"] >= 3:
@@ -2399,8 +2399,9 @@ def cmd_clip(a):
 
 # ------------------------------------------------------------------ sprites
 
-def sprite_sheet(path, gap, scale):
-    """Find the sprites in a sheet (or the frames of an animated GIF).
+def sprite_sheet(path, gap, scale, tile=None):
+    """Find the sprites in a sheet (or the frames of an animated GIF); tile:
+    (width, height), cut it up in even tiles instead, the empty ones left out.
     Returns [(x, y, levels-grid)], each grid a list of rows of perceived
     brightness 0..1 (None = background), at the sprites' own pixel size."""
     from PIL import Image
@@ -2433,6 +2434,31 @@ def sprite_sheet(path, gap, scale):
             return bg is None or sum(abs(p[k] - bg[k]) for k in range(3)) > 48
 
         mask = [[ink(x, y) for x in range(w)] for y in range(h)]
+        light_bg = bg is not None and sum(bg) / 3 > 127
+
+        def cut(bx0, by0, bw, bh, k):
+            grid = []
+            for gy in range(bh // k):
+                row = []
+                for gx in range(bw // k):
+                    x, y = bx0 + gx * k + k // 2, by0 + gy * k + k // 2
+                    if not mask[y][x]:
+                        row.append(None)
+                        continue
+                    r, g, bb, _ = px[x, y]
+                    lum = (0.299 * r + 0.587 * g + 0.114 * bb) / 255
+                    # in 1/255ths, so they can be kept on the badge exactly
+                    row.append(int((1 - lum if light_bg else lum) * 255 + 0.5) / 255)
+                grid.append(row)
+            return grid
+        if tile:
+            tw, th = tile
+            for ty in range(h // th):
+                for tx in range(w // tw):
+                    g = cut(tx * tw, ty * th, tw, th, scale or 1)
+                    if any(v is not None for row in g for v in row):
+                        out.append((si, tx * tw, ty * 8, g))
+            continue
         seen = [[False] * w for _ in range(h)]
         boxes = []
         for y0 in range(h):
@@ -2469,24 +2495,10 @@ def sprite_sheet(path, gap, scale):
                         break
                 if merged:
                     break
-        light_bg = bg is not None and sum(bg) / 3 > 127
         for bx0, by0, bx1, by1 in boxes:
             bw, bh = bx1 - bx0 + 1, by1 - by0 + 1
             k = scale or _sprite_scale(px, mask, bx0, by0, bw, bh)
-            grid = []
-            for gy in range(bh // k):
-                row = []
-                for gx in range(bw // k):
-                    x, y = bx0 + gx * k + k // 2, by0 + gy * k + k // 2
-                    if not mask[y][x]:
-                        row.append(None)
-                        continue
-                    r, g, bb, _ = px[x, y]
-                    lum = (0.299 * r + 0.587 * g + 0.114 * bb) / 255
-                    # in 1/255ths, so they can be kept on the badge exactly
-                    row.append(int((1 - lum if light_bg else lum) * 255 + 0.5) / 255)
-                grid.append(row)
-            out.append((si, bx0, by0, grid))
+            out.append((si, bx0, by0, cut(bx0, by0, bw, bh, k)))
     # reading order: by sheet, then rows (by top), then left to right
     out.sort(key=lambda s: (s[0], s[2] // 8, s[1]))
     return [g for _, _, _, g in out]
@@ -2529,9 +2541,9 @@ def _turn(grid, rot):
 
 
 def sprite_clock(a, cw, ch, bg, fg):
-    """The clock over a sprite clip: hours over minutes (like the stage is
-    held), drawn by the badge from these digits. Returns (extra block,
-    draw(frame levels, 'HHMM') for the preview)."""
+    """The clock behind the sprites: hours over minutes (like the stage is
+    held), drawn by the badge from these digits. Returns the start of the
+    extra block (src/script.h)."""
     render = CLOCK_FONTS[a.clock_font]
     chars = "0123456789-"
     imgs = {c: render(c) for c in chars}
@@ -2590,24 +2602,13 @@ def sprite_clock(a, cw, ch, bg, fg):
         bslots.append((min(p[0] for p in pts), min(p[1] for p in pts), field))
     bglyphs = [_turn(glyphs[c], rot) for c in chars]
     gh, gw = len(bglyphs[0]), len(bglyphs[0][0])
-    extra = bytearray([1, bg, fg, len(bslots), gw, gh, len(chars), 0])
+    extra = bytearray([2, bg, fg, len(bslots), gw, gh, len(chars), 0])
     for x, y, f in bslots:
         extra += bytes([x, y, f])
     for g in bglyphs:
         for x in range(gw):
             extra += struct.pack("<H", sum(1 << y for y in range(gh) if g[y][x]))
-
-    def draw(levels, hhmmss):
-        out = list(levels)
-        for x, y, f in bslots:
-            g = bglyphs[chars.index(hhmmss[f])]
-            for yy in range(gh):
-                for xx in range(gw):
-                    i = (y + yy) * CLIP_W + x + xx
-                    if g[yy][xx] and out[i] == bg:
-                        out[i] = fg
-        return out
-    return bytes(extra), draw
+    return bytes(extra)
 
 
 def sprite_palette(sprites):
@@ -2627,25 +2628,386 @@ def sprite_even_shades(sprites, vals=None):
     return [g and [[None if v is None else to[v] for v in r] for r in g] for g in sprites]
 
 
-# What a sprite clip was made from goes along with it (at the end of its data;
-# the badge doesn't look inside), so it can be read back and changed: the
-# settings, and the sprites they use. The web app writes the same bytes.
-#   version (1), flags (bit 0: a byte per pixel, else a nibble, high first),
-#   sprites in the whole sheet u16, n shades, the sheet's shades (u8, dark to
-#   bright), n sprites, then per sprite: its number u16, w, h, its pixels in
-#   rows (0 = background, else the shade's place in the list, from 1);
-#   then the settings: length u16, JSON
-SPRITE_CONF = [("run", "0"), ("jump", ""), ("stand", ""), ("crouch", ""), ("halt", ""),
-               ("script", "run 3s; jump"), ("fps", 10), ("jump_time", 0.8), ("jump_height", None),
-               ("sync", 0), ("rotate", 0), ("flip", False), ("x", 0), ("ground", 0),
-               ("invert", False), ("negative", False), ("shades", "sheet"), ("gap", 3),
-               ("scale", 0), ("clock", False), ("clock_seconds", False), ("clock_font", "dandy"),
-               ("clock_top", 2), ("clock_gap", 1), ("clock_x", 0)]
-SPRITE_LISTS = ("run", "jump", "stand", "crouch", "halt")
+# ------------------------------------------------------------------ scripts
+# What the sprites do, as text; the badge plays the compiled bytes (src/script.h
+# describes them). 4BIT_FW.md explains the language, tools/cheezy.txt is an
+# example. The web app compiles the same way (scriptParse, scriptPack): the same
+# bytes and the same messages.
+
+SCRIPT_DAY = 86400000
+SCRIPT_MOVES = ("hop", "up", "down", "left", "right", "move")
+SCRIPT_WORDS = SCRIPT_MOVES + ("steady", "once", "clock", "hide", "show", "flip", "on", "off", "end",
+                               "always", "every", "at", "press", "pick", "chance", "priority",
+                               "after", "character", "x", "y")
+SCRIPT_UNITS = {"ms": 1, "s": 1000, "m": 60000, "h": 3600000}
+SCR_SHOW, SCR_MOVE, SCR_FLIP, SCR_HIDE = range(4)
+SCR_STEADY, SCR_UP, SCR_DOWN, SCR_HOP = range(4)
+SCRIPT_CHARS = 4
 
 
-def sprite_numbers(spec):
-    return [int(v) for v in str(spec or "").split(",") if v.strip() != ""]
+class _Script:
+    """one script being read"""
+
+    def __init__(self, sprites):
+        self.sprites, self.seqs, self.moves = sprites, {}, {}
+        self.chars, self.char, self.event, self.tl, self.ids = [], None, None, None, {}
+        self.line = 0
+
+    def fail(self, msg, line=None):
+        raise ValueError(f"line {line or self.line}: {msg}")
+
+    def time(self, tok, what):
+        m = re.match(r"^([0-9]*\.?[0-9]+)(ms|s|m|h)$", tok)
+        if not m:
+            self.fail(f'"{tok}" isn\'t {what}, like 0.6s or 120ms')
+        return int(float(m[1]) * SCRIPT_UNITS[m[2]] + 0.5)
+
+    # --- names
+    def define(self, name, words):
+        if not re.match(r"^[a-z_][a-z0-9_-]*$", name):
+            self.fail(f'"{name}" can\'t be a name: letters, digits, - and _, a letter first')
+        if name in SCRIPT_WORDS:
+            self.fail(f'"{name}" is a word of the language, use another name')
+        if name in self.seqs or name in self.moves:
+            self.fail(f'there is already a "{name}"')
+        parts = [p.split() for p in " ".join(words).split(",")]
+        if not words:
+            self.fail(f'"{name}" is empty')
+        first = parts[0][0] if parts[0] else ""
+        if first in SCRIPT_MOVES or first in self.moves:
+            out, at = [], 0
+            for p in parts:
+                if not p:
+                    self.fail("there is a comma too many")
+                mv, took = self.movement(p)
+                out += [(at + o, *m) for o, *m in mv]
+                at += took
+            self.moves[name] = (out, at)
+        else:
+            self.seqs[name] = self.sequence(words, False)
+
+    def movement(self, w):
+        """-> ([(starts, shape, right, up, ms)], ms in all)"""
+        a, args = w[0], w[1:]
+        if a in self.moves:
+            if args:
+                self.fail(f'"{a}" is all set where it\'s defined, nothing goes after it')
+            return self.moves[a]
+        if a not in SCRIPT_MOVES:
+            self.fail(f'"{a}" isn\'t a movement')
+        steady = args[-1:] == ["steady"]
+        if steady:
+            args = args[:-1]
+        n = 2 if a == "move" else 1
+        px = []
+        for t in args[:n]:
+            m = re.match(r"^([+-]?[0-9]+)(px)?$" if a == "move" else r"^([0-9]+)(px)?$", t)
+            if not m:
+                self.fail(f'"{t}" isn\'t a number of pixels')
+            if abs(int(m[1])) > 127:
+                self.fail("127 pixels at most")
+            px.append(int(m[1]))
+        if len(px) < n:
+            self.fail("how far? Like move 3px 2px 0.5s (right, up)" if a == "move" else f"how far? Like {a} 5px 0.5s")
+        if len(args) > n + 1:
+            self.fail(f'"{args[n + 1]}" is too much here')
+        ms = self.time(args[n], "a time") if len(args) > n else 0
+        if ms > 65535:
+            self.fail("a movement takes 65 s at most")
+        if a == "hop" and not ms:
+            self.fail("how long is the hop? Like hop 5px 0.6s")
+        shape = SCR_HOP if a == "hop" else SCR_STEADY if steady else {"up": SCR_UP, "down": SCR_DOWN}.get(a, SCR_STEADY)
+        dx, dy = {"left": (-px[0], 0), "right": (px[0], 0), "down": (0, -px[0]), "move": (px[0], px[-1])}.get(a, (0, px[0]))
+        return [(0, shape, dx, dy, ms)], ms
+
+    def sequence(self, words, use=True):
+        """-> (sprite numbers, ms each or None, stay on the last)"""
+        nums, ms, once = [], None, False
+        own = None
+        for t in " ".join(words).replace(",", " ").split():
+            m = re.match(r"^([0-9]+)(?:-([0-9]+))?$", t)
+            if t == "once":
+                once = True
+            elif m:
+                a, b = int(m[1]), int(m[2] or m[1])
+                if max(a, b) > 65535:
+                    self.fail(f'there is no sprite {max(a, b)}')
+                nums += range(a, b + 1) if a <= b else range(a, b - 1, -1)
+            elif t in self.seqs:
+                s = self.seqs[t]
+                nums += s[0]
+                own = own or s[1]
+                once = once or s[2]
+            elif re.match(r"^[0-9.]", t):
+                ms = self.time(t, "a time")
+                if not 10 <= ms <= 65535:
+                    self.fail("a sprite shows for 10 ms to 65 s")
+            else:
+                self.fail(f'"{t}" isn\'t a sprite, a sequence or a movement')
+        if not nums:
+            self.fail("which sprites?")
+        if len(nums) > 250:
+            self.fail("250 sprites in a sequence at most")
+        if use:
+            for i in nums:
+                if not 1 <= i <= len(self.sprites):
+                    self.fail(f"there is no sprite {i}, they go from 1 to {len(self.sprites)}")
+                if self.sprites[i - 1] is None:
+                    self.fail(f"sprite {i} isn't on the badge, open its sheet to use it")
+        return nums, ms or own, once
+
+    # --- sections
+    def character(self, new=False):
+        if new or not self.char:
+            if len(self.chars) == SCRIPT_CHARS:
+                self.fail(f"{SCRIPT_CHARS} characters at most")
+            self.char = {"x": 0, "y": 0, "flip": 0, "always": None, "events": []}
+            self.chars.append(self.char)
+            self.event = self.tl = None
+        return self.char
+
+    def timeline(self, always=False):
+        self.tl = {"steps": [], "end": None, "line": self.line, "always": always}
+        return self.tl
+
+    def section(self, w):
+        c = self.character()
+        if w[0] == "always":
+            if len(w) > 1:
+                self.fail("always stands alone on its line")
+            if c["always"]:
+                self.fail("there is already an always for this character")
+            self.event = None
+            c["always"] = self.timeline(True)
+            return
+        e = {"kind": 0, "period": SCRIPT_DAY, "phase": 0, "chance": 100, "priority": 0, "pick": False,
+             "tls": [], "line": self.line}
+        if w[0] == "on":
+            if w[1:2] != ["press"]:
+                self.fail("on press is the only one there is")
+            e["kind"] = 1
+        elif w[0] == "every":
+            if len(w) < 2:
+                self.fail("every what? Like every 10s, every 60s or every 1h")
+            e["period"] = self.time(w[1], "a time")
+            if not 100 <= e["period"] <= SCRIPT_DAY:
+                self.fail("every 0.1s to every 24h")
+        else:
+            m = re.match(r"^([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?$", w[1] if len(w) > 1 else "")
+            if not m or int(m[1]) > 23 or int(m[2]) > 59 or int(m[3] or 0) > 59:
+                self.fail("at what time? Like at 13:37 or at 7:30:15")
+            e["phase"] = (int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3] or 0)) * 1000
+        i = 2
+        while i < len(w):
+            arg = w[i + 1] if i + 1 < len(w) else ""
+            if w[i] == "pick":
+                e["pick"] = True
+                i += 1
+                continue
+            if w[i] == "after" and w[0] == "every":
+                e["phase"] = self.time(arg, "a time")
+                if e["phase"] >= e["period"]:
+                    self.fail("after has to be shorter than every")
+            elif w[i] == "chance":
+                m = re.match(r"^([0-9]+)%$", arg)
+                if not m or not 1 <= int(m[1]) <= 100:
+                    self.fail("what chance? Like chance 30%")
+                e["chance"] = int(m[1])
+            elif w[i] == "priority" and not e["kind"]:
+                if not re.match(r"^[0-9]{1,3}$", arg):
+                    self.fail("what priority? A number, the higher one wins")
+                e["priority"] = int(arg)
+            else:
+                self.fail(f'"{w[i]}" doesn\'t belong here')
+            i += 2
+        if len(c["events"]) == 100:
+            self.fail("100 events for a character at most")
+        # the same line in two characters: the same chance, so they can act together
+        key = [e[k] for k in ("kind", "period", "phase", "chance", "pick")]
+        key = tuple(key + [sum(o["key"][:5] == tuple(key) for o in c["events"])])
+        e["key"], e["id"] = key, self.ids.setdefault(key, len(self.ids))
+        c["events"].append(e)
+        self.event, self.tl = e, None
+        if not e["pick"]:
+            e["tls"].append(self.timeline())
+
+    def step(self, w):
+        tl = self.tl
+        if not tl:
+            self.fail("under pick, each choice starts with a dash, like - wave" if self.event else
+                      "when? Put it under always, every, at or on press")
+        t = 0
+        m = re.match(r"^([+-]?)([0-9]*\.?[0-9]+)(ms|s|m|h)?$", w[0])
+        if tl["always"]:
+            timed = m and len(w) > 1 and (m[1] or m[3] or "." in m[2])
+        else:
+            timed = m
+            if not m:
+                self.fail("it starts with a time in seconds, like 0.50 or -1.00")
+        if timed:
+            t = int(float(m[2]) * SCRIPT_UNITS[m[3] or "s"] + 0.5)
+            if t >= SCRIPT_DAY:
+                self.fail("that's more than a day")
+            if m[1] == "-":
+                t = -t
+            w = w[1:]
+            if not w:
+                self.fail("what happens at this time?")
+        if t < 0 and (tl["always"] or self.event["kind"]):
+            self.fail("always starts at 0" if tl["always"] else "nothing can happen before the press")
+        who = 0
+        if w[0] == "clock":
+            who, w = 1, w[1:]
+            if not w:
+                self.fail("what should the clock do? hide, show or a movement")
+        a = w[0]
+        put = lambda at, *s: tl["steps"].append((at, self.line, *s))
+        if a in ("end", "hide", "show", "flip") and len(w) > (2 if a == "flip" else 1):
+            self.fail(f'"{w[-1]}" is too much here')
+        if a == "end" and not who:
+            if tl["end"] is not None:
+                self.fail("it already has an end")
+            if tl["always"] and not t:
+                self.fail("when? Like 5.0 end, to start always over every 5 s")
+            tl["end"] = t
+        elif a in ("hide", "show"):
+            put(t, SCR_HIDE, who, int(a == "hide"))
+        elif a == "flip" and not who:
+            if w[1:] not in ([], ["on"], ["off"]):
+                self.fail("flip, or flip off")
+            put(t, SCR_FLIP, int(w[1:] != ["off"]))
+        elif a in SCRIPT_MOVES or a in self.moves:
+            for o, shape, dx, dy, ms in self.movement(w)[0]:
+                put(t + o, SCR_MOVE, who, shape, dx, dy, ms)
+        elif who:
+            self.fail(f'the clock can\'t "{a}": it can hide, show and move')
+        else:
+            nums, ms, once = self.sequence(w)
+            put(t, SCR_SHOW, nums, ms or 100, once)
+
+    # --- all of it
+    def read(self, text):
+        for self.line, line in enumerate(text.split("\n"), 1):
+            line = line.split("#")[0].strip().lower()
+            d = re.match(r"^([^\s=]+)\s*=(.*)$", line)
+            if d:
+                self.define(d[1], d[2].split())
+                continue
+            w = re.sub(r"\s*:$", "", line).split()
+            if not w:
+                continue
+            if w[0] == "character":
+                self.character(True)
+            elif w[0] in ("x", "y", "flip") and not self.tl and not self.event:
+                c = self.character()
+                if w[0] == "flip":
+                    if len(w) > 1:
+                        self.fail(f'"{w[1]}" is too much here')
+                    c["flip"] = 1
+                else:
+                    if len(w) != 2 or not re.match(r"^[+-]?[0-9]{1,3}(px)?$", w[1]) or abs(int(w[1].replace("px", ""))) > 127:
+                        self.fail(f"{w[0]} is a number of pixels, like {w[0]} 3 or {w[0]} -3")
+                    c[w[0]] = int(w[1].replace("px", ""))
+            elif w[0] in ("x", "y"):
+                self.fail(f"{w[0]} comes before always and the events of its character")
+            elif w[0] in ("always", "every", "at", "on"):
+                self.section(w)
+            elif w[0][0] == "-" and not re.match(r"^-[0-9.]", w[0]):
+                if not self.event or not self.event["pick"]:
+                    self.fail("a dash starts a choice, after a line with pick")
+                if len(self.event["tls"]) == 100:
+                    self.fail("100 choices at most")
+                self.event["tls"].append(self.timeline())
+            else:
+                self.step(w)
+        if not self.chars:
+            self.fail("the script is empty", 1)
+        for c in self.chars:
+            for tl in [c["always"]] * bool(c["always"]):
+                self.finish(tl, 0, tl["end"] or 0)
+            for e in c["events"]:
+                if not e["tls"]:
+                    self.fail("nothing to pick from: each choice starts with a dash, like - wave", e["line"])
+                for tl in e["tls"]:
+                    self.finish(tl, 0 if e["kind"] else None, tl["end"])
+                e["from"], e["to"] = min(t["start"] for t in e["tls"]), max(t["stop"] for t in e["tls"])
+                if e["to"] - e["from"] > e["period"]:
+                    self.fail("it takes longer than the time until the next one", e["line"])
+        return self.chars
+
+    def finish(self, tl, start, end):
+        steps = tl["steps"] = sorted(tl["steps"], key=lambda s: s[0])
+        if not steps:
+            self.fail("nothing happens in it", tl["line"])
+        if len(steps) > 255:
+            self.fail("255 steps at most", tl["line"])
+        tl["start"] = steps[0][0] if start is None else start
+        if end is None:     # when the last thing is over
+            end = max(s[0] + (s[7] if s[2] == SCR_MOVE else len(s[3]) * s[4] if s[2] == SCR_SHOW else 0) for s in steps)
+            if end <= tl["start"]:
+                self.fail("when is it over? Add a line with end, like 1.00 end", tl["line"])
+        if not tl["always"] and end <= steps[-1][0] and tl["end"] is not None or tl["always"] and end and end <= steps[-1][0]:
+            self.fail("this comes after the end", steps[-1][1])
+        if abs(end) > SCRIPT_DAY or abs(tl["start"]) >= SCRIPT_DAY or abs(steps[-1][0]) >= SCRIPT_DAY:
+            self.fail("that's more than a day", tl["line"])
+        tl["stop"] = end
+
+
+def script_parse(text, sprites):
+    """-> the characters; ValueError says what's wrong and on which line"""
+    return _Script(sprites).read(text)
+
+
+def script_used(chars):
+    """the sprites it shows, by number (from 1)"""
+    return sorted({i for c in chars for tl in [c["always"], *(t for e in c["events"] for t in e["tls"])] if tl
+                   for s in tl["steps"] if s[2] == SCR_SHOW for i in s[3]})
+
+
+def script_pack(chars, used):
+    at = {n: i for i, n in enumerate(used)}
+
+    def timeline(tl):
+        out = b""
+        for t, _, op, *a in tl["steps"]:
+            if op == SCR_SHOW:
+                b = struct.pack("<HB", a[1], a[2]) + bytes(at[n] for n in a[0])
+            elif op == SCR_MOVE:
+                b = struct.pack("<BBbbH", *a)
+            else:
+                b = bytes(a)
+            out += struct.pack("<iBB", t, op, len(b)) + b
+        return size(struct.pack("<iiB", tl["start"], tl["stop"], len(tl["steps"])), out)
+
+    def size(head, body):
+        if len(body) > 65535:
+            raise ValueError("the script is too long")
+        return head + struct.pack("<H", len(body)) + body
+    out = bytes([len(chars)])
+    for c in chars:
+        body = timeline(c["always"] or {"start": 0, "stop": 0, "steps": []})
+        # the most important first; the button's come last, they wait for the clock's
+        events = sorted(c["events"], key=lambda e: (e["kind"], -e["priority"], -e["period"]))
+        body += bytes([len(events)])
+        for e in events:
+            body += size(bytes([e["kind"], e["chance"], len(e["tls"]), e["id"]]),
+                         struct.pack("<iiii", e["period"], e["phase"], e["from"], e["to"])
+                         + b"".join(timeline(t) for t in e["tls"]))
+        out += size(struct.pack("<bbB", c["x"], c["y"], c["flip"]), body)
+    return out
+
+
+# A scripted clip has one dark frame (what firmware before v49 shows), then what
+# the badge plays (src/script.h), then what it was made from, so it can be read
+# back and changed; the badge doesn't look at that. The web app writes the same bytes.
+#   version (2), sprites in the whole sheet u16, n, n shades (u8, dark to bright:
+#   a sprite pixel's value v is shade v - 1), n, n x the number of a kept sprite
+#   (u16, from 1, in the order they're stored), then the settings: length u16, JSON
+SPRITE_CONF = [("script", ""), ("rotate", 0), ("ground", 0), ("invert", False), ("negative", False),
+               ("shades", "sheet"), ("gap", 3), ("scale", 0), ("split", ""), ("clock", False),
+               ("clock_seconds", False), ("clock_font", "dandy"), ("clock_top", 2), ("clock_gap", 1),
+               ("clock_x", 0)]
+SPRITE_SHADES = 15
 
 
 def sprite_conf(a):
@@ -2653,69 +3015,96 @@ def sprite_conf(a):
     out = {}
     for k, d in SPRITE_CONF:
         v = getattr(a, k, d)
-        if k in SPRITE_LISTS:
-            v = ",".join(map(str, sprite_numbers(v)))
-        elif v is None:
-            v = d
-        elif isinstance(v, float) and v == int(v):
-            v = int(v)
-        out[k] = v
+        out[k] = d if v is None else v
     return out
 
 
-def sprite_used(conf):
-    return sorted({i for k in SPRITE_LISTS for i in sprite_numbers(conf[k])})
+def sprite_read(paths, gap, scale, split=""):
+    """the sprites of one or more pictures; split: "" finds them, "whole" takes
+    each picture as one, "11x11" cuts it up in tiles of that size"""
+    tile = re.match(r"^([1-9][0-9]{0,3})x([1-9][0-9]{0,3})$", split)
+    if split not in ("", "whole") and not tile:
+        sys.exit("sprite: --split is whole or a size like 11x11")
+    out = []
+    for p in [paths] if isinstance(paths, str) else paths:
+        out += sprite_sheet(p, 1 << 20 if split == "whole" else gap, scale,
+                            (int(tile[1]), int(tile[2])) if tile else None)
+    # the badge keeps 15 shades: more than that become 15 evenly spread ones
+    if len(sprite_palette(out)) > SPRITE_SHADES:
+        def near(v):
+            return ((int(v * 255 + 0.5) * 28 + 255) // 510 * 510 + 14) // 28 / 255
+        out = [[[None if v is None else near(v) for v in r] for r in g] for g in out]
+    return out
 
 
-def sprite_src(sprites, palette, conf):
-    used = sprite_used(conf)
-    if (len(used) > 255 or len(sprites) > 65535
-            or any(len(sprites[i]) > 255 or len(sprites[i][0]) > 255 for i in used)):
-        return b""              # giant sprites: not kept
-    shades = [int(v * 255 + 0.5) for v in palette][-255:]
-    at = {v: i + 1 for i, v in enumerate(shades)}
-    wide = len(shades) > 15
-    out = bytearray(struct.pack("<BBHB", 1, wide, len(sprites), len(shades))) + bytes(shades)
-    out.append(len(used))
+def sprite_levels(shades, conf):
+    """-> (the LED level of each shade, of the background, of the ground)"""
+    n = len(shades)
+    even = conf["shades"] == "even" and n > 1
+
+    def level(v):
+        return clip_levels([1 - v if conf["negative"] else v])[0]
+    vals = [i / (n - 1) if even else s for i, s in enumerate(shades)]
+    # never quite dark, or it would melt into the background
+    return [level(max(1 - v if conf["invert"] else v, 0.08)) for v in vals], level(0.0), level(0.35)
+
+
+def sprite_clip(sprites, shades, conf):
+    """-> (what the badge plays, what it was made from); ValueError: what's wrong"""
+    chars = script_parse(conf["script"], sprites)
+    used = script_used(chars)
+    if len(used) > 255:
+        raise ValueError("255 different sprites at most")
+    if any(len(sprites[i - 1]) > 255 or len(sprites[i - 1][0]) > 255 for i in used):
+        raise ValueError("a sprite is over 255 pixels: is the sheet's scale right?")
+    side = conf["rotate"] % 180 != 0
+    levels, bg, ground = sprite_levels(shades, conf)
+    head = bytes([2, bg, 15 - bg, 0, 0, 0, 0, conf["rotate"] // 90])
+    if conf["clock"]:
+        cw, ch = (CLIP_H, CLIP_W) if side else (CLIP_W, CLIP_H)
+        clk = sprite_clock(argparse.Namespace(**conf), cw, ch, bg, 15 - bg)
+        head = clk[:7] + head[7:] + clk[8:]
+    head += bytes([len(levels), *levels, conf["ground"], ground, len(used)])
+    play = script_pack(chars, used)
+    at = len(head) + 4 * len(used) + len(play)
+    table = pixels = b""
+    value = {v: i + 1 for i, v in enumerate(shades)}
     for i in used:
-        g = sprites[i]
-        out += struct.pack("<HBB", i, len(g[0]), len(g))
-        px = [0 if v is None else at.get(int(v * 255 + 0.5), 1) for r in g for v in r]
-        if wide:
-            out += bytes(px)
-        else:
-            px.append(0)
-            out += bytes(px[k] << 4 | px[k + 1] for k in range(0, len(px) - 1, 2))
+        g = sprites[i - 1]
+        px = [0 if v is None else value[v] for r in g for v in r] + [0]
+        table += struct.pack("<HBB", min(at + len(pixels), 65535), len(g[0]), len(g))
+        pixels += bytes(px[k] << 4 | px[k + 1] for k in range(0, len(px) - 1, 2))
+    if at + len(pixels) > 65535:
+        raise ValueError("too much for one clip: fewer or smaller sprites")
     js = json.dumps(conf, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    return bytes(out) + struct.pack("<H", len(js)) + js
+    src = (struct.pack("<BHB", 2, len(sprites), len(shades)) + bytes(int(v * 255 + 0.5) for v in shades)
+           + bytes([len(used)]) + b"".join(struct.pack("<H", i) for i in used) + struct.pack("<H", len(js)) + js)
+    if len(src) > 65535:
+        raise ValueError("the script is too long")
+    return head + table + play + pixels, src
 
 
-def sprite_src_parse(blob):
+def sprite_src_parse(extra, src):
     """-> (sprites, one per number in the sheet with None for those that aren't
     on the badge; the sheet's shades; settings)"""
-    ver, flags, total, n = struct.unpack_from("<BBHB", blob, 0)
-    if ver != 1:
-        raise ValueError("made with a newer version of this tool")
-    p = 5
-    shades = [v / 255 for v in blob[p:p + n]]
-    p += n
-    sprites = [None] * total
-    count = blob[p]
-    p += 1
-    for _ in range(count):
-        i, w, h = struct.unpack_from("<HBB", blob, p)
-        p += 4
-        if flags & 1:
-            px = blob[p:p + w * h]
-            p += w * h
-        else:
-            k = (w * h + 1) // 2
-            px = [v for byte in blob[p:p + k] for v in (byte >> 4, byte & 15)]
-            p += k
-        sprites[i] = [[shades[v - 1] if v else None for v in px[y * w:y * w + w]] for y in range(h)]
-    n = struct.unpack_from("<H", blob, p)[0]
+    if src[:1] != b"\2" or extra[:1] != b"\2":
+        raise ValueError("made before scripts (firmware v49): make it again from its sprites" if src[:1] == b"\1"
+                         else "made with a newer version of this tool")
+    _, total, n = struct.unpack_from("<BHB", src, 0)
+    shades = [v / 255 for v in src[4:4 + n]]
+    p = 4 + n
+    used = struct.unpack_from(f"<{src[p]}H", src, p + 1)
+    p += 1 + 2 * len(used)
+    k = struct.unpack_from("<H", src, p)[0]
     conf = dict(SPRITE_CONF)
-    conf.update(json.loads(blob[p + 2:p + 2 + n].decode("utf-8")))
+    conf.update(json.loads(src[p + 2:p + 2 + k].decode("utf-8")))
+    q = 8 + (extra[3] * 3 + extra[6] * extra[4] * 2 if extra[3] else 0)
+    q += 1 + extra[q] + 2
+    sprites = [None] * total
+    for i, num in enumerate(used):
+        off, w, h = struct.unpack_from("<HBB", extra, q + 1 + 4 * i)
+        px = [v for byte in extra[off:off + (w * h + 1) // 2] for v in (byte >> 4, byte & 15)]
+        sprites[num - 1] = [[shades[v - 1] if v else None for v in px[y * w:y * w + w]] for y in range(h)]
     return sprites, shades, conf
 
 
@@ -2724,10 +3113,9 @@ def sprite_args(conf):
     out = []
     for k, d in SPRITE_CONF:
         v = conf[k]
-        if v == d or v is None and d is None:
-            continue
-        opt = "--" + k.replace("_", "-")
-        out.append(opt if v is True else f'{opt} "{v}"' if " " in str(v) else f"{opt} {v}")
+        if v != d and k != "script":
+            opt = "--" + k.replace("_", "-")
+            out.append(opt if v is True else f"{opt} {v}")
     return " ".join(out)
 
 
@@ -2740,33 +3128,46 @@ def sprite_print(sprites):
             j = i
             while j + 1 < len(sprites) and sprites[j + 1] is None:
                 j += 1
-            print(f"#{i}  ?  not on the badge" if i == j else f"#{i}-{j}  ?  not on the badge")
+            print(f"#{i + 1}  ?  not on the badge" if i == j else f"#{i + 1}-{j + 1}  ?  not on the badge")
             i = j + 1
             continue
-        print(f"#{i}  {len(g[0])} x {len(g)} px")
+        print(f"#{i + 1}  {len(g[0])} x {len(g)} px")
         for line in sprite_ascii(g):
             print("    " + line)
         i += 1
 
 
+def script_file(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().rstrip()
+    except (OSError, UnicodeDecodeError) as e:
+        sys.exit(f"script: {path}: {e}")
+
+
 def cmd_sprite(a):
-    sprites = sprite_sheet(a.sheet, a.gap, a.scale)
+    sprites = sprite_read(a.sheet, a.gap, a.scale, a.split)
     if not sprites:
-        sys.exit("sprite: found nothing on a plain background in that image")
+        sys.exit("sprite: found nothing on a plain background in that picture")
     if a.list or not a.name:
         sprite_print(sprite_even_shades(sprites) if a.shades == "even" else sprites)
         if not a.name:
-            print("\npick frames by number: --run 0,1,2 --jump 3 and give a --name")
+            print("\nwrite a script with these numbers and give it with --script FILE and a --name")
         return
+    if not a.script:
+        sys.exit("sprite: what should they do? --script FILE (clock --show Cheezy prints an example)")
+    a.script = script_file(a.script)
     sprite_send(a, sprites, sprite_palette(sprites), a.name)
 
 
 def cmd_clock(a):
     """My Clocks: list, show, change; a changed or new one starts from one on the badge"""
     given = {k: v for k, v in vars(a).items() if k in dict(SPRITE_CONF)}
-    if a.sheet and a.sheet.lower().endswith(".h"):
-        a.video, a.remove, a.list, a.tidy, a.export = a.sheet, None, False, False, None
+    if a.sheet and a.sheet[0].lower().endswith(".h"):
+        a.video, a.remove, a.list, a.tidy, a.export = a.sheet[0], None, False, False, None
         return cmd_clip(a)
+    if "script" in given:
+        given["script"] = script_file(given["script"])
     b = open_one(a)
     clocks = clock_library(b)
     if a.remove:
@@ -2781,14 +3182,11 @@ def cmd_clock(a):
     elif a.show:
         h = clip_find(clocks, a.show, "clock")
         sprites, shades, conf = clock_source(b, h)
-        print(f"'{h['name']}'{'' if h['id'] else ' (built in)'}: {h['frames']} frames, "
-              f"{h['ms']} ms each, {h['len']} bytes")
-        if sprites:
-            print("\n" + sprite_args(conf) + "\n")
+        print(f"# '{h['name']}'{'' if h['id'] else ' (built in)'}: {h['len']} bytes")
+        print(f"# {sprite_args(conf)}\n\n{conf['script']}\n")
+        if a.sprites:
             sprite_print(sprite_even_shades(sprites, shades) if conf["shades"] == "even" else sprites)
-        else:
-            print("its settings weren't kept with it")
-    elif not (given or a.sheet or a.preview or a.name or a.base):
+    elif not (given or a.sheet or a.name or a.base):
         clip_list(b)
     else:
         clock_change(a, b, clocks, given)
@@ -2797,8 +3195,12 @@ def cmd_clock(a):
 
 def clock_source(b, h):
     if not h["src"]:
-        return [], [], dict(SPRITE_CONF)
-    return sprite_src_parse(clip_read(b, h["id"], h["len"] - h["src"], h["src"]))
+        sys.exit(f"clock: '{h['name']}' was uploaded without its settings")
+    d = clip_read(b, h["id"], h["len"] - h["src"] - h["extra"], h["extra"] + h["src"])
+    try:
+        return sprite_src_parse(d[:h["extra"]], d[h["extra"]:])
+    except ValueError as e:
+        sys.exit(f"clock: '{h['name']}' was {e}")
 
 
 def clock_change(a, b, clocks, given):
@@ -2815,192 +3217,33 @@ def clock_change(a, b, clocks, given):
     for k, v in conf.items():
         setattr(a, k, v)
     if a.sheet:
-        sprites = sprite_sheet(a.sheet, a.gap, a.scale)
+        sprites = sprite_read(a.sheet, a.gap, a.scale, a.split)
         shades = sprite_palette(sprites)
     if not sprites:
-        sys.exit("clock: give a sprite sheet")
+        sys.exit("clock: found no sprites in that")
     if not a.clock:
         sys.exit("clock: without --clock it's a clip: 'sprite' makes those")
     sprite_send(a, sprites, shades, a.name, b)
 
 
-def sprite_send(a, sprites, palette, name, b=None):
-    """make the clip, then preview and upload it: with a clock it's one for My Clocks"""
+def sprite_send(a, sprites, shades, name, b=None):
+    """compile and upload it: with a clock it's one for My Clocks"""
     kind = CLIP_KIND_CLOCK if a.clock else CLIP_KIND_CLIP
-    frames, extra, ms, shown = sprite_frames(a, sprites, palette)
-    src = sprite_src(sprites, palette, sprite_conf(a))
-    if a.preview:
-        clip_preview(a.preview, shown, ms)
-        print(f"preview: {a.preview}")
+    try:
+        extra, src = sprite_clip(sprites, shades, sprite_conf(a))
+    except ValueError as e:
+        sys.exit(f"sprite: {e}")
+    frame = [[0] * CLIP_N]
     if a.dry_run:
-        print(f"{len(frames)} frames, {len(clip_encode(frames)) + len(extra) + len(src)} bytes (not uploaded)")
+        print(f"{len(clip_encode(frame)) + len(extra) + len(src)} bytes (not uploaded)")
         return
     mine = b is None
     b = b or open_one(a)
-    clip_upload(b, frames, ms, name, extra, src, kind, a.rotate)
+    if (clip_space(b) or {"version": 0})["version"] < 4:
+        sys.exit("sprite: scripts need firmware v49 or later")
+    clip_upload(b, frame, 20, name, extra, src, kind, a.rotate)
     if mine:
         b.close()
-
-
-def sprite_frames(a, sprites, palette):
-    """-> (frames, clock and sync block, ms a frame, the frames with the clock
-    drawn in for a preview)"""
-    if a.shades == "even":
-        sprites = sprite_even_shades(sprites, palette)
-
-    def pick(spec, what):
-        idx = sprite_numbers(spec)
-        for i in idx:
-            if not 0 <= i < len(sprites):
-                sys.exit(f"sprite: --{what} {i}: there are {len(sprites)} sprites (0-{len(sprites) - 1})")
-            if sprites[i] is None:
-                sys.exit(f"sprite: --{what} {i}: that sprite isn't on the badge, give the sheet too")
-        return [sprites[i] for i in idx]
-
-    run = pick(a.run, "run")
-    if not run:
-        sys.exit("sprite: pick at least one sprite to run with, --run")
-    jump = pick(a.jump, "jump") if a.jump else run[:1]
-    stand = pick(a.stand, "stand") if a.stand else run[:1]
-    crouch = pick(a.crouch, "crouch") if a.crouch else []
-    halt = pick(a.halt, "halt") if a.halt else []
-
-    # the stage, in the sprites' own orientation: turned on its side the
-    # badge is 11 wide and 44 tall
-    side = a.rotate in (90, 270)
-    cw, ch = (CLIP_H, CLIP_W) if side else (CLIP_W, CLIP_H)
-    fps = a.fps
-    ms = int(round(1000 / fps))
-    sw = max(len(g[0]) for g in run + jump + stand + crouch + halt)
-    shh = max(len(g) for g in run + jump + stand + crouch + halt)
-    room = ch - a.ground - shh
-    if room < 0 and not side:
-        print(f"note: the sprites are {shh} px tall and the badge has {CLIP_H} rows; "
-              "try --rotate 90 (badge on its side)")
-    height = a.jump_height if a.jump_height is not None else max(0, room)
-    def stage(grid, lift):
-        pxs = [[0.0] * cw for _ in range(ch)]
-        gh, gw = len(grid), len(grid[0])
-        # each sprite centred across the stage (the sheet's sprites come out
-        # trimmed to their own width, so left-aligning them made narrower
-        # frames sit left); wider than the stage: cut off on both sides.
-        # An odd pixel puts the sprite one to the right. --x moves it
-        # (+ = right).
-        x0 = -((gw - cw) // 2) + (a.x or 0)
-        top = ch - a.ground - gh - lift
-        for y in range(gh):
-            for x in range(gw):
-                v = grid[y][x]
-                if v is None:
-                    continue
-                X = (gw - 1 - x) if a.flip else x
-                if a.invert:
-                    v = 1 - v       # the sprite's own shades, background stays dark
-                if 0 <= top + y < ch and 0 <= x0 + X < cw:
-                    pxs[top + y][x0 + X] = max(v, 0.08)    # keep faint shades visible
-        if a.ground:
-            for x in range(cw):
-                pxs[ch - a.ground][x] = max(pxs[ch - a.ground][x], 0.35)
-        return pxs
-
-    def to_badge(pxs):
-        # turn the stage to the badge's 44 x 11 (clockwise for 90)
-        rot = (a.rotate // 90) % 4
-        g = pxs
-        for _ in range(rot):
-            g = [list(r) for r in zip(*g[::-1])]
-        flat = [v for row in g for v in row]
-        if a.negative:
-            flat = [1 - v for v in flat]
-        return clip_levels(flat)
-
-    # the script as (step, frames)
-    steps = []
-    for part in [p.strip() for p in a.script.split(";") if p.strip()]:
-        words = part.split()
-        act = words[0].lower()
-        secs = float(words[1].rstrip("s")) if len(words) > 1 else None
-        if act == "run":
-            n = int(round((secs or 2) * fps))
-        elif act in ("stand", "wait"):
-            n = int(round((secs or 1) * fps))
-        elif act == "crouch":
-            if not crouch:
-                sys.exit("sprite: the script crouches: pick the sprites with --crouch")
-            n = int(round((secs or 1) * fps))
-        elif act == "halt":
-            if not halt:
-                sys.exit("sprite: the script halts: pick the sprites with --halt")
-            n = int(round((secs or 0.5) * fps))
-        elif act == "jump":
-            n = max(2, int(round((secs or a.jump_time) * fps)))
-        else:
-            sys.exit(f"sprite: unknown step '{act}' in --script (run, jump, stand, crouch, halt)")
-        steps.append([act, n])
-    if a.sync:
-        # one loop of exactly --sync seconds: the run just before the first
-        # jump gets longer (counting round the loop: the last run if the
-        # script starts with the jump), so the run cycle never breaks
-        want = int(round(a.sync * fps))
-        have = sum(n for _, n in steps)
-        if have > want:
-            sys.exit(f"sprite: the script is {have / fps:.1f} s, longer than "
-                     f"--sync {a.sync}; shorten it (e.g. --script \"run 1s; jump\")")
-        if have < want:
-            acts = [act for act, _ in steps]
-            j = acts.index("jump") if "jump" in acts else len(steps)
-            runs = [i for i in range(len(steps)) if acts[i] == "run"]
-            before = [i for i in runs if i < j] or runs
-            if before:
-                steps[before[-1]][1] += want - have
-            else:
-                steps.insert(j, ["run", want - have])
-
-    frames = []
-    step = 0
-    first_jump = None
-    for act, n in steps:
-        if act == "run":
-            for _ in range(n):
-                frames.append(to_badge(stage(run[step % len(run)], 0)))
-                step += 1
-        elif act in ("stand", "wait"):     # its sprites in turn (one: still)
-            for i in range(n):
-                frames.append(to_badge(stage(stand[i % len(stand)], 0)))
-        elif act in ("crouch", "halt"):   # their sprites in turn, like running, on the ground
-            seq = crouch if act == "crouch" else halt
-            for i in range(n):
-                frames.append(to_badge(stage(seq[i % len(seq)], 0)))
-        elif act == "jump":
-            if first_jump is None:
-                first_jump = len(frames)
-            for i in range(n):
-                t = i / (n - 1)
-                lift = int(round(4 * height * t * (1 - t)))
-                g = jump[min(len(jump) - 1, int(t * len(jump)))]
-                frames.append(to_badge(stage(g, lift)))
-    if not frames:
-        sys.exit("sprite: the script made no frames")
-    bg = clip_levels([1.0 if a.negative else 0.0])[0]
-    if a.sync:
-        # turned so the first jump takes off at frame 0, which the badge
-        # shows on :00, :10, ...
-        k = first_jump or 0
-        frames = frames[k:] + frames[:k]
-    extra = b""
-    shown = frames
-    if a.clock:
-        extra, draw = sprite_clock(a, cw, ch, bg, 15 - bg)
-        t0 = datetime.datetime.now()
-        if a.sync:   # the preview starts on a sync point, like the badge
-            t0 = t0.replace(second=t0.second // a.sync * a.sync % 60, microsecond=0)
-        shown = [draw(f, (t0 + datetime.timedelta(milliseconds=i * ms)).strftime("%H%M%S"))
-                 for i, f in enumerate(frames)]
-    if a.sync:
-        if not extra:
-            extra = bytes([1, bg, 15 - bg, 0, 0, 0, 0, 0])
-        extra = extra[:7] + bytes([a.sync]) + extra[8:]
-    return frames, extra, ms, shown
 
 
 def cmd_brightness(a):
@@ -4053,44 +4296,29 @@ def sprite_options(s, change=False):
     if not change:
         s.add_argument("--list", action="store_true", help="show the sprites found, numbered")
         s.add_argument("--name", help="menu name, up to 11 characters")
-    add("--run", default="0", help="sprites for running, in order (e.g. 0,1,2,1)")
-    add("--jump", help="sprites for jumping (default: the first run sprite)")
-    add("--stand", help="sprites for standing still, in turn (one: it stands still; "
-                   "more: an idle animation)")
-    add("--crouch", help="sprites for crouching, in turn (for the script's 'crouch')")
-    add("--halt", help="sprites for coming to a halt, a skid, in turn (for the script's "
-                   "'halt', 0.5 s unless it says)")
-    add("--script", default="run 3s; jump",
-                   help="what happens, looped: steps run N s, jump [N s], stand N s, crouch N s, halt [N s], "
-                        "separated by ; (default: 'run 3s; jump')")
-    add("--fps", type=float, default=10)
-    add("--jump-time", type=float, default=0.8, help="seconds a jump takes")
-    add("--jump-height", type=int, help="pixels (default: all the room there is)")
+    add("--script", metavar="FILE", help="a text file with what the sprites do and when "
+        "(4BIT_FW.md explains it; clock --show Cheezy prints an example)")
     add("--rotate", type=int, choices=[0, 90, 180, 270], default=0,
-                   help="turn the picture, e.g. 90 to show tall sprites on the badge turned on its side")
-    add("--flip", False, **switch, help="mirror the sprites")
-    add("--x", type=int, help="move the sprite across the stage by this many pixels (+ = right; it's centred)")
-    add("--ground", type=int, default=0, help="rows of ground under the sprite (0: none)")
+        help="turn the picture, e.g. 90 to show tall sprites on the badge turned on its side")
+    add("--ground", type=int, default=0, help="rows of ground under the sprites (0: none)")
     add("--invert", False, **switch,
-                   help="flip the sprites' shades (dark parts bright), background stays dark")
+        help="flip the sprites' shades (dark parts bright), background stays dark")
     add("--shades", choices=["sheet", "even"], default="sheet",
-                   help="even: the sheet's shades spread evenly from dark to bright, for sheets "
-                        "with few, close shades (default: as in the sheet)")
+        help="even: the sheet's shades spread evenly from dark to bright, for sheets "
+             "with few, close shades (default: as in the sheet)")
     add("--negative", False, **switch,
-                   help="the whole picture as a negative: lit background, dark sprites")
+        help="the whole picture as a negative: lit background, dark sprites")
     add("--clock", False, **switch,
-                   help="a live clock behind the sprite: hours over minutes (firmware v35+). With it, it goes to My Clocks")
+        help="a live clock behind the sprites: hours over minutes. With it, it goes to My Clocks")
     add("--clock-seconds", False, **switch, help="seconds too, under the minutes")
-    add("--sync", type=int, choices=[0, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60],
-                   help="loop every this many seconds, in step with the clock: the first "
-                        "jump takes off on :00, :10, ... for 10; 0 = off (firmware v36+)")
     add("--clock-font", choices=sorted(CLOCK_FONTS), default="dandy")
     add("--clock-top", type=int, default=2, help="pixels above the clock (default 2)")
     add("--clock-gap", type=int, default=1, help="pixels between hours and minutes")
-    add("--clock-x", type=int, help="move the clock across (+ = right; it's centred)")
+    add("--clock-x", type=int, default=0, help="move the clock across (+ = right; it's centred)")
     add("--gap", type=int, default=3, help="parts closer than this belong to one sprite")
-    add("--scale", type=int, help="pixels per sprite pixel in the sheet (default: found)")
-    s.add_argument("--preview", default=None, metavar="GIF", help="also write a simulated-LED GIF")
+    add("--scale", type=int, default=0, help="pixels per sprite pixel in the sheet (default: found)")
+    add("--split", default="", metavar="HOW", help="whole: each picture is one sprite; 11x11: the sheet is "
+        "cut up in tiles of that many pixels, for sprites side by side (default: the sprites are found)")
     s.add_argument("--dry-run", action="store_true", default=False, help="don't upload")
 
 
@@ -4149,19 +4377,20 @@ def main():
     s.set_defaults(f=cmd_clip)
     s = sub.add_parser("sprite", help="animate sprites from a sprite sheet into a clip in My Clips, or "
                        "with --clock a clock in My Clocks")
-    s.add_argument("sheet", help="PNG/GIF sprite sheet (sprites on a plain or transparent "
-                   "background), or an animated GIF (one sprite a frame)")
+    s.add_argument("sheet", nargs="+", help="PNG/GIF sprite sheet (sprites on a plain or transparent "
+                   "background), or an animated GIF (one sprite a frame); several are numbered on")
     sprite_options(s)
     s.set_defaults(f=cmd_sprite)
     s = sub.add_parser("clock", help="My Clocks: list them (no options), show, change, export and remove "
                        "them. A new one starts from one on the badge: only what you give changes",
                        argument_default=argparse.SUPPRESS)
-    s.add_argument("sheet", nargs="?", default=None, help="your own sprite sheet (without: the "
+    s.add_argument("sheet", nargs="*", default=None, help="your own sprite sheet or sheets (without: the "
                    "sprites on the badge), or a clip file (.h) to upload")
     s.add_argument("--name", default=None, help="the clock to change, or a new one's name (up to 11 characters)")
     s.add_argument("--from", dest="base", default=None, metavar="NAME", help="start from this clock's settings "
                    "and sprites (default: its own, for a new one the built-in one's)")
-    s.add_argument("--show", default=None, metavar="NAME", help="its settings and sprites")
+    s.add_argument("--show", default=None, metavar="NAME", help="its settings and script")
+    s.add_argument("--sprites", action="store_true", default=False, help="with --show: its sprites too")
     s.add_argument("--remove", default=None, metavar="NAME", help="remove a clock")
     s.add_argument("--export", nargs="?", const="", default=None, metavar="NAME", help="save a clock as a clip "
                    "file, NAME.h; without a name, all of them")

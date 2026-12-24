@@ -18,7 +18,7 @@
  *            Clips, 0x80 + n: in My Clocks (0x80: the built-in one, id 0);
  *            without: of the newest clip.
  *            status 1 = none
- *  5 space   replies version (3; before: one uploaded clock at most, the JumpyClock;
+ *  5 space   replies version (4; 3: no scripts (script.h); before: one uploaded clock at most, the JumpyClock;
  *            1: no quarter turns in kind), blocks, free blocks, the longest free run,
  *            clips, uploaded clocks, 1 while tidying
  *  6 tidy    moves the clips together, so the free blocks are in one piece.
@@ -475,7 +475,7 @@ uint8_t uclip_cmd(uint8_t *val, uint16_t len)
 	case 5: {
 		int total, longest;
 		find_run(UCLIP_BLOCKS + 1, &total, &longest);
-		uint8_t d[7] = { 3, UCLIP_BLOCKS, total, longest, uclips_count(CLIP_KIND_CLIP),
+		uint8_t d[7] = { 4, UCLIP_BLOCKS, total, longest, uclips_count(CLIP_KIND_CLIP),
 				 uclips_count(CLIP_KIND_CLOCK) - 1, moving };
 		reply(5, 0, d, sizeof(d));
 		return 0;

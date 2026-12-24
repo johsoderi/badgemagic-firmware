@@ -1,0 +1,55 @@
+# Cheezy, a wedge of cheese. The numbers are sprites.
+#
+# WHEN: always is what goes on the rest of the time. every, at
+# and on press (the bottom button) take over until their end.
+# Their lines start with a time in seconds: 0.00 is on the dot,
+# -1.00 a second before it.
+#
+# WHAT: 5 shows sprite 5. run 100ms shows the ones in run (a
+# name of your own, see below) in turn, 100 ms each.
+#
+# WORDS that are built in, all of them about moving:
+#  hop 5px 0.6s    up in an arc and back down, 0.6 s in all
+#  up 5px 0.3s     rises, slower and slower, and stays there
+#  down 5px 0.3s   falls, faster and faster
+#  left, right     slide sideways, at an even speed
+#  move 3px 2px 1s right and up at once, at an even speed
+#  flip            mirrored, until flip off
+#  hide, show      out of sight, and back
+#  clock ...       hide, show or move the digits instead
+#  end             back to always
+# Moves only move: the sprite is a line of its own.
+
+run   = 1 2 3
+shake = left 1px 0.05s, right 2px 0.1s, left 1px 0.05s
+
+always
+  run 100ms
+
+every 10s
+  -2.50  7                 # skids
+  -2.00  5                 # stands
+  -1.00  6                 # ducks
+   0.00  4
+   0.00  hop 29px 0.9s     # takes off on the ten
+  +0.90  end
+
+every 60s                  # instead of the one above
+  -3.00  run 60ms
+  -3.00  left 12px 0.8s    # out on the left
+  -2.20  right 24px        # round the back, unseen
+  -2.00  left 12px 0.8s    # and in from the right
+  -1.20  6
+   0.00  4
+   0.00  hop 29px 0.9s
+  +0.90  6
+  +0.90  clock shake       # what a thud
+  +1.20  4
+  +1.20  hop 9px 0.5s
+  +1.70  end
+
+on press
+   0.00  4
+   0.00  hop 12px 0.6s
+  +0.60  5
+  +1.00  end

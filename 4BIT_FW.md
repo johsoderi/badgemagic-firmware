@@ -13,9 +13,9 @@ patches. On top of that:
 - **Demos**: visuals that run on the badge.
 - **My Clips**: 192 KB for clips you upload yourself, made from a video, a GIF
   or a sprite sheet.
-- **My Clocks**: clocks with a character running in front of the time, who
-  jumps on every ten seconds. Comes with Cheezy, a wedge of cheese; add more
-  with your own sprites.
+- **My Clocks**: clocks with a character in front of the time, who does what a
+  script says: jump on every ten seconds, say, or at the press of a button. Comes
+  with Cheezy, a wedge of cheese; add more with your own sprites and script.
 - **Overlay**: your own text or a live clock drawn over the demos and clips.
 - **A clock that keeps time**: crystal-accurate while the badge is on, and
   corrected for the time it was off.
@@ -76,7 +76,7 @@ The same in Classic, every text style, every demo and every clip:
 | | short press | hold |
 |---|---|---|
 | top button (away from USB) | back to the menu | brightness (4 levels) |
-| bottom button (next to USB) | next message; in demos and clips: overlay on/off | switch off |
+| bottom button (next to USB) | next message; in demos and clips: overlay on/off; in a clock with an `on press`: that | switch off |
 
 Presses made during boot are dropped. The badge remembers the mode it was in
 (a text style, a demo, a clip) and boots straight back into it.
@@ -161,55 +161,49 @@ From a video or GIF:
     python badgetool.py clip --list               # what's there, sizes, free space
     python badgetool.py clip --remove "Waves"
 
-From a sprite sheet (or the frames of an animated GIF):
+From sprites (a sheet, single pictures, or the frames of an animated GIF), with a
+[script](#scripts) that says what they do:
 
     python badgetool.py sprite sheet.png --list
-    python badgetool.py sprite sheet.png --name "Runner" --run 3,4,5,4 --jump 6 \
-        --rotate 90 --script "run 1s; jump" --negative --preview test.gif --dry-run
+    python badgetool.py sprite sheet.png --name "Runner" --script runner.txt --rotate 90 --negative
 
-- `--list` shows the sprites it found, numbered.
-- `--script` steps: `run [s]`, `jump [s]`, `stand [s]`, `crouch [s]`,
-  `halt [s]` (a skid, 0.5 s unless it says), e.g.
-  `"run 6s; halt; stand 1s; crouch 1s; jump"`.
-- `--stand`, `--crouch` and `--halt` pick their sprites like `--run`; with
-  more than one they take turns (an idle animation, an animated duck).
+- `--list` shows the sprites it found, numbered from 1.
+- `--split 11x11` cuts the sheet up in tiles of that many pixels, for sprites
+  side by side; `--split whole` takes each picture as one sprite. Several
+  pictures are numbered on, in the order given.
 - `--rotate 90/270` turns the stage on its side (11 wide, 44 tall), for
   sprites taller than 11 px.
 - `--invert` flips the sprites' shades; `--negative` gives a lit background
   with dark sprites.
 - `--shades even` spreads the sheet's shades evenly from dark to bright: for
   sheets with a few close shades (a Game Boy sheet whose two greys are both
-  light, say), it gets the contrast back.
-- `--preview FILE.gif` and `--dry-run` show it without a badge.
+  light, say), it gets the contrast back. A sheet with more than 15 shades is
+  brought down to 15.
 
-### The clock behind a sprite
+The web app has the same, with a preview that can jump to any time of the day.
 
-![A sprite clip with the clock behind it and the loop locked to the clock, as the web app previews it](pictures/sprite-clock.gif)
+### The clock behind the sprites
+
+![A sprite clip with the clock behind it, as the web app previews it](pictures/sprite-clock.gif)
 
 *This is just an example, you provide your own sprite sheet.*
 
-A sprite clip can carry a live clock, drawn by the badge itself while the
-clip plays (from its own clock, see [Clock](#clock)):
-
-    python badgetool.py sprite sheet.png --name "Runner" --run 9,8,7 --jump 6 \
-        --rotate 270 --negative --clock --clock-seconds
+With `--clock` there is a live clock behind them, and it goes to
+[My Clocks](#my-clocks):
 
 - **Layout:** hours over minutes, and seconds under them with
   `--clock-seconds`, two digits a line, centred across the stage. On a badge
   held on its side (`--rotate 90/270`) that's a column of digits down the long
   side; the clock is turned with the sprites, so it reads upright too.
-- **Behind the sprite:** digits are only drawn on background pixels, so the
-  sprite (and a `--ground` row) passes in front of them. The digits are the
+- **Behind the sprites:** they pass in front of the digits, which are the
   opposite of the background: lit on a dark one, dark on a lit one
   (`--negative`).
 - **Until the time is known:** dashes (`--` per line). Any badgetool command
   and connecting the web app set the clock.
-- **Stored with the clip:** the digits and their places come after its frames
-  (see `src/demos.c`); the badge only fills in the time.
 
 | setting | | default |
 |---|---|---|
-| `--clock` | a clock behind the sprite | off |
+| `--clock` | a clock behind the sprites | off |
 | `--clock-seconds` | a third line, the seconds | off |
 | `--clock-font` | `dandy`, `slim`, `thin`, `4x6` or `mini` | `dandy` |
 | `--clock-top` | pixels above the clock | 2 |
@@ -233,63 +227,126 @@ On its side the stage is 11 wide, so `thin` exactly fills it; on its back
 to change and what fits. Narrower digits sit at the left of the widest one's
 room, so a 1 doesn't look shifted.
 
-### Locking the loop to the clock
+### Scripts
 
-    --sync 10
+A script is text: which sprite shows, how it moves, and when. This is the
+built-in clock's, `tools/cheezy.txt`, without the explanation at its top:
 
-makes the loop exactly 10 s and starts it on :00, :10, :20 ... (also 2, 3,
-4, 5, 6, 12, 15, 20, 30 or 60 s). The run just before the first jump is
-stretched to fill the loop, so the run cycle never breaks, and the clip is
-turned so that jump takes off on the clock's ten seconds. The badge then
-picks and times each frame from its clock: it stays locked, with no drift.
-Until the badge knows the time it plays the clip as usual.
+    run   = 1 2 3
+    shake = left 1px 0.05s, right 2px 0.1s, left 1px 0.05s
 
-Without `--sync` the script loops at its own length. An example, with
-`--stand`, `--crouch` and `--halt` picked:
+    always
+      run 100ms
 
-    --script "run 1s; halt; stand 1s; crouch 1s; jump" --sync 10
+    every 10s
+      -2.50  7                 # skids
+      -2.00  5                 # stands
+      -1.00  6                 # ducks
+       0.00  4
+       0.00  hop 29px 0.9s     # takes off on the ten
+      +0.90  end
 
-| seconds after :x0 | |
+    every 60s                  # instead of the one above
+      -3.00  run 60ms
+      -3.00  left 12px 0.8s    # out on the left
+      -2.20  right 24px        # round the back, unseen
+      -2.00  left 12px 0.8s    # and in from the right
+      -1.20  6
+       0.00  4
+       0.00  hop 29px 0.9s
+      +0.90  6
+      +0.90  clock shake       # what a thud
+      +1.20  4
+      +1.20  hop 9px 0.5s
+      +1.70  end
+
+    on press
+       0.00  4
+       0.00  hop 12px 0.6s
+      +0.60  5
+      +1.00  end
+
+The numbers are sprites. Anything after `#` is a note to yourself.
+
+**When.** `always` is what goes on the rest of the time. The others take over
+until their `end`:
+
+| | |
 |---|---|
-| 0.0-0.8 | the jump (`--jump-time`) |
-| 0.8-7.5 | running (the 1 s stretched) |
-| 7.5-8.0 | the halt, a skid (0.5 s) |
-| 8.0-9.0 | standing |
-| 9.0-10.0 | crouching, then the jump again on the ten |
+| `every 10s` | on :00, :10, :20 ... Any time from 0.1 s to 24 h: `60s`, `5m`, `1h` |
+| `every 10s after 5s` | on :05, :15, :25 ... |
+| `at 13:37` | once a day (`at 13:37:30` too) |
+| `on press` | when the bottom button is pressed. In such a clock it doesn't turn the overlay on, and the overlay isn't shown |
+| `... chance 30%` | after any of them: only that often |
+| `... pick` | after any of them: one of several, at random. Each starts with a dash and a name, `- wave`, with its lines under it |
+| `... priority 5` | after `every` or `at`: who wins when two fall together, the highest number (0 without) |
 
-The steps after the stretched run have to fit in the loop with the jump; if
-they don't, the tool says so. In the web app all of this is in the sprite
-card: **clock behind it**, **seconds**, **font**, **clock top**, **clock
-gap**, **clock x** and **loop on the clock**, and its preview runs like the
-badge (the clock from the computer's time, a synced loop's frame picked by
-it).
+Without a priority, `at` wins over `every`, and a longer interval over a
+shorter one. The button comes last: a press while something else is on does
+nothing.
+
+**The lines under it** start with a time in seconds, from the time above:
+`-1.00` is a second before it. Their order doesn't matter. Under `always` the
+time can be left out. Then what happens:
+
+| | |
+|---|---|
+| `3` | shows sprite 3, until another one |
+| `5 6 7 6 120ms` | shows them in turn, 120 ms each, over and over; with `once` after it, it stops on the last. `10-15` is 10 to 15 |
+| `hop 5px 0.6s` | up in an arc and back down, 0.6 s in all |
+| `up 5px 0.3s` | slower and slower, and stays there |
+| `down 5px 0.3s` | faster and faster. `up` and `down` with `steady` after them: at an even speed |
+| `left 5px 0.3s`, `right ...` | sideways, at an even speed |
+| `move 3px 2px 1s` | right and up at the same time; `-3px` is left, or down |
+| `flip`, `flip off` | mirrored, and back |
+| `hide`, `show` | out of sight, and back |
+| `clock hide` | the digits: `clock` before `hide`, `show` or a movement |
+| `end` | back to `always`; under `always`: start it over |
+
+A movement without a time is there at once. Movements add up until the `end`,
+which puts everything back. They only move: the sprite is a line of its own.
+Without an `end` it's over when the last sprite or movement is.
+
+**Names of your own.** `run = 5 6 7 6`, then `run 120ms` shows them.
+`shake = left 1px 0.05s, right 1px 0.05s` is one movement after another, then
+`shake` does them.
+
+**More than one character**, up to four: `character cheese` starts one, and
+what follows is about that one. The last one is in front. Right under it,
+before `always`, `x 3` and `y 2` say where it stands (from the middle, and up
+from the ground), and `flip` which way it looks. The same event line in two
+characters (`every 60s chance 30%`) happens to both at once, so they can act
+together.
+
+A mistake is told with its line. The badge works out every picture from the
+time of day, so it is always in step with its clock; `src/script.h` describes
+the bytes it plays, `src/script.c` plays them.
 
 ## My Clocks
 
-A sprite clip with the clock behind it is a clock, and has its own list in the
-menu. First comes the built-in one: Cheezy, a wedge of cheese who runs, skids,
-stands, crouches and jumps on every ten seconds (`tools/mkjumpy.py` draws it).
-Yours follow, as many as fit in the 192 KB they share with My Clips:
+Sprites with the clock behind them have their own list in the menu. First comes
+the built-in one: Cheezy, a wedge of cheese who runs, skids, ducks and jumps on
+every ten seconds, and hops when you press the bottom button
+(`tools/mkjumpy.py` draws it). Yours follow, as many as fit in the 192 KB they
+share with My Clips; one takes 4 to 8 KB, usually:
 
     python badgetool.py clock                     # what's on the badge
-    python badgetool.py clock sheet.png --name Robot --run 33,31,32 --jump 34 --stand 30 --crouch 35 --halt 42
+    python badgetool.py clock --show Cheezy       # its settings and script (--sprites: those too)
+    python badgetool.py clock sheet.png --name Robot --script robot.txt
     python badgetool.py clock --name Robot --clock-top 2 --no-negative    # change it
     python badgetool.py clock --name Night --from Robot --no-invert       # a new one like it
-    python badgetool.py clock --show Robot        # its settings and sprites
     python badgetool.py clock --remove Robot
 
 `clock` takes every setting `sprite` has. Only what you give changes: the rest
 comes from the clock itself, for a new one from the one named with `--from`, or
-else from Cheezy. On/off settings are switched off with `--no-...`. Sprites are
-numbered from 0, as in `sprite SHEET --list`. (`sprite` starts from its own
-defaults instead; with `--clock` what it makes goes to My Clocks too.)
+else from Cheezy. On/off settings are switched off with `--no-...`. (`sprite`
+starts from its own defaults instead.)
 
-This needs firmware v44. v41-v43 had room for one clock, the JumpyClock; it is
-the first of yours after the update.
+Scripts need firmware v49. Clocks and sprite clips from before still play, but
+can't be changed: make them again from their sprites.
 
-The settings and the sprites they use are kept on the badge with the
-animation. The sheet's other sprites aren't, and show as `?`: give the sheet
-again to use one of those. Clips made with `sprite` keep theirs too.
+The script and the sprites it uses are kept on the badge. The sheet's other
+sprites aren't, and show as `?`: give the sheet again to use one of those.
 
 ## Clip files
 
@@ -316,14 +373,15 @@ The file is C source; the comments on top say what it is:
     /* type: clock */
     /* orientation: portrait, turned 270 */
     /* menu name: Cheezy */
-    /* 100 frames, 100 ms each, 4495 bytes */
-    /* of them 180 bytes clock, 908 bytes settings */
+    /* 1 frames, 20 ms each, 3028 bytes */
+    /* of them 1078 bytes clock, 1946 bytes settings */
 
 - **type**: `clip` or `clock`. More may come; the tools say so when they meet
   one they don't know.
 - **orientation**: `landscape` or `portrait`. `turned` is how many degrees
   clockwise it's turned from upright onto the badge; portrait without it means 270.
-- The last line is only there when there is a clock or settings.
+- The last line is only there when there is a clock or a script. With a script,
+  the one frame is a dark one, for firmware that can't play it.
 - Files without a type or an orientation (from before v42) are landscape clips.
 
 The badge remembers the orientation from firmware v42 on. A turned video
@@ -447,16 +505,15 @@ toolkit's web panel (`web/panel.src.html`), extended for this branch:
   shows, turned a quarter at a time for a badge held on its side (it gives
   the matching `--zoom`, `--center` and `--rotate` for badgetool), fps, start,
   length, invert, with a preview and the upload's progress
-- sprites: load a sheet, click the sprites found to build the run, jump,
-  stand, crouch and halt, the script and every `badgetool.py sprite` setting, with
-  the clock and the loop locked to it; the preview runs like the badge, and
-  the card shows the matching badgetool command
+- sprites: load a sheet or single pictures and write the [script](#scripts): a
+  click on a sprite puts its number in, a mistake is told with its line. The
+  preview runs like the badge, and jumps to any time or event, slower if you like
 - My Clips: what's on the badge, playing as it does there (the first one, or
   the one you click), with sizes and free space, **New clip**, export, remove,
   change the name (the badge needs room for a second copy while it does), and
-  edit the sprites of clips made from them
+  edit the script of clips made from sprites
 - clips and clocks from a [content repo](#content-repos)
-- My Clocks: the same for the clocks. **New clock** opens the sprite editor with
+- My Clocks: the same for the clocks. **New clock** opens the script editor with
   the built-in one to start from
 - sending keeps the texts on the badge, in the same format badgetool uses
 - **Update** on the Badge tab: [flashes the newest firmware](#flash), or a file
@@ -497,8 +554,9 @@ Misc commands added on this branch:
 Clip format, per frame, pixels row-major (y * 44 + x), relative to the
 previous frame (the first relative to black): `0x00-0x7F` = byte + 1 pixels
 unchanged; `0x80-0xFF` = (byte & 0x7F) + 1 new 4-bit levels follow, two per
-byte, high nibble first. After the frames a clip may have a block for the clock
-and sync (see `src/demos.c`), and one with the settings and sprites it was made
+byte, high nibble first. After the frames a clip may have a block with a script
+and its sprites (see `src/script.h`; from before v49: for the clock and sync, see
+`src/demos.c`), and one with the text and settings it was made
 from (see `SPRITE_CONF` in `tools/badgetool.py`).
 
 ## Video player

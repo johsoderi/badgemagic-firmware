@@ -14,6 +14,7 @@
 #include "bmlist.h"
 #include "data.h"
 #include "rtc.h"
+#include "script.h"
 #include "userclip.h"
 #if HW_KEY_COUNT == 4
 #include "auxbtn.h"
@@ -1037,6 +1038,7 @@ static void fadetext_frame(void)
 #define vid_lv ((uint8_t *)vis_mem)	/* current levels, row-major */
 static int vid_id;			/* the clip's id, 0 = the built-in clock */
 static const struct uclip_hdr *vid;	/* it, or NULL while it's gone */
+#define SCRIPT_MS 20			/* a scripted clock is drawn this often */
 static uint8_t vid_gen;			/* uclip_gen when it was looked up */
 static int vid_gone;			/* removed for good: back to the menu */
 static const uint8_t *vid_p, *vid_end;
@@ -1050,9 +1052,25 @@ static void video_rewind(void)
 	vid_frame = 0;
 }
 
+/* An upload erases flash in the USB interrupt. A script is full of lengths to
+ * follow, so nothing may change while it's read: a ms or so, the host retries. */
+static uint32_t usb_hold(void)
+{
+	uint32_t was_on = PFIC_GetStatusIRQ(USB_IRQn);
+	PFIC_DisableIRQ(USB_IRQn);
+	return was_on;
+}
+
+static void usb_release(uint32_t was_on)
+{
+	if (was_on)
+		PFIC_EnableIRQ(USB_IRQn);
+}
+
 static void clock_init(void);
 static void video_init(void)
 {
+	uint32_t usb = usb_hold();
 	vid_gone = 0;
 	vid_gen = uclip_gen;
 	vid = uclip_by_id(vid_id);
@@ -1060,6 +1078,7 @@ static void video_init(void)
 	if (vid)
 		video_rewind();
 	clock_init();
+	usb_release(usb);
 }
 
 /* The clock over a clip (badgetool sprite --clock). badgetool
@@ -1075,6 +1094,10 @@ static void video_init(void)
  * is picked from the time, not counted. */
 static const uint8_t *clk;	/* NULL: no clock */
 static uint8_t clk_sync;
+static const uint8_t *scr;	/* a script instead of frames (script.h), or NULL */
+static int32_t scr_press = -1;	/* ms of the day the button was pressed */
+static uint8_t scr_button;		/* it has an 'on press' */
+
 static const uint8_t *clk_slots, *clk_glyphs;
 
 static void clock_init(void)
@@ -1082,9 +1105,15 @@ static void clock_init(void)
 	int n = vid ? vid->extra : 0;
 	clk = NULL;
 	clk_sync = 0;
+	scr = NULL;
+	scr_button = 0;
 	if (n < 8)
 		return;
 	const uint8_t *e = (const uint8_t *)(vid + 1) + uclip_frames_len(vid);
+	if (e[0] == 2 && script_check(e, n)) {
+		scr = e;
+		scr_button = script_has_press(e);
+	}
 	if (e[0] != 1)
 		return;
 	clk_sync = e[7];
@@ -1172,11 +1201,82 @@ static void video_sync(void)
 	vid_next_ms = wait;
 }
 
+/* days since some day long ago, for the script's chances */
+static int32_t day_number(int y, int m, int d)
+{
+	if (m < 3) {
+		y--;
+		m += 12;
+	}
+	return 365 * y + y / 4 - y / 100 + y / 400 + (153 * (m - 3) + 2) / 5 + d;
+}
+
+static int32_t scr_now(int32_t *day)
+{
+	uint16_t yr, mo, dy, hh, mm, ss;
+	rtc_get_time(&yr, &mo, &dy, &hh, &mm, &ss);
+	*day = day_number(yr, mo, dy);
+	return rtc_ms_of_day();
+}
+
+/* KEY2 in a clock whose script has an 'on press'; not while an event of the
+ * clock is on, those are never spoiled */
+static void script_press(void)
+{
+	struct scene s;
+	int32_t day, ms = scr_now(&day);
+	uint32_t usb = usb_hold();
+	if (vid_gen == uclip_gen && !(script_eval(scr, ms, day, -1, &s) & 1))
+		scr_press = ms;
+	usb_release(usb);
+}
+
+static void script_frame(void)
+{
+	struct scene s;
+	uint8_t digit[6];
+	int32_t day, ms = scr_now(&day), since = -1;
+	if (scr_press >= 0)
+		since = (ms - scr_press + SCR_DAY) % SCR_DAY;
+	int v[3] = { ms / 3600000, ms / 60000 % 60, ms / 1000 % 60 };
+	int dashes = rtc_time_quality() < RTC_Q_ESTIMATE;
+	for (int i = 0; i < 6; i++)
+		digit[i] = dashes ? 10 : i & 1 ? v[i / 2] % 10 : v[i / 2] / 10;
+	uint32_t usb = usb_hold();
+	if (vid_gen != uclip_gen) {	/* gone this very moment: the next frame sees */
+		usb_release(usb);
+		return;
+	}
+	int on = script_eval(scr, ms, day, since, &s);
+	if (since >= 0 && on != 2) {	/* over, or the clock's turn */
+		scr_press = -1;
+		if (on)
+			script_eval(scr, ms, day, -1, &s);
+	}
+	script_draw(scr, &s, digit, vid_lv);
+	usb_release(usb);
+	for (int x = 0; x < W; x++) {
+		uint8_t col[H];
+		for (int y = 0; y < H; y++)
+			col[y] = vid_lv[y * W + x];
+		vis_put_column(x, col, H);
+	}
+	grey_active = 1;
+}
+
+static void overlay_place(void);
 static void video_frame(void)
 {
-	if (vid_gen != uclip_gen)
-		video_init();		/* it may have been replaced or moved */
+	if (vid_gen != uclip_gen) {
+		video_init();	/* it may have been replaced or moved */
+		overlay_place();
+	}
 	vid_next_ms = 0;
+	if (scr) {
+		vid_next_ms = SCRIPT_MS;
+		script_frame();
+		return;
+	}
 	if (!vid) {
 		vid_gone = !uclip_busy();	/* else it's on its way: dark until then */
 	} else {
@@ -1418,12 +1518,18 @@ int overlay_blob_check(const uint8_t *b, int len)
 
 static int8_t ov_item = -1, ov_sec = -1;	/* what overlay_cols holds now */
 
+/* the bottom button starts something in this clock */
+static int key2_taken(void)
+{
+	return cur == DEMO_VIDEO && scr && scr_button;
+}
+
 static void overlay_place(void)
 {
 	/* not over the text styles: KEY2 goes to the next message there, so
 	 * nothing could hide it */
 	overlay_on = overlay_shown && overlay_blob_len && overlay_w
-		     && !is_text_style(cur);
+		     && !is_text_style(cur) && !key2_taken();
 }
 
 static void draw_time(int x, int y, int hh, int mm, int ss)
@@ -1509,6 +1615,10 @@ void overlay_changed(void)
 
 static void overlay_toggle(void)
 {
+	if (key2_taken()) {
+		script_press();
+		return;
+	}
 	if (!overlay_blob_len)
 		return;		/* nothing stored */
 	overlay_shown = !overlay_shown;
@@ -1561,6 +1671,7 @@ void demos_start(int which)
 	 * other demos and clips, held switches the badge off. */
 	overlay_w = 0;
 	ov_item = ov_sec = -1;
+	scr_press = -1;
 	overlay_place();
 	btn_onOnePress(KEY1, demos_exit);
 	btn_onOnePress(KEY2, is_text_style(cur) ? text_skip : overlay_toggle);
