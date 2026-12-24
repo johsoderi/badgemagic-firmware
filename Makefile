@@ -20,15 +20,14 @@ OPT = -Os
 #######################################
 # Get current version
 #######################################
-# badgemagic-toolkit: builds are named after the toolkit release. The name has
-# to start with the upstream tag, because the USB serial-number string takes
-# the first characters of VERSION up to the tag's length.
-TOOLKIT_VERSION = 1.7.1
-VERSION = $(VERSION_ABBR)-toolkit-$(TOOLKIT_VERSION)
-VERSION_ABBR = $(shell git describe --abbrev=0 --tags 2>/dev/null || echo "unknown")
-ifeq ($(VERSION_ABBR),unknown)
-	$(warning Unable to determine version from git tags)
-endif
+# What the badge reports (status over USB and Bluetooth, the web app): count it
+# up for every build that goes onto a badge. At most 19 characters are shown.
+FW_BUILD = 44
+VERSION = 4bit-fw v$(FW_BUILD)
+# The upstream version this is based on (with badgemagic-toolkit 1.7.1). It's in
+# the USB serial number, which stays the same from build to build: browsers
+# know a badge they were allowed to use by it.
+VERSION_ABBR = v0.1
 
 #######################################
 # key count variant

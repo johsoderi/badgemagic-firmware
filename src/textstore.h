@@ -3,11 +3,11 @@
 
 #include <stdint.h>
 
-/* 4 KB of code flash just below the uploaded clip (userclip.h) for the
+/* 4 KB of code flash just below the clip library (userclip.h) for the
  * messages' texts, and 4 KB below that for the overlay's; the firmware ends
  * before them (badge.ld) */
-#define TXT_ADDR 0x5F000
-#define OVT_ADDR 0x5E000
+#define TXT_ADDR 0x3F000
+#define OVT_ADDR 0x3E000
 #define TXT_SIZE 4096
 #define TXT_MAX  (TXT_SIZE - 16)
 

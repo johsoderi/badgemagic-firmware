@@ -18,6 +18,7 @@
 #include "mandel.h"
 #include "fire.h"
 #include "demos.h"
+#include "userclip.h"
 
 #include "power.h"
 #include "data.h"
@@ -42,32 +43,36 @@ enum MODES {
 	MENU = 0,
     NORMAL,
     DOWNLOAD,
-    CLOCK,
+    CLOCK_UNUSED,	/* was CLOCK MODE; the apps know the numbers after it */
 	GAME,
 	POWER_OFF,
     MODES_COUNT,
 };
 
 static int menu_cursor=0;
-#define MENU_ITEMS_COUNT 8
 static const char *menu_labels[] = {
-	"Animation",
-	"Text",
-	"BT-Pairing",
-	"Clock Mode",
-	"Games",
+	"Classic",
+	"Fancy Text",
+	"My Clips",
+	"My Clocks",
 	"Demos",
+	"Games",
+	"BT Pairing",
 	"Security",
 	"Off"
 };
-#define MENU_IDX_ANIMATION 0
-#define MENU_IDX_TEXT      1
-#define MENU_IDX_BLE       2
-#define MENU_IDX_CLOCK     3
-#define MENU_IDX_GAMES     4
-#define MENU_IDX_DEMOS     5
-#define MENU_IDX_SECURITY  6
-#define MENU_IDX_OFF       7
+enum {
+	MENU_IDX_ANIMATION,
+	MENU_IDX_TEXT,
+	MENU_IDX_CLIPS,
+	MENU_IDX_CLOCKS,
+	MENU_IDX_DEMOS,
+	MENU_IDX_GAMES,
+	MENU_IDX_BLE,
+	MENU_IDX_SECURITY,
+	MENU_IDX_OFF,
+	MENU_ITEMS_COUNT
+};
 
 #define ANI_BASE_SPEED_T      (200000) // uS
 #define ANI_MARQUE_SPEED_T    (100000) // uS
@@ -82,8 +87,6 @@ static const char *menu_labels[] = {
 #define ANI_FLASH           (1 << 2)
 #define SCAN_BOOTLD_BTN     (1 << 3)
 #define BLE_NEXT_STEP       (1 << 4)
-#define CLOCK_TICK          (1 << 5)
-#define STOPWATCH_TICK  	(1 << 6)
 #define BLE_ADV_UPDATE 		(1 << 7)
 #define SHOW_SLOT_REQ		(1 << 8)
 #define AFTER_RX		(1 << 9)
@@ -113,14 +116,6 @@ static const char *menu_labels[] = {
  * spreads the radio events over all LED phases instead. */
 #define LED_TICK		((FREQ_SYS / 4000) / 2)
 #define LED_TICK_DITHER	150
-
-typedef enum {
-    SW_STOPPED,
-    SW_RUNNING,
-} sw_state_t;
-
-static sw_state_t sw_state = SW_STOPPED;
-static uint32_t sw_centiseconds = 0;
 
 static tmosTaskID common_taskid = INVALID_TASK_ID ;
 
@@ -175,8 +170,6 @@ static inline void fb_clear(void)
 }
 /* 0 = hold the current bank; KEY2 (bm_transition) steps/toggles. */
 volatile int mode, is_play_sequentially = 0;
-static int clock_active = 0;
-static int sw_screen = 0;	/* stopwatch screen is showing */
 volatile int in_charging_screen;	/* boot not finished yet, BLE not started */
 int streaming_enabled;
 
@@ -188,15 +181,13 @@ static void persist_load();
 static void low_batt_off();
 static void show_slot_now();
 static void after_rx();
-static void disp_clock();
 static void disp_menu();
 static void menu_up();
 static void menu_down();
-static void enter_clock_submenu();
-static void disp_stopwatch();
 void return_to_menu();
 static void enter_games_submenu(void);
 static void enter_demos_submenu(void);
+static void enter_clips_submenu(int kind);
 static void enter_text_submenu(void);
 static void enter_security_submenu();
 static void bt_pairing_bypass();
@@ -333,20 +324,6 @@ static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
 
 		return events ^ BLE_NEXT_STEP;
 	}
-	
-	if (events & CLOCK_TICK) {
-		/* keep ticking while streaming, just don't draw over the stream */
-		if (!streaming_enabled)
-			disp_clock();
-		return events ^ CLOCK_TICK;
-	}
-
-	if (events & STOPWATCH_TICK) {
-		sw_centiseconds++;
-		if (!streaming_enabled)
-			disp_stopwatch();
-		return events ^ STOPWATCH_TICK;
-	}
 
 	/* Leaving BT-PAIRING (upload done or back to the menu) must stop
 	 * advertising again unless ble_always_on is set. Deferred to here because
@@ -476,13 +453,8 @@ uint8_t streaming_setting(uint8_t *params, uint16_t len)
 		streaming_enabled = 0;
 		grey_active = 0;
 		/* Go back to whatever was showing. Upstream always resumed the
-		 * bitmap animation, so after streaming from clock mode the slots
-		 * ran with the clock still drawing over them every second. */
-		if (clock_active)
-			disp_clock();
-		else if (sw_screen)
-			disp_stopwatch();
-		else if (mode == MENU)
+		 * bitmap animation. */
+		if (mode == MENU)
 			return_to_menu();
 		else
 			resume_from_streaming();
@@ -617,25 +589,6 @@ static void disp_passkey(uint32_t code)
 	fb_puts(buf, 6, 4, 2);   // 6 x 6 cols, centered on 44 cols, row 2
 }
 
-static void disp_clock()
-{
-    uint16_t year, month, day, hour, minute, second;
-    rtc_get_time(&year, &month, &day, &hour, &minute, &second);
-    fb_clear();
-
-    char buf[6];
-    buf[0] = '0' + hour / 10;
-    buf[1] = '0' + hour % 10;
-    buf[2] = ':';
-    buf[3] = '0' + minute / 10;
-    buf[4] = '0' + minute % 10;
-    buf[5] = '\0';
-    if (rtc_time_quality() < RTC_Q_ESTIMATE)	/* not to be trusted: see rtc.h */
-        buf[0] = buf[1] = buf[3] = buf[4] = '-';
-
-    fb_puts(buf, 5, 2, 2);
-}
-
 static void disp_menu()
 {
     fb_clear();
@@ -718,8 +671,11 @@ static void menu_select(){
         case MENU_IDX_BLE:
 			enter_bt_pairing();
 			break;
-        case MENU_IDX_CLOCK:
-            enter_clock_submenu();
+        case MENU_IDX_CLIPS:
+            enter_clips_submenu(CLIP_KIND_CLIP);
+            break;
+        case MENU_IDX_CLOCKS:
+            enter_clips_submenu(CLIP_KIND_CLOCK);
             break;
         case MENU_IDX_GAMES:
             enter_games_submenu();
@@ -737,96 +693,6 @@ static void menu_select(){
             mode = POWER_OFF;
             poweroff();
             break;
-    }
-}
-
-static void disp_stopwatch()
-{
-    uint32_t cs = sw_centiseconds;
-    uint32_t minutes = cs / 6000;
-    uint32_t seconds = (cs % 6000) / 100;
-    uint32_t centis  = cs % 100;
-
-    char buf[8];
-    buf[0] = '0' + minutes % 10;  // M:SS:cs - to be able to fit it on the badge at the usual font size 5x7
-    buf[1] = ':';
-    buf[2] = '0' + seconds / 10;
-    buf[3] = '0' + seconds % 10;
-    buf[4] = ':';
-    buf[5] = '0' + centis / 10;
-    buf[6] = '0' + centis % 10;
-    buf[7] = '\0';
-
-    fb_clear();
-    fb_puts(buf, 7, 2, 2);  
-}
-
-static void sw_startstop()
-{
-    if (sw_state == SW_STOPPED) {
-        sw_state = SW_RUNNING;
-        tmos_start_reload_task(common_taskid, STOPWATCH_TICK, 10000 / 625);
-    } else {
-        sw_state = SW_STOPPED;
-        tmos_stop_task(common_taskid, STOPWATCH_TICK);
-    }
-}
-
-static void sw_reset()
-{
-    sw_centiseconds = 0;
-    disp_stopwatch();
-}
-
-static void sw_back()
-{
-    sw_screen = 0;
-    sw_state = SW_STOPPED;
-    tmos_stop_task(common_taskid, STOPWATCH_TICK);
-    enter_clock_submenu();
-}
-
-// Clock submenu: 0 = Time, 1 = Stopwatch
-static int clock_submenu_sel = 0;
-
-static void disp_clock_submenu()
-{
-    fb_clear();
-    if (clock_submenu_sel == 0)
-        fb_putchar_small('>', 0, 0);
-    else
-        fb_putchar_small('>', 0, 6);
-
-    fb_puts_small("Time", 4, 4, 0);
-    fb_puts_small("Stopwatch", 9, 4, 6);
-}
-
-static void clock_submenu_nav()
-{
-    clock_submenu_sel ^= 1;
-    disp_clock_submenu();
-}
-
-static void clock_submenu_select()
-{
-    if (clock_submenu_sel == 0) {
-        // Enter Time mode
-        clock_active = 1;
-        tmos_start_reload_task(common_taskid, CLOCK_TICK, 1000000 / 625);
-        btn_onOnePress(KEY1, NULL);
-        btn_onOnePress(KEY2, NULL);
-		btn_onLongPress(KEY1, NULL);
-        btn_onLongPress(KEY2, enter_clock_submenu);
-    } else {
-        // Enter Stopwatch mode
-        sw_screen = 1;
-        sw_state = SW_STOPPED;
-        sw_centiseconds = 0;
-        disp_stopwatch();
-        btn_onOnePress(KEY1, sw_startstop);
-        btn_onOnePress(KEY2, sw_reset);
-		btn_onLongPress(KEY1, NULL);
-        btn_onLongPress(KEY2, sw_back);
     }
 }
 
@@ -884,28 +750,6 @@ static void enter_security_submenu()
     btn_onLongPress(KEY2, return_to_menu);              // cancel
 #endif
     disp_security_submenu();
-}
-
-static void enter_clock_submenu()
-{
-    clock_active = 0;
-    tmos_stop_task(common_taskid, CLOCK_TICK);
-    stop_all_animation();
-    clock_submenu_sel = 0;
-
-    btn_onOnePress(KEY1, clock_submenu_nav);
-    btn_onOnePress(KEY2, clock_submenu_nav);
-#if HW_KEY_COUNT == 4
-	btn_onLongPress(KEY1, NULL);
-    btn_onLongPress(KEY2, NULL);
-    auxbtn_onOnePress(KEY3, clock_submenu_select);
-    auxbtn_onOnePress(KEY4, return_to_menu);
-#else
-    btn_onLongPress(KEY1, clock_submenu_select);
-    btn_onLongPress(KEY2, return_to_menu);
-#endif
-
-    disp_clock_submenu();
 }
 
 // Games submenu: 0 = Snake, 1 = Flappy, 2 = Pong
@@ -993,35 +837,24 @@ static const struct {
     { "Matrix",    DEMO_MATRIX },
     { "Lava Lamp", DEMO_LAVA },
 };
-#define DEMOS_FIXED_COUNT (sizeof(demos_menu) / sizeof(demos_menu[0]))
-/* then one entry per video clip, see demos.h */
-#define DEMOS_MENU_COUNT (DEMOS_FIXED_COUNT + clips_count())	/* the uploaded one comes and goes */
+#define DEMOS_MENU_COUNT ((int)(sizeof(demos_menu) / sizeof(demos_menu[0])))
 static int demos_submenu_sel = 0;
-
-static const char *demos_label(int i)
-{
-    if (i >= (int)DEMOS_FIXED_COUNT)
-        return clip_name(i - DEMOS_FIXED_COUNT);
-    return demos_menu[i].label;
-}
 
 static void disp_demos_submenu(void)
 {
     fb_clear();
-    if (demos_submenu_sel >= (int)DEMOS_MENU_COUNT)	/* the uploaded clip went */
-        demos_submenu_sel = 0;
     int item0 = (demos_submenu_sel / 2) * 2;
     int item1 = item0 + 1;
 
     if (demos_submenu_sel == item0)
         fb_putchar_small('>', 0, 0);
-    fb_puts_small((char *)demos_label(item0),
-                  strlen(demos_label(item0)), 4, 0);
-    if (item1 < (int)DEMOS_MENU_COUNT) {
+    fb_puts_small((char *)demos_menu[item0].label,
+                  strlen(demos_menu[item0].label), 4, 0);
+    if (item1 < DEMOS_MENU_COUNT) {
         if (demos_submenu_sel == item1)
             fb_putchar_small('>', 0, 6);
-        fb_puts_small((char *)demos_label(item1),
-                      strlen(demos_label(item1)), 4, 6);
+        fb_puts_small((char *)demos_menu[item1].label,
+                      strlen(demos_menu[item1].label), 4, 6);
     }
 }
 
@@ -1041,10 +874,7 @@ static void demos_submenu_select(void)
 {
     mode = GAME;
     stop_all_animation();
-    if (demos_submenu_sel >= (int)DEMOS_FIXED_COUNT)
-        demos_start_clip(demos_submenu_sel - DEMOS_FIXED_COUNT);
-    else
-        demos_start(demos_menu[demos_submenu_sel].demo);
+    demos_start(demos_menu[demos_submenu_sel].demo);
 }
 
 static void enter_demos_submenu(void)
@@ -1064,6 +894,84 @@ static void enter_demos_submenu(void)
 #endif
 
     disp_demos_submenu();
+}
+
+/* My Clips and My Clocks: the clip library (userclip.c). It can change under the menu, an
+ * upload needs no button press, so each step looks at it afresh. */
+static int clips_submenu_sel = 0;
+static int clips_submenu_kind;	/* CLIP_KIND_* */
+
+static void clips_label(int i, int row)
+{
+    const struct uclip_hdr *h = uclip_nth(clips_submenu_kind, i);
+    if (!h)
+        return;
+    if (i == clips_submenu_sel)
+        fb_putchar_small('>', 0, row);
+    fb_puts_small((char *)h->name, sizeof(h->name), 4, row);
+}
+
+static void disp_clips_submenu(void)
+{
+    fb_clear();
+    int n = uclips_count(clips_submenu_kind);
+    if (!n) {
+        fb_puts_small("No clips", 8, 4, 0);
+        fb_puts_small("yet", 3, 4, 6);
+        return;
+    }
+    if (clips_submenu_sel >= n)
+        clips_submenu_sel = 0;
+    int item0 = (clips_submenu_sel / 2) * 2;
+    clips_label(item0, 0);
+    clips_label(item0 + 1, 6);
+}
+
+static void clips_submenu_up(void)
+{
+    int n = uclips_count(clips_submenu_kind);
+    if (n)
+        clips_submenu_sel = (clips_submenu_sel + n - 1) % n;
+    disp_clips_submenu();
+}
+
+static void clips_submenu_nav(void)
+{
+    int n = uclips_count(clips_submenu_kind);
+    if (n)
+        clips_submenu_sel = (clips_submenu_sel + 1) % n;
+    disp_clips_submenu();
+}
+
+static void clips_submenu_select(void)
+{
+    const struct uclip_hdr *h = uclip_nth(clips_submenu_kind, clips_submenu_sel);
+    if (!h) {			/* none, or it just went */
+        disp_clips_submenu();
+        return;
+    }
+    mode = GAME;
+    stop_all_animation();
+    demos_start_clip(h->id);
+}
+
+static void enter_clips_submenu(int kind)
+{
+    clips_submenu_kind = kind;
+    clips_submenu_sel = 0;
+    stop_all_animation();
+
+    btn_onOnePress(KEY1, clips_submenu_up);
+    btn_onOnePress(KEY2, clips_submenu_nav);
+#if HW_KEY_COUNT == 4
+    auxbtn_onOnePress(KEY3, clips_submenu_select);
+    auxbtn_onOnePress(KEY4, return_to_menu);
+#else
+    btn_onLongPress(KEY1, clips_submenu_select);
+    btn_onLongPress(KEY2, return_to_menu);
+#endif
+
+    disp_clips_submenu();
 }
 
 /* Text submenu: the stored messages in different grey-level styles. The
@@ -1144,11 +1052,6 @@ void return_to_menu()
 {
     demos_stop();
     stop_all_animation();
-    tmos_stop_task(common_taskid, CLOCK_TICK);
-    tmos_stop_task(common_taskid, STOPWATCH_TICK);
-    sw_state = SW_STOPPED;
-    sw_screen = 0;
-    clock_active = 0;
 
     mode = MENU;
     tmos_set_event(common_taskid, BLE_ADV_UPDATE);
@@ -1295,8 +1198,8 @@ void reload_bmlist()
  * change its layout, and every badge's saved settings would fail their check
  * and fall back to defaults). 0x7C00-0x7DFF is the config, the 0x7F00 page
  * the game highscore.
- *  - the last display mode chosen (ANIMATION, a text style, a demo or a
- *    clip), so the badge boots back into it
+ *  - the last display mode chosen (ANIMATION, a text style, a demo, a clip
+ *    or clock by its id), so the badge boots back into it
  *  - the overlay drawn over the demos and clips (badgetool 'overlay'), in
  *    the format demos.c reads, see overlay_blob_check(), and whether KEY2
  *    last showed or hid it
@@ -1433,7 +1336,7 @@ static void persist_load()
 }
 
 /* Load both, then boot into the remembered mode; ANIMATION if there is
- * none (or it no longer exists, e.g. after flashing fewer clips) */
+ * none (or it no longer exists: a clip that was removed) */
 static void boot_last_mode()
 {
 	struct persist *p = &persist.p;	/* loaded by persist_load() */
@@ -1457,7 +1360,7 @@ static void boot_last_mode()
 			demos_start(last_id);
 			return;
 		}
-		if (last_kind == MODE_KIND_CLIP && last_id < clips_count()) {
+		if (last_kind == MODE_KIND_CLIP && uclip_by_id(last_id)) {
 			mode = GAME;
 			demos_start_clip(last_id);
 			return;
@@ -1514,7 +1417,7 @@ uint8_t show_slot_request(uint8_t slot)
 }
 
 /* The list only holds the slots that have something in them, so slot N is
- * the Nth set bit of slots_loaded. Leaving clock, stopwatch and menu works
+ * the Nth set bit of slots_loaded. Leaving the menu works
  * like return_to_menu() does; leaving BT-PAIRING like an upload does. */
 static void show_slot_now()
 {
@@ -1522,11 +1425,6 @@ static void show_slot_now()
 		return;
 
 	stop_all_animation();
-	tmos_stop_task(common_taskid, CLOCK_TICK);
-	tmos_stop_task(common_taskid, STOPWATCH_TICK);
-	sw_state = SW_STOPPED;
-	sw_screen = 0;
-	clock_active = 0;
 	mode_setup_normal();
 	tmos_set_event(common_taskid, BLE_ADV_UPDATE);
 
@@ -1564,10 +1462,6 @@ static void after_rx()
     if (badge_cfg.reset_rx) {
         SYS_ResetExecute();
     } else {
-        tmos_stop_task(common_taskid, CLOCK_TICK);
-        tmos_stop_task(common_taskid, STOPWATCH_TICK);
-        sw_state = SW_STOPPED;
-        clock_active = 0;
         /* Always go back to the normal display. Upstream showed a
          * "BLUETOOTH OFF" screen and then called return_to_menu(), which
          * left the badge sitting in the menu after every upload, and also
@@ -1651,6 +1545,7 @@ int main()
 	flappy_init();
 	pong_init();
 	demos_init();
+	uclip_init();
 	stop_all_animation();
 
 	/* Boot straight into the last display mode (the text slots at first)

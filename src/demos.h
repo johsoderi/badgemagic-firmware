@@ -93,23 +93,6 @@ static inline void vis_put_column(int x, const uint8_t *levels, int rows)
 	fb_grey[3][x] = p3;
 }
 
-/* Video clips made with tools/mkclip.py live in src/clips/ (not in git).
- * Each one gets its own DEMOS entry; without any, there are none. */
-struct video_clip {
-	const uint8_t *data;
-	uint16_t frames;
-	uint16_t ms;
-};
-#if defined(__has_include)
-#if __has_include("clips/index.h")
-#include "clips/index.h"
-#endif
-#endif
-#ifndef VIDEO_CLIP_COUNT
-#define VIDEO_CLIP_COUNT 0
-#endif
-
-
 /* main.c: next of the 4 brightness levels, saved */
 void cycle_brightness(void);
 /* main.c: switch the badge off, like menu -> OFF */
@@ -117,9 +100,7 @@ void combo_off(void);
 /* main.c: save the display mode to boot into */
 enum { MODE_KIND_ANIMATION, MODE_KIND_DEMO, MODE_KIND_CLIP };
 void remember_mode(int kind, int id);
-void demos_start_clip(int clip);
-int clips_count(void);		/* built-in + uploaded */
-const char *clip_name(int i);
+void demos_start_clip(int id);	/* userclip.h; 0 = the built-in clock */
 void demos_init(void);
 void demos_start(int which);
 void demos_stop(void);

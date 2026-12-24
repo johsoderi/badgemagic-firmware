@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 muybridge.py - Eadweard Muybridge's "The Horse in Motion" (1878, public
-domain) as a DEMOS clip: the horse and jockey, inverted to bright on dark,
+domain) as a clip: the horse and jockey, inverted to bright on dark,
 galloping across the badge and back in from the left.
 
   python tools/muybridge.py Muybridge_race_horse_animated.gif [--preview p.gif]
@@ -63,10 +63,11 @@ def main():
     data = mkclip.encode(frames)
     assert mkclip.decode(data, len(frames)) == frames
     ms = int(round(1000 / a.fps))
-    mkclip.write_clip(a.name.upper(), data, len(frames), ms,
-                      "Eadweard Muybridge, The Horse in Motion (1878), public domain")
+    path = mkclip.write_clip(a.name.upper(), data, len(frames), ms,
+                             "Eadweard Muybridge, The Horse in Motion (1878), public domain")
     print(f"{a.name.upper()}: {len(frames)} frames at {a.fps:g} fps "
-          f"({len(frames) / a.fps:.1f} s), {len(data)} bytes -> DEMOS > {a.name.upper()}")
+          f"({len(frames) / a.fps:.1f} s), {len(data)} bytes -> {path}\n"
+          f"upload it: python tools/badgetool.py clip {path}")
     if a.preview:
         mkclip.write_preview(a.preview, frames, ms)
 

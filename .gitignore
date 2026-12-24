@@ -1,4 +1,6 @@
 
 # video clips made with tools/mkclip.py (may be copyrighted)
+/clips/
 src/clips/
 __pycache__/
+/.venv/

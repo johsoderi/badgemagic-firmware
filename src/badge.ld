@@ -2,7 +2,7 @@ ENTRY( _start )
 
 MEMORY
 {
-	FLASH (rx) : ORIGIN = 0x00000000, LENGTH = 376K	/* 0x5E000, 0x5F000: the overlay's and the messages' texts (src/textstore.h), 0x60000-0x6FFFF: the uploaded clip (src/userclip.h) */ 
+	FLASH (rx) : ORIGIN = 0x00000000, LENGTH = 248K	/* 0x3E000, 0x3F000: the overlay's and the messages' texts (src/textstore.h), 0x40000-0x6FFFF: the clip library (src/userclip.h) */ 
 	RAM (xrw) : ORIGIN = 0x20003800, LENGTH = 32K
 }
 

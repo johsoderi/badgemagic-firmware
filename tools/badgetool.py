@@ -1,5 +1,5 @@
 # badgetool.py: from https://github.com/Timon-sys/badgemagic-toolkit (Apache-2.0),
-# changed for the 4bit-fw branch: fonts, overlay, clip, sprite, read, clock sync.
+# changed for the 4bit-fw branch: fonts, overlay, clip, sprite, clock, read, clock sync.
 """badgetool - one tool for CH582 / LS32 LED name badges.
 
 Run without arguments for an interactive menu, or use a command:
@@ -47,6 +47,7 @@ import datetime
 import io
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -1939,14 +1940,18 @@ def cmd_overlay(a):
 
 
 # ------------------------------------------------------------------ clips
-# A clip uploaded into the badge's flash (demos firmware v33+, see
-# src/userclip.c there): shows up last in DEMOS under its name. One at a
-# time; a new upload replaces it.
+# The badge's clip library (firmware v41+, see src/userclip.c there): clips in
+# its flash, shown in My Clips under their names. A clip with a name that is
+# there already replaces it. Firmware v33-v40 keeps just one clip.
 
 MISC_UCLIP = 13
 CLIP_W, CLIP_H = 44, 11
 CLIP_N = CLIP_W * CLIP_H
-CLIP_MAX = 0x10000 - 32
+CLIP_HDR = 36
+CLIP_BLOCK = 4096
+CLIP_MAX = 48 * CLIP_BLOCK - CLIP_HDR
+CLIP_MAX_V40 = 0x10000 - 32
+CLIP_KIND_CLIP, CLIP_KIND_CLOCK = 0, 1      # My Clips, My Clocks
 
 
 def clip_levels(px, led_gamma=2.2):
@@ -2022,18 +2027,98 @@ def _uclip(b, step, payload=b""):
     return st, r
 
 
-def clip_upload(b, frames, frame_ms, name, extra=b""):
+def clip_space(b):
+    """The library's space, or None on firmware before v41"""
+    st, r = _uclip(b, 5)
+    if st:
+        return None
+    return dict(zip(("version", "blocks", "free", "run", "clips", "clocks", "tidying"), r[5:12]))
+
+
+def clip_blocks(length):
+    return (length + CLIP_HDR + CLIP_BLOCK - 1) // CLIP_BLOCK
+
+
+def clip_header(r):
+    """struct uclip_hdr -> dict"""
+    ln, crc, frames, ms = struct.unpack_from("<IIHH", r, 4)
+    extra, src, cid, kind = struct.unpack_from("<HHBB", r, 28)
+    return {"len": ln, "crc": crc, "frames": frames, "ms": ms, "extra": extra, "src": src,
+            "id": cid, "kind": kind & 15, "rot": (kind >> 4 & 3) * 90, "name": r[16:28].split(b"\0")[0].decode("latin-1")}
+
+
+def clip_info(b, n):
+    """The nth in My Clips, or (n + CLOCK_INFO) in My Clocks; None: no such"""
+    st, r = _uclip(b, 4, bytes([n]))
+    return None if st else clip_header(r[5:5 + CLIP_HDR])
+
+
+CLOCK_INFO = 0x80   # the first is the built-in one, id 0
+
+
+def clip_library(b):
+    return [c for c in (clip_info(b, i) for i in range(clip_space(b)["clips"])) if c]
+
+
+def clock_library(b):
+    space = clip_space(b)
+    if not space or space["version"] < 3:
+        sys.exit("clock: My Clocks needs firmware v44 or later")
+    return [c for c in (clip_info(b, CLOCK_INFO + i) for i in range(space["clocks"] + 1)) if c]
+
+
+def clip_read(b, cid, off, n):
+    out = b""
+    while len(out) < n:
+        k = min(56, n - len(out))
+        st, r = _uclip(b, 7, struct.pack("<BIB", cid, off + len(out), k))
+        if st:
+            raise RuntimeError(f"reading the clip back failed ({st})")
+        out += r[5:5 + k]
+    return out
+
+
+def clip_tidy(b):
+    """Moves the clips together, so the free space is in one piece"""
+    st, _ = _uclip(b, 6)
+    if st:
+        sys.exit(f"clip: tidying up failed ({st})")
+    print("tidying up the badge's flash, keep it plugged in ...", end="", flush=True)
+    for _ in range(300):
+        time.sleep(0.2)
+        if not clip_space(b)["tidying"]:
+            print(" done")
+            return
+    sys.exit("\nclip: the tidying doesn't end; restart the badge and try again")
+
+
+def clip_send(b, data, nframes, frame_ms, name, extra=0, src=0, kind=CLIP_KIND_CLIP, rot=0):
+    """data: the frames, then `extra` bytes of clock, then `src` of source;
+    rot: how it's turned onto the badge (kept from firmware v42 on)"""
     import zlib
-    data = clip_encode(frames) + extra
-    if len(data) > CLIP_MAX:
-        sys.exit(f"clip: {len(data)} bytes, the badge keeps {CLIP_MAX}; "
+    space = clip_space(b)
+    if space is None:
+        data, src, kind = data[:len(data) - src], 0, CLIP_KIND_CLIP  # the old one has no place for them
+    elif kind == CLIP_KIND_CLOCK and space["version"] < 3:
+        sys.exit("clock: My Clocks needs firmware v44 or later")
+    if space and space["version"] >= 2:
+        kind |= rot // 90 << 4
+    top = CLIP_MAX if space else CLIP_MAX_V40
+    if len(data) > top:
+        sys.exit(f"clip: {len(data)} bytes, the badge has room for {top} at most; "
                  "use fewer frames (shorter, lower --fps)")
     nm = name.encode("latin-1", "replace")[:11]
-    st, _ = _uclip(b, 0, struct.pack("<IHH", len(data), len(frames), frame_ms)
-                   + nm.ljust(12, b"\0") + struct.pack("<H", len(extra)))
+    begin = (struct.pack("<IHH", len(data), nframes, frame_ms) + nm.ljust(12, b"\0")
+             + struct.pack("<H", extra) + (struct.pack("<HB", src, kind) if space else b""))
+    st, _ = _uclip(b, 0, begin)
+    if st == -7:                # room, but in pieces
+        clip_tidy(b)
+        st, _ = _uclip(b, 0, begin)
+    if st == -6:
+        sys.exit(f"clip: it takes {clip_blocks(len(data)) * 4} KB and {space['free'] * 4} KB is free: "
+                 "remove something first (clip --list shows what's there)")
     if st:
-        sys.exit("clip: the badge refused it (firmware v33 or later needed)" if st == -1
-                 else f"clip: the badge refused it ({st})")
+        sys.exit(f"clip: the badge refused it ({st})")
     padded = data + b"\0" * (-len(data) % 4)
     for off in range(0, len(padded), 128):
         st, _ = _uclip(b, 1, struct.pack("<I", off) + padded[off:off + 128])
@@ -2044,8 +2129,126 @@ def clip_upload(b, frames, frame_ms, name, extra=b""):
     st, _ = _uclip(b, 2, struct.pack("<I", zlib.crc32(data) & 0xFFFFFFFF))
     if st:
         sys.exit(f"clip: the badge's copy didn't check out ({st}); try again")
-    print(f"'{name}': {len(frames)} frames, {frame_ms} ms each, {len(data)} bytes "
-          f"({len(data) * 100 // CLIP_MAX} % of the space) - last in DEMOS")
+    where = ("in My Clocks" if kind & 15 == CLIP_KIND_CLOCK else
+             "in My Clips" if space else "last in Demos")
+    print(f"'{name}': {nframes} frames, {frame_ms} ms each, {len(data)} bytes - {where}")
+    if space:
+        print(f"{clip_space(b)['free'] * 4} of {space['blocks'] * 4} KB free")
+
+
+def clip_upload(b, frames, frame_ms, name, extra=b"", src=b"", kind=CLIP_KIND_CLIP, rot=0):
+    clip_send(b, clip_encode(frames) + extra + src, len(frames), frame_ms, name,
+              len(extra), len(src), kind, rot)
+
+
+# Clip files: a clip or clock as C source, the comments saying what it is. The
+# web app writes the same text (clipFileText) and reads the same (clipFileParse).
+#   /* type: clip */  or clock
+#   /* orientation: landscape */  or portrait; ", turned N": N degrees clockwise
+#                                from upright onto the badge (portrait: 270 unless it says)
+#   /* menu name: Waves */
+#   /* 160 frames, 50 ms each, 9705 bytes */
+#   /* of them 180 bytes clock, 908 bytes settings */  after the frames; if any
+# Files from before type and orientation are landscape clips.
+CLIP_TYPES = ("clip", "clock")          # by CLIP_KIND_*
+
+
+def clip_ident(name):
+    return re.sub("[^a-z0-9]", "_", name.lower()) or "clip"
+
+
+def clip_file_text(c, title="a clip for the LED badge (4bit-fw)"):
+    """c: data (frames, clock, settings), frames, ms, name, type, rot, extra, src"""
+    rot = c["rot"]
+    turned = f", turned {rot}" if rot else ""
+    title, name = (re.sub(r"[\r\n]", " ", v).replace("*/", "* /") for v in (title, c["name"]))
+    ident = clip_ident(name)
+    out = [f"/* {title} */", f"/* type: {c['type']} */",
+           f"/* orientation: {'portrait' if rot % 180 else 'landscape'}{turned} */",
+           f"/* menu name: {name} */",
+           f"/* {c['frames']} frames, {c['ms']} ms each, {len(c['data'])} bytes */"]
+    if c["extra"] or c["src"]:
+        out.append(f"/* of them {c['extra']} bytes clock, {c['src']} bytes settings */")
+    out.append(f"static const uint8_t clip_{ident}[] = {{")
+    for i in range(0, len(c["data"]), 16):
+        out.append("\t" + ", ".join(f"0x{v:02x}" for v in c["data"][i:i + 16]) + ",")
+    out += ["};", f"#define CLIP_{ident.upper()}_FRAMES {c['frames']}",
+            f"#define CLIP_{ident.upper()}_MS {c['ms']}"]
+    return "\n".join(out) + "\n"
+
+
+def clip_file_parse(text):
+    """-> what clip_file_text() takes; ValueError says what's wrong with it"""
+    def field(pat):
+        return re.search(r"/\*\s*" + pat + r"\s*\*/", text, re.I)
+    name = field(r"menu name:[ \t]*(.*?)")
+    size = field(r"(\d+) frames, (\d+) ms each, (\d+) bytes")
+    body = re.search(r"clip_\w+\[\]\s*=\s*\{(.*?)\};", text, re.S)
+    if not (name and size and body):
+        raise ValueError("not a clip file")
+    kind, turn = field(r"type:\s*(.*?)"), field(r"orientation:\s*(\w+)(?:,\s*turned\s+(\d+))?")
+    kind = kind.group(1).lower() if kind else "clip"
+    if kind not in CLIP_TYPES:
+        raise ValueError(f"its type, '{kind}', is not one this version knows")
+    n, ms, ln = map(int, size.groups())
+    data = bytes(int(v, 16) for v in re.findall(r"0x([0-9a-fA-F]{1,2})\b", body.group(1)))
+    if len(data) != ln:
+        raise ValueError(f"it says {ln} bytes and has {len(data)}")
+    parts = field(r"of them (\d+) bytes clock, (\d+) bytes settings")
+    extra, src = map(int, parts.groups()) if parts else (0, 0)
+    side = bool(turn) and turn.group(1).lower() == "portrait"
+    rot = int(turn.group(2)) if turn and turn.group(2) else 270 if side else 0
+    if rot not in (0, 90, 180, 270) or side != bool(rot % 180):
+        raise ValueError("its orientation doesn't make sense")
+    if not 1 <= n <= 65535 or not 10 <= ms <= 2000 or not clip_whole(data[:max(0, ln - extra - src)], n):
+        raise ValueError("its frames are damaged")
+    return {"data": data, "frames": n, "ms": ms, "name": name.group(1)[:11] or "Clip",
+            "type": kind, "rot": rot, "extra": extra, "src": src}
+
+
+def clip_whole(data, frames):
+    """the bytes are exactly that many frames"""
+    p = 0
+    for _ in range(frames):
+        i = 0
+        while i < CLIP_N:
+            if p >= len(data):
+                return False
+            n = (data[p] & 127) + 1
+            p += 1 + ((n + 1) // 2 if data[p] & 128 else 0)
+            i += n
+        if i != CLIP_N:
+            return False
+    return p == len(data)
+
+
+def clip_from_h(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return clip_file_parse(f.read())
+    except (OSError, ValueError) as e:
+        sys.exit(f"clip: {path}: {e}")
+
+
+def clip_export(b, h, folder):
+    """a clip on the badge -> a clip file"""
+    import zlib
+    data = clip_read(b, h["id"], 0, h["len"])
+    if zlib.crc32(data) != h["crc"]:
+        sys.exit(f"clip: '{h['name']}' didn't come across right, try again")
+    rot = h["rot"]
+    if h["src"] and not rot:            # uploaded before firmware v42: its settings know
+        rot = sprite_src_parse(data[-h["src"]:])[2]["rotate"]
+    c = dict(h, data=data, type=CLIP_TYPES[h["kind"]], rot=rot)
+    os.makedirs(folder, exist_ok=True)
+    base = path = os.path.join(folder, clip_ident(h["name"]))
+    n = 1
+    while os.path.exists(path + ".h"):  # never over a file that's there
+        n += 1
+        path = f"{base}-{n}"
+    with open(path + ".h", "w", encoding="utf-8", newline="\n") as f:
+        f.write(clip_file_text(c))
+    print(f"'{h['name']}' -> {path}.h ({c['type']}, {h['frames']} frames, {len(data)} bytes)")
 
 
 def clip_view_filter(zoom, center, rotate=0):
@@ -2073,24 +2276,84 @@ def clip_view_filter(zoom, center, rotate=0):
 CLIP_TURN = {0: "", 90: ",transpose=1", 180: ",hflip,vflip", 270: ",transpose=2"}
 
 
-def cmd_clip(a):
-    if a.remove or a.info:
-        b = open_one(a)
-        if a.remove:
-            st, _ = _uclip(b, 3)
-            print("removed" if st == 0 else f"failed ({st})")
+def clip_list(b):
+    space = clip_space(b)
+    if space is None:
+        st, r = _uclip(b, 4)
+        if st:
+            print("no clip uploaded")
         else:
-            st, r = _uclip(b, 4)
-            if st:
-                print("no clip uploaded")
-            else:
-                ln, crc, frames, ms = struct.unpack_from("<IIHH", r, 5 + 4)
-                name = r[5 + 16:5 + 28].split(b"\0")[0].decode("latin-1")
-                print(f"'{name}': {frames} frames, {ms} ms each, {ln} bytes")
+            ln, _, frames, ms = struct.unpack_from("<IIHH", r, 5 + 4)
+            name = r[5 + 16:5 + 28].split(b"\0")[0].decode("latin-1")
+            print(f"'{name}': {frames} frames, {ms} ms each, {ln} bytes")
+        return
+    for c in clip_library(b):
+        print(f"{c['name']:12s}{c['frames'] * c['ms'] / 1000:6.1f} s  {1000 / c['ms']:3.0f} fps"
+              f"{clip_blocks(c['len']) * 4:5d} KB" + ("  (sprites)" if c["src"] else ""))
+    if not space["clips"]:
+        print("no clips yet")
+    if space["version"] >= 3:
+        print("\nclocks:")
+        for c in clock_library(b):
+            print(f"{c['name']:12s}" + (f"{'':16s}{clip_blocks(c['len']) * 4:5d} KB" if c["id"] else "  built in"))
+        print()
+    print(f"{space['free'] * 4} of {space['blocks'] * 4} KB free"
+          + (f", {space['run'] * 4} KB in one piece" if space["run"] < space["free"] else ""))
+
+
+def clip_find(cl, name, what="clip"):
+    hit = [c for c in cl if c["name"] == name] or [c for c in cl if c["name"].lower() == name.lower()]
+    if not hit:
+        sys.exit(f"{what}: there is no '{name}' (clip --list shows them)")
+    if len(hit) > 1:
+        sys.exit(f"{what}: '{name}' could be " + " or ".join(f"'{c['name']}'" for c in hit))
+    return hit[0]
+
+
+def clip_remove(b, name):
+    space = clip_space(b)
+    if space is None:
+        st, _ = _uclip(b, 3)
+    else:
+        if not name:
+            sys.exit("clip: which one? --remove NAME (clip --list shows them)")
+        # as on the badge, else whatever the case
+        st, _ = _uclip(b, 3, bytes([clip_find(clip_library(b), name)["id"]]))
+    print("removed" if st == 0 else f"failed ({st})")
+
+
+def cmd_clip(a):
+    if a.remove is not None or a.list or a.tidy or a.export is not None:
+        b = open_one(a)
+        if a.export is not None:
+            cl = clip_library(b) if clip_space(b) else sys.exit("clip: --export needs firmware v41 or later")
+            for c in [clip_find(cl, a.export)] if a.export else cl:
+                clip_export(b, c, a.out)
+            if not cl:
+                print("no clips yet")
+        if a.remove is not None:
+            clip_remove(b, a.remove)
+        if a.tidy:
+            if clip_space(b) is None:
+                sys.exit("clip: --tidy needs firmware v41 or later")
+            clip_tidy(b)
+        if a.list:
+            clip_list(b)
+        b.close()
+        return
+    if a.video and a.video.lower().endswith(".h"):
+        c = clip_from_h(a.video)
+        name = a.name or c["name"]
+        if a.dry_run:
+            print(f"'{name}': a {c['type']}, {c['frames']} frames, {len(c['data'])} bytes (not uploaded)")
+            return
+        b = open_one(a)
+        clip_send(b, c["data"], c["frames"], c["ms"], name, c["extra"], c["src"],
+                  CLIP_TYPES.index(c["type"]), c["rot"])
         b.close()
         return
     if not a.video or not a.name:
-        sys.exit("clip: give a video or GIF and --name (or --info / --remove)")
+        sys.exit("clip: give a video or GIF and --name (or --list / --remove NAME)")
     if not shutil.which("ffmpeg"):
         sys.exit("clip: needs ffmpeg (brew install ffmpeg)")
     W, H = (CLIP_H, CLIP_W) if a.rotate % 180 else (CLIP_W, CLIP_H)
@@ -2125,7 +2388,7 @@ def cmd_clip(a):
         print(f"{len(frames)} frames, {len(clip_encode(frames))} bytes (not uploaded)")
         return
     b = open_one(a)
-    clip_upload(b, frames, ms, a.name)
+    clip_upload(b, frames, ms, a.name, rot=a.rotate)
     b.close()
 
 
@@ -2215,7 +2478,8 @@ def sprite_sheet(path, gap, scale):
                         continue
                     r, g, bb, _ = px[x, y]
                     lum = (0.299 * r + 0.587 * g + 0.114 * bb) / 255
-                    row.append(1 - lum if light_bg else lum)
+                    # in 1/255ths, so they can be kept on the badge exactly
+                    row.append(int((1 - lum if light_bg else lum) * 255 + 0.5) / 255)
                 grid.append(row)
             out.append((si, bx0, by0, grid))
     # reading order: by sheet, then rows (by top), then left to right
@@ -2341,40 +2605,256 @@ def sprite_clock(a, cw, ch, bg, fg):
     return bytes(extra), draw
 
 
-def sprite_even_shades(sprites):
+def sprite_palette(sprites):
+    """every shade the sheet uses, dark to bright"""
+    return sorted({v for g in sprites if g for r in g for v in r if v is not None})
+
+
+def sprite_even_shades(sprites, vals=None):
     """the shades the sprites use, spread evenly from 0 to 1 by their order
     (a sheet with a few close shades, e.g. two light greys, gets its contrast
-    back; a Game Boy sheet's 4 shades land on 0, 1/3, 2/3 and 1)"""
-    vals = sorted({v for g in sprites for r in g for v in r if v is not None})
+    back; a Game Boy sheet's 4 shades land on 0, 1/3, 2/3 and 1). vals: the
+    whole sheet's, when only some of its sprites are here"""
+    vals = vals or sprite_palette(sprites)
     if len(vals) < 2:
         return sprites
     to = {v: i / (len(vals) - 1) for i, v in enumerate(vals)}
-    return [[[None if v is None else to[v] for v in r] for r in g] for g in sprites]
+    return [g and [[None if v is None else to[v] for v in r] for r in g] for g in sprites]
+
+
+# What a sprite clip was made from goes along with it (at the end of its data;
+# the badge doesn't look inside), so it can be read back and changed: the
+# settings, and the sprites they use. The web app writes the same bytes.
+#   version (1), flags (bit 0: a byte per pixel, else a nibble, high first),
+#   sprites in the whole sheet u16, n shades, the sheet's shades (u8, dark to
+#   bright), n sprites, then per sprite: its number u16, w, h, its pixels in
+#   rows (0 = background, else the shade's place in the list, from 1);
+#   then the settings: length u16, JSON
+SPRITE_CONF = [("run", "0"), ("jump", ""), ("stand", ""), ("crouch", ""), ("halt", ""),
+               ("script", "run 3s; jump"), ("fps", 10), ("jump_time", 0.8), ("jump_height", None),
+               ("sync", 0), ("rotate", 0), ("flip", False), ("x", 0), ("ground", 0),
+               ("invert", False), ("negative", False), ("shades", "sheet"), ("gap", 3),
+               ("scale", 0), ("clock", False), ("clock_seconds", False), ("clock_font", "dandy"),
+               ("clock_top", 2), ("clock_gap", 1), ("clock_x", 0)]
+SPRITE_LISTS = ("run", "jump", "stand", "crouch", "halt")
+
+
+def sprite_numbers(spec):
+    return [int(v) for v in str(spec or "").split(",") if v.strip() != ""]
+
+
+def sprite_conf(a):
+    """the settings of a parsed command, the way they're kept"""
+    out = {}
+    for k, d in SPRITE_CONF:
+        v = getattr(a, k, d)
+        if k in SPRITE_LISTS:
+            v = ",".join(map(str, sprite_numbers(v)))
+        elif v is None:
+            v = d
+        elif isinstance(v, float) and v == int(v):
+            v = int(v)
+        out[k] = v
+    return out
+
+
+def sprite_used(conf):
+    return sorted({i for k in SPRITE_LISTS for i in sprite_numbers(conf[k])})
+
+
+def sprite_src(sprites, palette, conf):
+    used = sprite_used(conf)
+    if (len(used) > 255 or len(sprites) > 65535
+            or any(len(sprites[i]) > 255 or len(sprites[i][0]) > 255 for i in used)):
+        return b""              # giant sprites: not kept
+    shades = [int(v * 255 + 0.5) for v in palette][-255:]
+    at = {v: i + 1 for i, v in enumerate(shades)}
+    wide = len(shades) > 15
+    out = bytearray(struct.pack("<BBHB", 1, wide, len(sprites), len(shades))) + bytes(shades)
+    out.append(len(used))
+    for i in used:
+        g = sprites[i]
+        out += struct.pack("<HBB", i, len(g[0]), len(g))
+        px = [0 if v is None else at.get(int(v * 255 + 0.5), 1) for r in g for v in r]
+        if wide:
+            out += bytes(px)
+        else:
+            px.append(0)
+            out += bytes(px[k] << 4 | px[k + 1] for k in range(0, len(px) - 1, 2))
+    js = json.dumps(conf, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return bytes(out) + struct.pack("<H", len(js)) + js
+
+
+def sprite_src_parse(blob):
+    """-> (sprites, one per number in the sheet with None for those that aren't
+    on the badge; the sheet's shades; settings)"""
+    ver, flags, total, n = struct.unpack_from("<BBHB", blob, 0)
+    if ver != 1:
+        raise ValueError("made with a newer version of this tool")
+    p = 5
+    shades = [v / 255 for v in blob[p:p + n]]
+    p += n
+    sprites = [None] * total
+    count = blob[p]
+    p += 1
+    for _ in range(count):
+        i, w, h = struct.unpack_from("<HBB", blob, p)
+        p += 4
+        if flags & 1:
+            px = blob[p:p + w * h]
+            p += w * h
+        else:
+            k = (w * h + 1) // 2
+            px = [v for byte in blob[p:p + k] for v in (byte >> 4, byte & 15)]
+            p += k
+        sprites[i] = [[shades[v - 1] if v else None for v in px[y * w:y * w + w]] for y in range(h)]
+    n = struct.unpack_from("<H", blob, p)[0]
+    conf = dict(SPRITE_CONF)
+    conf.update(json.loads(blob[p + 2:p + 2 + n].decode("utf-8")))
+    return sprites, shades, conf
+
+
+def sprite_args(conf):
+    """the settings as badgetool options, those that aren't the default"""
+    out = []
+    for k, d in SPRITE_CONF:
+        v = conf[k]
+        if v == d or v is None and d is None:
+            continue
+        opt = "--" + k.replace("_", "-")
+        out.append(opt if v is True else f'{opt} "{v}"' if " " in str(v) else f"{opt} {v}")
+    return " ".join(out)
+
+
+def sprite_print(sprites):
+    """the sprites as text; those that aren't here as '?', runs of them in one line"""
+    i = 0
+    while i < len(sprites):
+        g = sprites[i]
+        if g is None:
+            j = i
+            while j + 1 < len(sprites) and sprites[j + 1] is None:
+                j += 1
+            print(f"#{i}  ?  not on the badge" if i == j else f"#{i}-{j}  ?  not on the badge")
+            i = j + 1
+            continue
+        print(f"#{i}  {len(g[0])} x {len(g)} px")
+        for line in sprite_ascii(g):
+            print("    " + line)
+        i += 1
 
 
 def cmd_sprite(a):
     sprites = sprite_sheet(a.sheet, a.gap, a.scale)
     if not sprites:
         sys.exit("sprite: found nothing on a plain background in that image")
-    if a.shades == "even":
-        sprites = sprite_even_shades(sprites)
     if a.list or not a.name:
-        for i, g in enumerate(sprites):
-            print(f"#{i}  {len(g[0])} x {len(g)} px")
-            for line in sprite_ascii(g):
-                print("    " + line)
+        sprite_print(sprite_even_shades(sprites) if a.shades == "even" else sprites)
         if not a.name:
             print("\npick frames by number: --run 0,1,2 --jump 3 and give a --name")
         return
+    sprite_send(a, sprites, sprite_palette(sprites), a.name)
+
+
+def cmd_clock(a):
+    """My Clocks: list, show, change; a changed or new one starts from one on the badge"""
+    given = {k: v for k, v in vars(a).items() if k in dict(SPRITE_CONF)}
+    if a.sheet and a.sheet.lower().endswith(".h"):
+        a.video, a.remove, a.list, a.tidy, a.export = a.sheet, None, False, False, None
+        return cmd_clip(a)
+    b = open_one(a)
+    clocks = clock_library(b)
+    if a.remove:
+        h = clip_find(clocks, a.remove, "clock")
+        if not h["id"]:
+            sys.exit(f"clock: {h['name']} is built in, it stays")
+        st, _ = _uclip(b, 3, bytes([h["id"]]))
+        print("removed" if st == 0 else f"failed ({st})")
+    elif a.export is not None:
+        for h in [clip_find(clocks, a.export, "clock")] if a.export else clocks:
+            clip_export(b, h, a.out)
+    elif a.show:
+        h = clip_find(clocks, a.show, "clock")
+        sprites, shades, conf = clock_source(b, h)
+        print(f"'{h['name']}'{'' if h['id'] else ' (built in)'}: {h['frames']} frames, "
+              f"{h['ms']} ms each, {h['len']} bytes")
+        if sprites:
+            print("\n" + sprite_args(conf) + "\n")
+            sprite_print(sprite_even_shades(sprites, shades) if conf["shades"] == "even" else sprites)
+        else:
+            print("its settings weren't kept with it")
+    elif not (given or a.sheet or a.preview or a.name or a.base):
+        clip_list(b)
+    else:
+        clock_change(a, b, clocks, given)
+    b.close()
+
+
+def clock_source(b, h):
+    if not h["src"]:
+        return [], [], dict(SPRITE_CONF)
+    return sprite_src_parse(clip_read(b, h["id"], h["len"] - h["src"], h["src"]))
+
+
+def clock_change(a, b, clocks, given):
+    if not a.name:
+        sys.exit("clock: which one? --name NAME: one of your clocks to change it, a new name for a new one\n"
+                 "(yours: " + (", ".join(h["name"] for h in clocks if h["id"]) or "none yet") + ")")
+    mine = [h for h in clocks if h["name"] == a.name[:11]]
+    if any(not h["id"] for h in mine):
+        sys.exit(f"clock: {a.name} is built in: give yours another name")
+    # from: the one named with --from, else itself, else the built-in one
+    h = clip_find(clocks, a.base, "clock") if a.base else (mine or clocks)[0]
+    sprites, shades, conf = clock_source(b, h)
+    conf.update(given)
+    for k, v in conf.items():
+        setattr(a, k, v)
+    if a.sheet:
+        sprites = sprite_sheet(a.sheet, a.gap, a.scale)
+        shades = sprite_palette(sprites)
+    if not sprites:
+        sys.exit("clock: give a sprite sheet")
+    if not a.clock:
+        sys.exit("clock: without --clock it's a clip: 'sprite' makes those")
+    sprite_send(a, sprites, shades, a.name, b)
+
+
+def sprite_send(a, sprites, palette, name, b=None):
+    """make the clip, then preview and upload it: with a clock it's one for My Clocks"""
+    kind = CLIP_KIND_CLOCK if a.clock else CLIP_KIND_CLIP
+    frames, extra, ms, shown = sprite_frames(a, sprites, palette)
+    src = sprite_src(sprites, palette, sprite_conf(a))
+    if a.preview:
+        clip_preview(a.preview, shown, ms)
+        print(f"preview: {a.preview}")
+    if a.dry_run:
+        print(f"{len(frames)} frames, {len(clip_encode(frames)) + len(extra) + len(src)} bytes (not uploaded)")
+        return
+    mine = b is None
+    b = b or open_one(a)
+    clip_upload(b, frames, ms, name, extra, src, kind, a.rotate)
+    if mine:
+        b.close()
+
+
+def sprite_frames(a, sprites, palette):
+    """-> (frames, clock and sync block, ms a frame, the frames with the clock
+    drawn in for a preview)"""
+    if a.shades == "even":
+        sprites = sprite_even_shades(sprites, palette)
 
     def pick(spec, what):
-        idx = [int(v) for v in spec.split(",") if v.strip() != ""]
+        idx = sprite_numbers(spec)
         for i in idx:
             if not 0 <= i < len(sprites):
                 sys.exit(f"sprite: --{what} {i}: there are {len(sprites)} sprites (0-{len(sprites) - 1})")
+            if sprites[i] is None:
+                sys.exit(f"sprite: --{what} {i}: that sprite isn't on the badge, give the sheet too")
         return [sprites[i] for i in idx]
 
     run = pick(a.run, "run")
+    if not run:
+        sys.exit("sprite: pick at least one sprite to run with, --run")
     jump = pick(a.jump, "jump") if a.jump else run[:1]
     stand = pick(a.stand, "stand") if a.stand else run[:1]
     crouch = pick(a.crouch, "crouch") if a.crouch else []
@@ -2515,15 +2995,7 @@ def cmd_sprite(a):
         if not extra:
             extra = bytes([1, bg, 15 - bg, 0, 0, 0, 0, 0])
         extra = extra[:7] + bytes([a.sync]) + extra[8:]
-    if a.preview:
-        clip_preview(a.preview, shown, ms)
-        print(f"preview: {a.preview}")
-    if a.dry_run:
-        print(f"{len(frames)} frames, {len(clip_encode(frames)) + len(extra)} bytes (not uploaded)")
-        return
-    b = open_one(a)
-    clip_upload(b, frames, ms, a.name, extra)
-    b.close()
+    return frames, extra, ms, shown
 
 
 def cmd_brightness(a):
@@ -3550,6 +4022,59 @@ def ask(prompt, valid):
             return v
 
 
+def sprite_options(s, change=False):
+    """the options of sprite and clock"""
+    # change: an option that isn't given keeps the badge's setting, so the
+    # switches need an off position too (--no-clock)
+    switch = {"action": argparse.BooleanOptionalAction} if change else {"action": "store_true"}
+
+    def add(name, default=None, **kw):
+        s.add_argument(name, **kw, **({} if change else {"default": default}))
+
+    if not change:
+        s.add_argument("--list", action="store_true", help="show the sprites found, numbered")
+        s.add_argument("--name", help="menu name, up to 11 characters")
+    add("--run", default="0", help="sprites for running, in order (e.g. 0,1,2,1)")
+    add("--jump", help="sprites for jumping (default: the first run sprite)")
+    add("--stand", help="sprites for standing still, in turn (one: it stands still; "
+                   "more: an idle animation)")
+    add("--crouch", help="sprites for crouching, in turn (for the script's 'crouch')")
+    add("--halt", help="sprites for coming to a halt, a skid, in turn (for the script's "
+                   "'halt', 0.5 s unless it says)")
+    add("--script", default="run 3s; jump",
+                   help="what happens, looped: steps run N s, jump [N s], stand N s, crouch N s, halt [N s], "
+                        "separated by ; (default: 'run 3s; jump')")
+    add("--fps", type=float, default=10)
+    add("--jump-time", type=float, default=0.8, help="seconds a jump takes")
+    add("--jump-height", type=int, help="pixels (default: all the room there is)")
+    add("--rotate", type=int, choices=[0, 90, 180, 270], default=0,
+                   help="turn the picture, e.g. 90 to show tall sprites on the badge turned on its side")
+    add("--flip", False, **switch, help="mirror the sprites")
+    add("--x", type=int, help="move the sprite across the stage by this many pixels (+ = right; it's centred)")
+    add("--ground", type=int, default=0, help="rows of ground under the sprite (0: none)")
+    add("--invert", False, **switch,
+                   help="flip the sprites' shades (dark parts bright), background stays dark")
+    add("--shades", choices=["sheet", "even"], default="sheet",
+                   help="even: the sheet's shades spread evenly from dark to bright, for sheets "
+                        "with few, close shades (default: as in the sheet)")
+    add("--negative", False, **switch,
+                   help="the whole picture as a negative: lit background, dark sprites")
+    add("--clock", False, **switch,
+                   help="a live clock behind the sprite: hours over minutes (firmware v35+). With it, it goes to My Clocks")
+    add("--clock-seconds", False, **switch, help="seconds too, under the minutes")
+    add("--sync", type=int, choices=[0, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60],
+                   help="loop every this many seconds, in step with the clock: the first "
+                        "jump takes off on :00, :10, ... for 10; 0 = off (firmware v36+)")
+    add("--clock-font", choices=sorted(CLOCK_FONTS), default="dandy")
+    add("--clock-top", type=int, default=2, help="pixels above the clock (default 2)")
+    add("--clock-gap", type=int, default=1, help="pixels between hours and minutes")
+    add("--clock-x", type=int, help="move the clock across (+ = right; it's centred)")
+    add("--gap", type=int, default=3, help="parts closer than this belong to one sprite")
+    add("--scale", type=int, help="pixels per sprite pixel in the sheet (default: found)")
+    s.add_argument("--preview", default=None, metavar="GIF", help="also write a simulated-LED GIF")
+    s.add_argument("--dry-run", action="store_true", default=False, help="don't upload")
+
+
 def main():
     if len(sys.argv) == 1:
         return menu()
@@ -3577,8 +4102,9 @@ def main():
     s = sub.add_parser("slot", help="show slot N (1-8) now; no number = list the filled slots")
     s.add_argument("n", nargs="?", type=int, choices=range(1, 9), metavar="N"); s.set_defaults(f=cmd_slot)
     s = sub.add_parser("brightness"); s.add_argument("level", type=int, choices=range(4)); s.set_defaults(f=cmd_brightness)
-    s = sub.add_parser("clip", help="upload a video or GIF as a clip in DEMOS (one at a time)")
-    s.add_argument("video", nargs="?")
+    s = sub.add_parser("clip", help="upload a video or GIF to My Clips, list and remove them")
+    s.add_argument("video", nargs="?", help="a video or GIF, or a clip file (.h) from --export or "
+                   "mkclip.py (a clock goes to My Clocks)")
     s.add_argument("--name", help="menu name, up to 11 characters")
     s.add_argument("--fps", type=float, default=15)
     s.add_argument("--fit", choices=["crop", "pad", "stretch"], default="crop")
@@ -3594,54 +4120,35 @@ def main():
     s.add_argument("--invert", action="store_true")
     s.add_argument("--preview", metavar="GIF", help="also write a simulated-LED GIF")
     s.add_argument("--dry-run", action="store_true", help="don't upload")
-    s.add_argument("--info", action="store_true", help="what's uploaded now")
-    s.add_argument("--remove", action="store_true", help="remove the uploaded clip")
+    s.add_argument("--list", "--info", action="store_true", help="the clips on the badge, and the space left")
+    s.add_argument("--remove", nargs="?", const="", metavar="NAME", help="remove a clip")
+    s.add_argument("--tidy", action="store_true", help="move the clips together, so the free space is "
+                   "in one piece (an upload that needs it does it by itself)")
+    s.add_argument("--export", nargs="?", const="", metavar="NAME", help="save a clip from the badge as a "
+                   "clip file, NAME.h; without a name, all of them")
+    s.add_argument("--out", metavar="FOLDER", default=".", help="with --export: where to (default: here)")
     s.set_defaults(f=cmd_clip)
-    s = sub.add_parser("sprite", help="animate sprites from a sprite sheet into a clip in DEMOS")
+    s = sub.add_parser("sprite", help="animate sprites from a sprite sheet into a clip in My Clips, or "
+                       "with --clock a clock in My Clocks")
     s.add_argument("sheet", help="PNG/GIF sprite sheet (sprites on a plain or transparent "
                    "background), or an animated GIF (one sprite a frame)")
-    s.add_argument("--list", action="store_true", help="show the sprites found, numbered")
-    s.add_argument("--name", help="menu name, up to 11 characters")
-    s.add_argument("--run", default="0", help="sprites for running, in order (e.g. 0,1,2,1)")
-    s.add_argument("--jump", help="sprites for jumping (default: the first run sprite)")
-    s.add_argument("--stand", help="sprites for standing still, in turn (one: it stands still; "
-                   "more: an idle animation)")
-    s.add_argument("--crouch", help="sprites for crouching, in turn (for the script's 'crouch')")
-    s.add_argument("--halt", help="sprites for coming to a halt, a skid, in turn (for the script's "
-                   "'halt', 0.5 s unless it says)")
-    s.add_argument("--script", default="run 3s; jump",
-                   help="what happens, looped: steps run N s, jump [N s], stand N s, crouch N s, halt [N s], "
-                        "separated by ; (default: 'run 3s; jump')")
-    s.add_argument("--fps", type=float, default=10)
-    s.add_argument("--jump-time", type=float, default=0.8, help="seconds a jump takes")
-    s.add_argument("--jump-height", type=int, help="pixels (default: all the room there is)")
-    s.add_argument("--rotate", type=int, choices=[0, 90, 180, 270], default=0,
-                   help="turn the picture, e.g. 90 to show tall sprites on the badge turned on its side")
-    s.add_argument("--flip", action="store_true", help="mirror the sprites")
-    s.add_argument("--x", type=int, help="move the sprite across the stage by this many pixels (+ = right; it's centred)")
-    s.add_argument("--ground", type=int, default=0, help="rows of ground under the sprite (0: none)")
-    s.add_argument("--invert", action="store_true",
-                   help="flip the sprites' shades (dark parts bright), background stays dark")
-    s.add_argument("--shades", choices=["sheet", "even"], default="sheet",
-                   help="even: the sheet's shades spread evenly from dark to bright, for sheets "
-                        "with few, close shades (default: as in the sheet)")
-    s.add_argument("--negative", action="store_true",
-                   help="the whole picture as a negative: lit background, dark sprites")
-    s.add_argument("--clock", action="store_true",
-                   help="a live clock behind the sprite: hours over minutes (firmware v35+)")
-    s.add_argument("--clock-seconds", action="store_true", help="seconds too, under the minutes")
-    s.add_argument("--sync", type=int, choices=[2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60],
-                   help="loop every this many seconds, in step with the clock: the first "
-                        "jump takes off on :00, :10, ... for 10 (firmware v36+)")
-    s.add_argument("--clock-font", choices=sorted(CLOCK_FONTS), default="dandy")
-    s.add_argument("--clock-top", type=int, default=2, help="pixels above the clock (default 2)")
-    s.add_argument("--clock-gap", type=int, default=1, help="pixels between hours and minutes")
-    s.add_argument("--clock-x", type=int, help="move the clock across (+ = right; it's centred)")
-    s.add_argument("--gap", type=int, default=3, help="parts closer than this belong to one sprite")
-    s.add_argument("--scale", type=int, help="pixels per sprite pixel in the sheet (default: found)")
-    s.add_argument("--preview", metavar="GIF", help="also write a simulated-LED GIF")
-    s.add_argument("--dry-run", action="store_true", help="don't upload")
+    sprite_options(s)
     s.set_defaults(f=cmd_sprite)
+    s = sub.add_parser("clock", help="My Clocks: list them (no options), show, change, export and remove "
+                       "them. A new one starts from one on the badge: only what you give changes",
+                       argument_default=argparse.SUPPRESS)
+    s.add_argument("sheet", nargs="?", default=None, help="your own sprite sheet (without: the "
+                   "sprites on the badge), or a clip file (.h) to upload")
+    s.add_argument("--name", default=None, help="the clock to change, or a new one's name (up to 11 characters)")
+    s.add_argument("--from", dest="base", default=None, metavar="NAME", help="start from this clock's settings "
+                   "and sprites (default: its own, for a new one the built-in one's)")
+    s.add_argument("--show", default=None, metavar="NAME", help="its settings and sprites")
+    s.add_argument("--remove", default=None, metavar="NAME", help="remove a clock")
+    s.add_argument("--export", nargs="?", const="", default=None, metavar="NAME", help="save a clock as a clip "
+                   "file, NAME.h; without a name, all of them")
+    s.add_argument("--out", metavar="FOLDER", default=".", help="with --export: where to (default: here)")
+    sprite_options(s, True)
+    s.set_defaults(f=cmd_clock)
     s = sub.add_parser("overlay", help="text or a clock drawn over the demos and clips (bottom "
                        "button: on/off); kept apart from the messages")
     s.add_argument("text", nargs="*", help="one or more texts, taking turns; {time} = a live "

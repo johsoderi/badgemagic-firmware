@@ -1,7 +1,8 @@
 # badgemagic-firmware
 
 > **Branch `4bit-fw`:** greyscale, text styles, demos and clips, an overlay
-> and a clock that keeps time, plus `tools/badgetool.py`. See
+> and a clock that keeps time, plus `tools/badgetool.py`. Its menu is different,
+> without the clock mode and stopwatch described below. See
 > [4BIT_FW.md](4BIT_FW.md).
 
 Hardware details and information to build an open firmware for Bluetooth LED badges, compatible with [Badge Magic app](https://github.com/fossasia/badgemagic-app)

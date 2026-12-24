@@ -50,7 +50,7 @@ details.linkbox summary { cursor: pointer; padding: 4px 0; }
 #clipSrc { display: block; margin: 0 auto 8px; border-radius: 6px;
   touch-action: none; cursor: grab; background: #000; }
 #clipSrc.drag { cursor: grabbing; }
-#clipPad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px; margin-bottom: 8px; }
+#clipPad { width: 420px; max-width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px; margin: 0 auto 8px; }
 .cliprow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--dim); margin-top: 8px; }
 .cliprow input[type=number] { width: 72px; }
 .cliprow .grp { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }  /* a label never parts from its control */
@@ -61,13 +61,40 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); }
 @keyframes spin { to { transform: rotate(360deg); } }
 button.busy:disabled { opacity: 1; }
 .why { font-size: 12px; color: var(--dim); }
-#spritePad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px; margin: 8px 0; }
-#spritePad.side { width: auto; height: 420px; aspect-ratio: 11 / 44; margin: 8px auto; }
+/* lying or standing, the LEDs are the same size */
+#spritePad, .ledShow { width: 420px; max-width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px; margin: 8px auto; }
+#spritePad.side, .ledShow.side { width: auto; height: 420px; aspect-ratio: 11 / 44; margin: 8px auto; }
 #spritePal { display: flex; flex-wrap: wrap; gap: 6px; }
 #spritePal .spr { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 6px;
   border: 1px solid var(--line); border-radius: 8px; background: #1c1f25; cursor: pointer; font-size: 11px; color: var(--dim); }
 #spritePal .spr:hover { border-color: var(--accent); }
 #spritePal canvas { image-rendering: pixelated; }
+#spritePal .spr.gone { border-style: dashed; cursor: default; color: var(--dim); }
+#spritePal .spr.gone:hover { border-color: inherit; }
+#spritePal .spr.gone b { font-size: 24px; line-height: 40px; width: 28px; text-align: center; opacity: .5; }
+.libRow { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 4px 0; font-size: 13px; }
+.ledShow[hidden] { display: none; }
+.libRow { border-radius: 6px; padding: 4px 6px; margin: 0 -6px; }
+.libRow.on { background: rgba(255,77,61,.12); }
+.libRow .libName { min-width: 110px; background: none; border: 0; padding: 4px 0; font-weight: 700; text-align: left; }
+.libRow.on .libName { color: var(--accent); }
+.libRow input { width: 130px; }
+.libBar { height: 6px; border-radius: 3px; background: #120b0a; overflow: hidden; margin: 8px 0 4px; }
+.libBar i { display: block; height: 100%; background: var(--accent); }
+#tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+#tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--dim); padding: 8px 12px; }
+#tabs button:hover { color: var(--text); }
+#tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); }
+.tab { display: grid; gap: 14px; }
+.tab[hidden], #clipSrc[hidden], .cliprow[hidden] { display: none; }
+.tab > * { min-width: 0; }
+#lastLog { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.4em; }
+.repoList { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; align-items: end; }
+.repoItem { background: #1c1f25; border-radius: 8px; padding: 10px; display: grid; gap: 6px; }
+.repoItem canvas { width: 100%; background: #120b0a; border-radius: 6px; }
+.repoItem canvas.side { width: auto; height: 240px; margin: 0 auto; }
+.repoItem b { overflow-wrap: anywhere; }
+#repoSkipped { overflow-wrap: anywhere; white-space: pre-line; }
 .sprField { display: inline-flex; gap: 4px; align-items: center; }
 .sprField input { width: 92px; }
 .sprField.target input { border-color: var(--accent); }
@@ -125,17 +152,17 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
     <button id="btnDisc" disabled>Disconnect</button>
   </header>
 
-  <section class="card">
-    <div class="row">
-      <span class="lamp" id="lampTx"><i></i><b>TX &gt;</b><span id="txN">0</span><small id="txB">0 B</small></span>
-      <span class="lamp" id="lampRx"><i></i><b>RX &lt;</b><span id="rxN">0</span><small id="rxB">0 B</small></span>
-      <span class="hint grow" id="rate"></span>
-      <button id="btnTrafLog" class="on">log</button>
-      <button id="btnTrafReset">reset</button>
-    </div>
-    <div id="trafLog"></div>
-  </section>
+  <div class="hint" id="lastLog" role="status"></div>
+  <nav id="tabs" role="tablist">
+    <button role="tab" id="tabBtn-messages" aria-controls="tab-messages" data-tab="messages">Messages</button>
+    <button role="tab" id="tabBtn-overlay" aria-controls="tab-overlay" data-tab="overlay">Overlay</button>
+    <button role="tab" id="tabBtn-clips" aria-controls="tab-clips" data-tab="clips">My Clips</button>
+    <button role="tab" id="tabBtn-clocks" aria-controls="tab-clocks" data-tab="clocks">My Clocks</button>
+    <button role="tab" id="tabBtn-repo" aria-controls="tab-repo" data-tab="repo">Content repo</button>
+    <button role="tab" id="tabBtn-badge" aria-controls="tab-badge" data-tab="badge">Badge</button>
+  </nav>
 
+  <div class="tab" id="tab-messages" role="tabpanel" aria-labelledby="tabBtn-messages" hidden>
   <section class="card">
     <canvas id="matrix" width="880" height="220"></canvas>
     <div class="stats" id="stats" style="margin-top:12px"></div>
@@ -178,13 +205,15 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <span class="hint grow">Drag to draw. Live mirrors the pad on the badge as you draw.</span>
     </div>
   </section>
+  </div>
 
+  <div class="tab" id="tab-overlay" role="tabpanel" aria-labelledby="tabBtn-overlay" hidden>
   <section class="card">
     <div class="row" style="margin-bottom:8px">
       <h2 class="grow" style="margin:0">Overlay <span class="hint" style="text-transform:none;letter-spacing:0">over the demos and clips</span></h2>
       <label class="chk hint" title="send each change as you make it (a dragged text when you let go)"><input type="checkbox" id="ovLive">live</label>
       <button id="btnOvRead" data-need="overlay" title="load the badge's overlay into the editor (firmware v40+)">Read</button>
-      <button id="btnOvOff" data-need="overlay" title="take the overlay off the badge">Remove</button>
+      <button id="btnOvOff" data-need="overlay" title="take the overlay off the badge; the texts stay here">Remove from badge</button>
       <button id="btnOvSend" data-need="overlay" class="primary">Send overlay</button>
     </div>
     <canvas id="ovPad" width="880" height="220"></canvas>
@@ -194,17 +223,35 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <span class="hint">taking turns every</span><input type="number" id="ovEvery" min="1" max="255"><span class="hint">s</span>
       <span class="hint grow" id="ovHint"></span>
     </div>
-    <p class="hint">Drag a text on the picture to place it; part of it can hang off the edge. <code>{time}</code> is a live clock (mini font). On the badge the bottom button shows and hides the overlay. Needs the 4bit-fw firmware, v40 or later.</p>
+    <p class="hint">Drag a text on the picture to place it; part of it can hang off the edge. <code>{time}</code> is a live clock (mini font). On the badge the bottom button shows and hides the overlay. (For the 4bit-fw firmware, v40 or later.)</p>
   </section>
+  </div>
 
+  <div class="tab" id="tab-clips" role="tabpanel" aria-labelledby="tabBtn-clips" hidden>
   <section class="card">
+    <div id="clipsView">
     <div class="row" style="margin-bottom:8px">
-      <h2 class="grow" style="margin:0">Clip <span class="hint" style="text-transform:none;letter-spacing:0">your own, last in Demos</span></h2>
+      <h2 class="grow" style="margin:0">My Clips <span class="hint" style="text-transform:none;letter-spacing:0">videos and GIFs</span></h2>
+      <button id="btnClipNew" class="primary">New clip</button>
+    </div>
+    <canvas id="clipShow" class="ledShow" hidden></canvas>
+    <div class="hint" id="clipShowHint"></div>
+    <div class="cliprow"><span class="hint grow" id="libState" style="margin:0"></span><button id="btnLibRead" title="read the list of clips from the badge again">Read</button></div>
+    <div id="libBox" hidden>
+      <div id="libBar" class="libBar"><i></i></div>
+      <div class="hint" id="libSpace"></div>
+      <div id="libList"></div>
+    </div>
+    <p class="hint">Click a clip to see it. The badge keeps as many as fit in 192 KB. (For the 4bit-fw firmware, v41 or later; before that it keeps one clip, last in Demos.)</p>
+    </div>
+    <div id="clipsEdit" hidden>
+    <div class="row" style="margin-bottom:8px">
+      <h2 class="grow" style="margin:0" id="clipsTitle">New clip</h2>
+      <button id="btnClipBack">Back to the list</button>
       <button id="btnClipFile">Video or GIF…</button>
       <input type="file" id="clipFile" accept="video/*,image/gif,image/webp,image/png,image/apng" hidden>
-      <button id="btnClipOff" data-need="clip" title="remove the uploaded clip from the badge">Remove</button>
       <span class="why" id="clipWhy"></span>
-      <button id="btnClipSend" class="primary" disabled>Upload clip</button>
+      <button id="btnClipSend" class="primary" disabled>Upload to My Clips</button>
     </div>
     <canvas id="clipSrc" width="640" height="160" hidden></canvas>
     <div class="cliprow" id="clipView" hidden>
@@ -224,17 +271,37 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <label class="chk grp"><input type="checkbox" id="clipInvert">invert</label>
     </div>
     <div class="cliprow"><span class="grow" id="clipHint">Pick a video or an animated GIF.</span></div>
-    <div class="cliprow"><span id="clipOnBadge"></span></div>
-    <p class="hint">Drag the frame on the picture to choose what shows; zoom with the slider or the scroll wheel. Made right here in the browser, like <code>badgetool.py clip</code>: scaled to 44×11, grey, as 16 LED levels, up to 64 KB (shorter or a lower fps if it doesn't fit). One clip at a time; a new one replaces it. Needs the 4bit-fw firmware.</p>
+    <p class="hint">Drag the frame on the picture to choose what shows; zoom with the slider or the scroll wheel. Made right here in the browser, like <code>badgetool.py clip</code>: scaled to 44×11, grey, as 16 LED levels. One on the badge with the same name is replaced.</p>
+    </div>
   </section>
+  </div>
 
+  <div class="tab" id="tab-clocks" role="tabpanel" aria-labelledby="tabBtn-clocks" hidden>
   <section class="card">
+    <div id="clocksView">
     <div class="row" style="margin-bottom:8px">
-      <h2 class="grow" style="margin:0">Sprites <span class="hint" style="text-transform:none;letter-spacing:0">a sheet, animated into the clip</span></h2>
+      <h2 class="grow" style="margin:0">My Clocks <span class="hint" style="text-transform:none;letter-spacing:0">a character in front of the time</span></h2>
+      <button id="btnClockNew" class="primary">New clock</button>
+    </div>
+    <canvas id="clockShow" class="ledShow" hidden></canvas>
+    <div class="hint" id="clockShowHint"></div>
+    <div class="cliprow"><span class="hint grow" id="clockState" style="margin:0"></span><button id="btnClockRead" title="read the list of clocks from the badge again">Read</button></div>
+    <div id="clockBox" hidden>
+      <div id="clockBar" class="libBar"><i></i></div>
+      <div class="hint" id="clockSpace"></div>
+      <div id="clockList"></div>
+    </div>
+    <p class="hint">Click a clock to see it. They share the 192 KB with My Clips.</p>
+    </div>
+    <div id="clocksEdit" hidden>
+    <div class="row" style="margin-bottom:8px">
+      <h2 class="grow" style="margin:0" id="clocksTitle">New clock</h2>
+      <button id="btnClockBack">Back to the list</button>
+      <button id="btnSprOver" title="drop these settings and start from the built-in clock's">Start over</button>
       <button id="btnSprFile">Sprite sheet…</button>
       <input type="file" id="sprFile" accept="image/png,image/gif,image/webp,image/bmp" hidden>
       <span class="why" id="sprWhy"></span>
-      <button id="btnSprSend" class="primary" disabled>Upload as clip</button>
+      <button id="btnSprSend" class="primary" disabled>Upload to My Clocks</button>
     </div>
     <div id="spritePal"></div>
     <div class="cliprow">
@@ -266,7 +333,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <span class="grp" title="sheet pixels per sprite pixel">sheet scale <input type="number" id="sprScale" min="1" max="32" placeholder="auto"></span>
     </div>
     <div class="cliprow">
-      <label class="chk grp"><input type="checkbox" id="sprClock">clock behind it</label>
+      <label class="chk grp" title="without a clock it's a clip, and goes to My Clips"><input type="checkbox" id="sprClock">clock behind it</label>
       <label class="chk grp"><input type="checkbox" id="sprSecs">seconds</label>
       <span class="grp">font <select id="sprClockFont"></select></span>
       <span class="grp">clock top <input type="number" id="sprClockTop" min="0" max="40" value="2"></span>
@@ -279,9 +346,27 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <span class="grow" id="sprHint">Pick a sprite sheet: sprites on a plain or transparent background, or an animated GIF (one sprite a frame).</span>
     </div>
     <div class="cliprow"><code class="hint" id="sprCli"></code></div>
-    <p class="hint">Click a sprite to add its number to the field with the red edge (click a field to choose it). The script loops at its own length, in steps <code>run</code>, <code>jump</code>, <code>stand</code>, <code>crouch</code> and <code>halt</code> (a skid, 0.5 s unless it says): <code>run 2s; halt; crouch 1s; jump</code>. With <b>loop on the clock</b> set, the loop is exactly that long instead: the run before the first jump is stretched to fill it, so <code>run 1s; stand 1s; crouch 1s; jump</code> every 10 s runs until 2 s are left, stands, crouches and jumps on the ten. Rotate 90 turns it for a badge held on its side, for sprites taller than 11 px. Loop on the clock: the first jump takes off on the seconds it says (the badge needs to know the time). Like <code>badgetool.py sprite</code>; the upload replaces the clip.</p>
+    <p class="hint">Click a sprite to add its number to the field with the red edge (click a field to choose it). The script loops at its own length, in steps <code>run</code>, <code>jump</code>, <code>stand</code>, <code>crouch</code> and <code>halt</code> (a skid, 0.5 s unless it says): <code>run 2s; halt; crouch 1s; jump</code>. With <b>loop on the clock</b> set, the loop is exactly that long instead: the run before the first jump is stretched to fill it, so <code>run 1s; stand 1s; crouch 1s; jump</code> every 10 s runs until 2 s are left, stands, crouches and jumps on the ten. Rotate 90 turns it for a badge held on its side, for sprites taller than 11 px. Loop on the clock: the first jump takes off on the seconds it says (the badge needs to know the time). Like <code>badgetool.py sprite</code> and <code>clock</code>.</p>
+    <p class="hint">With <b>clock behind it</b> off it's a clip, and goes to My Clips. One on the badge with the same name is replaced. The badge keeps the settings and the sprites they use along with the animation, so it can be read back and changed. A <b>?</b> is a sprite of the sheet that isn't on the badge: open the sheet to use it.</p>
+    </div>
   </section>
+  </div>
 
+  <div class="tab" id="tab-repo" role="tabpanel" aria-labelledby="tabBtn-repo" hidden>
+  <section class="card">
+    <h2>Content repo</h2>
+    <form class="row" id="repoForm">
+      <input type="text" id="repoUrl" class="grow" style="width:auto" spellcheck="false" autocomplete="off" aria-label="address of the list" placeholder="https://pastebin.com/raw/…">
+      <button id="btnRepo" class="primary">Load repo</button>
+    </form>
+    <p class="hint" id="repoHint">The address of a text file that lists clip files, one link per line. Raw links from Pastebin, GitHub and Gist work.</p>
+    <div class="hint" id="repoSkipped"></div>
+  </section>
+  <section class="card" id="repoClipsBox" hidden><h2>Clips</h2><div class="repoList" id="repoClips"></div></section>
+  <section class="card" id="repoClocksBox" hidden><h2>Clocks</h2><div class="repoList" id="repoClocks"></div></section>
+  </div>
+
+  <div class="tab" id="tab-badge" role="tabpanel" aria-labelledby="tabBtn-badge" hidden>
   <div class="grid2">
     <section class="card">
       <h2>Settings</h2>
@@ -348,6 +433,18 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <div id="log"></div>
     </section>
   </div>
+
+  <section class="card">
+    <div class="row">
+      <span class="lamp" id="lampTx"><i></i><b>TX &gt;</b><span id="txN">0</span><small id="txB">0 B</small></span>
+      <span class="lamp" id="lampRx"><i></i><b>RX &lt;</b><span id="rxN">0</span><small id="rxB">0 B</small></span>
+      <span class="hint grow" id="rate"></span>
+      <button id="btnTrafLog" class="on">log</button>
+      <button id="btnTrafReset">reset</button>
+    </div>
+    <div id="trafLog"></div>
+  </section>
+  </div>
 </main>
 
 <script>
@@ -396,7 +493,16 @@ function withTimeout(p, ms, what) {
   return Promise.race([p, to]).finally(() => clearTimeout(t));
 }
 function hex(s) { const a = new Uint8Array(s.length / 2); for (let i = 0; i < a.length; i++) a[i] = parseInt(s.substr(i * 2, 2), 16); return a; }
-function log(msg) { const l = $("log"); l.textContent = new Date().toLocaleTimeString() + "  " + msg + "\n" + l.textContent; }
+function log(msg, tab) { const l = $("log"); l.textContent = new Date().toLocaleTimeString() + "  " + msg + "\n" + l.textContent; note(msg, tab); }
+// The line above the tabs: the newest message about the open tab, or about the
+// connection ("*", on every tab). One that was seen is gone when its tab is left.
+let curTab = "messages", noteN = 0;
+const notes = {};
+function note(msg, tab = curTab) { notes[tab] = { msg, n: ++noteN }; noteShow(); }
+function noteShow() {
+  const a = notes[curTab], b = notes["*"];
+  $("lastLog").textContent = (a && (!b || a.n > b.n) ? a : b)?.msg || "";
+}
 
 // ---------------------------------------------------------------- fonts (ports of badgetool.py)
 
@@ -619,7 +725,7 @@ async function storeRead(l, misc, tag) {
 // after an upload: keep the texts on the badge (quietly skipped where it can't)
 async function textsSave(l, entries) {
   const blob = textsBlob(entries);
-  if (blob.length > TEXTS_MAX) { log("the texts are too long to keep on the badge; reading back shows them as drawings"); return; }
+  if (blob.length > TEXTS_MAX) { log("the texts are too long to keep on the badge; reading back shows them as drawings", "messages"); return; }
   await sleep(300);     // let the badge finish saving the messages
   await storeWrite(l, blob, MISC_TEXTS, "TXT");
 }
@@ -1174,6 +1280,7 @@ const linkError = e => ["TimeoutError", "NetworkError", "InvalidStateError", "No
 
 // one badge operation at a time: HID replies and GATT writes must not interleave
 function run(label, fn) {
+  const tab = curTab;   // where it was asked for: an error shows there
   const p = busy.then(async () => {
     if (!link) throw new Error("not connected");
     inFlight++;
@@ -1181,7 +1288,7 @@ function run(label, fn) {
   });
   busy = p.catch(() => {});
   p.catch(e => {
-    if (label) log(label + ": " + e.message);
+    if (label) log(label + ": " + e.message, tab);
     if (label && linkError(e)) lost(e.message);
   });
   return p;
@@ -1200,13 +1307,15 @@ async function attach(l) {
     // Over Bluetooth, replies need the f056 notifications running first.
     if (l.listening$) await l.listening$;
     let st = {}, cust = false, fil = null;
-    try { st = await l.status(); cust = l.kind === "ble" ? !!l.ngc : true; } catch {}
+    // over USB no answer means factory firmware, but a single one can get lost
+    for (let left = onUsb(l) ? 3 : 1; left > 0 && !cust; left--)
+      try { st = await l.status(); cust = l.kind === "ble" ? !!l.ngc : true; } catch (e) { if (e.name !== "TimeoutError") break; }
     if (cust) try { fil = (await l.showSlot()).filled; } catch {}
     link = l; isLost = false; misses = 0;
     lastDev = { kind: l.kind, dev: l.dev };
     status = st; custom = cust; filled = fil;
     $("showHint").textContent = "";
-    log(`connected: ${l.name} over ${KIND[l.kind]}${custom ? "" : " (text/image only)"}`);
+    log(`connected: ${l.name} over ${KIND[l.kind]}${custom ? "" : onUsb(l) ? ": it doesn't answer like this firmware does, so only text and images. If it has the 4bit-fw firmware, disconnect and connect again" : " (text/image only)"}`, "*");
     if (custom) afterConnect(l);
     if (l.kind === "ble")
       l.dev.addEventListener("gattserverdisconnected", () => { if (link === l) lost("Bluetooth link dropped"); }, { once: true });
@@ -1219,13 +1328,16 @@ function afterConnect(l) {
   run(null, async k => { if (k === l) await k.ng(timePayload()); }).catch(() => {});
   run(null, async k => {
     if (k !== l || !canRead(k)) return;
-    if (dirty) { log("your list has unsent changes, so the badge's messages weren't loaded: Read from badge loads them"); return; }
+    if (dirty) { log("your list has unsent changes, so the badge's messages weren't loaded: Read from badge loads them", "messages"); return; }
     await readFromBadge(k, true);
   }).catch(() => {});
-  run(null, async k => { if (k === l) clipShowOnBadge(await clipInfo(k).catch(() => undefined)); }).catch(() => {});
+  run(null, async k => {
+    if (k !== l || !custom) return;
+    await libLoad(k);
+  }).catch(() => {});
   run(null, async k => {
     if (k !== l || !custom || k.noOvRead) return;
-    if (ovDirty) { log("your overlay has unsent changes, so the badge's wasn't loaded: Read loads it"); return; }
+    if (ovDirty) { log("your overlay has unsent changes, so the badge's wasn't loaded: Read loads it", "overlay"); return; }
     await ovFromBadge(k, true);
   }).catch(() => {});
 }
@@ -1234,7 +1346,7 @@ async function lost(reason) {
   if (!link || rebootPending) return;
   const l = link;
   link = null; custom = false; status = {}; isLost = true; stopLive();
-  log("badge lost: " + reason);
+  log("badge lost: " + reason, "*");
   refreshUi();
   try { await l.close(); } catch {}
   if (watch) autoReconnect();
@@ -1270,7 +1382,7 @@ async function autoReconnect(force) {
       try { await reconnect(); } catch { await sleep(5000); }
     }
   } finally { reconnecting = false; refreshUi(); }
-  if (!link && isLost) log("still gone; switch it on / back in range and hit Reconnect");
+  if (!link && isLost) log("still gone; switch it on / back in range and hit Reconnect", "*");
   return !!link;
 }
 
@@ -1284,27 +1396,27 @@ async function detach() {
 }
 
 async function connectUsb() {
-  if (!navigator.hid) return log("WebHID isn't available here: use desktop Chrome or Edge");
+  if (!navigator.hid) return log("WebHID isn't available here: use desktop Chrome or Edge", "*");
   const devs = await navigator.hid.requestDevice({ filters: [{ vendorId: VID, productId: PID }] });
   const d = devs.find(d => d.collections.some(c => c.usagePage === 0xff00)) || devs[0];
-  if (d) await attach(new HidLink(d)).catch(e => log("USB: " + e.message));
+  if (d) await attach(new HidLink(d)).catch(e => log("USB: " + e.message, "*"));
 }
 
 async function connectSerial() {
-  if (!navigator.serial) return log("Web Serial isn't available here: use desktop Chrome or Edge");
+  if (!navigator.serial) return log("Web Serial isn't available here: use desktop Chrome or Edge", "*");
   const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: VID, usbProductId: PID }] });
   await attach(new SerialLink(port)).catch(e => log("serial: " + e.message +
-    " — a port that can be opened on Windows needs firmware 1.3.0 or later"));
+    " — a port that can be opened on Windows needs firmware 1.3.0 or later", "*"));
 }
 
 async function connectBle() {
-  if (!navigator.bluetooth) return log("Web Bluetooth isn't available here: use Chrome or Edge (https or localhost)");
+  if (!navigator.bluetooth) return log("Web Bluetooth isn't available here: use Chrome or Edge (https or localhost)", "*");
   const dev = await navigator.bluetooth.requestDevice({
     filters: [{ services: [0xf055] }, { services: [0xfee0] }, { name: "LED Badge Magic" }, { namePrefix: "LSLED" }],
     optionalServices: [0xf055, 0xfee0, 0x180f, 0x180a],
   });
-  log("connecting to " + (dev.name || dev.id) + " …");
-  await attach(new BleLink(dev)).catch(e => log("Bluetooth: " + e.message));
+  log("connecting to " + (dev.name || dev.id) + " …", "*");
+  await attach(new BleLink(dev)).catch(e => log("Bluetooth: " + e.message, "*"));
 }
 
 // after a reboot: USB re-enumerates (~15 s), BLE needs a fresh GATT connect.
@@ -1312,7 +1424,7 @@ async function connectBle() {
 async function rebootAndRestore(l) {
   rebootPending = true;
   try { await l.ng([CMD_POWER, 2]); } catch {}  // the link may drop before the ack
-  log("badge rebooting …");
+  log("badge rebooting …", "*");
   stopLive();
   link = null; refreshUi();
   if (l.kind === "ble") bleComeBack(l);
@@ -1325,7 +1437,7 @@ async function bleComeBack(l) {
   rebootPending = false; isLost = true;
   if (await autoReconnect(true)) {
     await run("time", k => k.ng(timePayload())).catch(() => {});
-    log("back up, clock restored");
+    log("back up, clock restored", "*");
   }
 }
 
@@ -1336,10 +1448,10 @@ if (navigator.hid) {
     if (lastDev && lastDev.kind !== "usb") return;  // don't hijack a Bluetooth or serial session
     await sleep(1000);
     if (link) return;
-    await attach(new HidLink(d)).catch(err => log("USB: " + err.message));
+    await attach(new HidLink(d)).catch(err => log("USB: " + err.message, "*"));
     if (rebootPending && custom) {
       await run("time", l => l.ng(timePayload())).catch(() => {});
-      log("back up, clock restored");
+      log("back up, clock restored", "*");
     }
     rebootPending = false;
   });
@@ -1360,10 +1472,10 @@ if (navigator.serial) {
     if (i.usbVendorId !== VID || i.usbProductId !== PID) return;
     await sleep(1000);
     if (link) return;
-    await attach(new SerialLink(e.target)).catch(err => log("serial: " + err.message));
+    await attach(new SerialLink(e.target)).catch(err => log("serial: " + err.message, "*"));
     if (rebootPending && custom) {
       await run("time", l => l.ng(timePayload())).catch(() => {});
-      log("back up, clock restored");
+      log("back up, clock restored", "*");
     }
     rebootPending = false;
   });
@@ -1412,7 +1524,9 @@ function refreshUi() {
   const pinOk = !!link && onUsb(link) && status.pin != null;
   document.querySelectorAll("[data-need=pin], #bleSec button").forEach(b => b.disabled = !pinOk);
   document.querySelectorAll("[data-need=read]").forEach(b => b.disabled = !canRead(link));
-  document.querySelectorAll("[data-need=overlay], [data-need=clip]").forEach(b => b.disabled = !link || !custom);
+  document.querySelectorAll("[data-need=overlay]").forEach(b => b.disabled = !link || !custom);
+  if (!link && lib) libShow(null);
+  libState();
   refreshUploads();
   $("pinIn").disabled = !pinOk;
   $("pinHint").textContent = !link || pinOk ? "(USB only)"
@@ -1687,22 +1801,22 @@ $("btnReboot").onclick = () => run("reboot", rebootAndRestore);
 $("btnOff").onclick = () => run("power off", async l => {
   rebootPending = true;
   try { await l.ng([CMD_POWER, 0]); } catch {}
-  log("badge switched off (top button switches it on)");
+  log("badge switched off (top button switches it on)", "*");
   await l.close(); link = null; custom = false; status = {}; rebootPending = false; stopLive(); refreshUi();
 });
-$("btnUsb").onclick = () => connectUsb().catch(e => e.name !== "NotFoundError" && log(e.message));
-$("btnSerial").onclick = () => connectSerial().catch(e => e.name !== "NotFoundError" && log(e.message));
-$("btnBle").onclick = () => connectBle().catch(e => e.name !== "NotFoundError" && log(e.message));
+$("btnUsb").onclick = () => connectUsb().catch(e => e.name !== "NotFoundError" && log(e.message, "*"));
+$("btnSerial").onclick = () => connectSerial().catch(e => e.name !== "NotFoundError" && log(e.message, "*"));
+$("btnBle").onclick = () => connectBle().catch(e => e.name !== "NotFoundError" && log(e.message, "*"));
 $("btnDisc").onclick = detach;
 $("btnTrafReset").onclick = () => traffic.reset();
 $("btnTrafLog").onclick = () => {
   traffic.showLog = !traffic.showLog; store.set("trafLog", traffic.showLog);
   $("btnTrafLog").classList.toggle("on", traffic.showLog); traffic.render();
 };
-$("btnRe").onclick = () => reconnect().catch(e => { log("reconnect: " + e.message); refreshUi(); });
+$("btnRe").onclick = () => reconnect().catch(e => { log("reconnect: " + e.message, "*"); refreshUi(); });
 $("btnWatch").onclick = () => {
   watch = !watch; misses = 0; store.set("watch", watch); refreshUi();
-  log("keep-alive " + (watch ? "on" : "off"));
+  log("keep-alive " + (watch ? "on" : "off"), "*");
   if (watch && isLost && !link) autoReconnect();
 };
 
@@ -1785,7 +1899,7 @@ function renderSlots() {
       ev.stopPropagation();
       delete s.pixels; delete s.image; delete s.invert; delete s.center;
       store.set("slots", slots); setDirty(true); renderSlots(); select(i, false);
-      log(`slot ${i + 1} takes text again`);
+      log(`slot ${i + 1} takes text again`, "messages");
     };
     del.onclick = ev => { ev.stopPropagation(); slots.splice(i, 1); selected = Math.min(selected, slots.length - 1); store.set("slots", slots); setDirty(true); renderSlots(); select(selected, false); };
     box.appendChild(el);
@@ -1834,7 +1948,7 @@ $("btnPadTo").onclick = () => {
   delete s.image; delete s.invert;
   s.pixels = padPixels(); s.center = false;
   store.set("slots", slots); setDirty(true); renderSlots(); select(selected, false);
-  log(`the drawing is slot ${selected + 1}` + (s.text ? `; its text "${s.text}" is kept` : ""));
+  log(`the drawing is slot ${selected + 1}` + (s.text ? `; its text "${s.text}" is kept` : ""), "messages");
 };
 
 // --- config.toml, the same file badgetool.py uploads
@@ -1950,7 +2064,7 @@ function tomlFromSlots(list) {
 function useSlots(list, what) {
   slots = list; selected = 0; store.set("slots", slots); setDirty(what !== "read from the badge");
   renderSlots(); select(0, false);
-  log(`${slots.length} slot${slots.length > 1 ? "s" : ""} ${what}`);
+  log(`${slots.length} slot${slots.length > 1 ? "s" : ""} ${what}`, "messages");
 }
 
 $("btnTomlIn").onclick = () => $("tomlFile").click();
@@ -1970,7 +2084,7 @@ $("btnTomlOut").onclick = () => {
   a.download = "config.toml";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  log(`${slots.length} slot${slots.length > 1 ? "s" : ""} written to config.toml`);
+  log(`${slots.length} slot${slots.length > 1 ? "s" : ""} written to config.toml`, "messages");
 };
 
 // The slots you edit are kept in this browser anyway; this is a copy to come
@@ -1983,7 +2097,7 @@ function stashHint() {
 $("btnStash").onclick = () => {
   store.set("saved", { at: Date.now(), slots });
   stashHint();
-  log(`${slots.length} slot${slots.length > 1 ? "s" : ""} kept in this browser`);
+  log(`${slots.length} slot${slots.length > 1 ? "s" : ""} kept in this browser`, "messages");
 };
 $("btnStashLoad").onclick = () => {
   const v = store.get("saved", null);
@@ -1998,24 +2112,25 @@ async function readFromBadge(l, quiet) {
   catch (e) {
     if (e.name !== "TimeoutError") throw e;
     l.noRead = true; refreshUi();
-    if (!quiet) log("reading back needs the 4bit-fw firmware (v38 or later)");
+    if (!quiet) log("reading back needs the 4bit-fw firmware (v38 or later)", "messages");
     return;
   }
-  if (!list) { if (!quiet) log("the badge has no messages stored"); return; }
+  if (!list) { if (!quiet) log("the badge has no messages stored", "messages"); return; }
   useSlots(list, "read from the badge");
   const n = list.filter(s => s.pixels != null).length;
-  if (n) log(`${n} of them as drawings: sent by another app (or before firmware v38), so their text isn't known`);
+  if (n) log((n === 1 ? "One message can only be shown as a picture: the badge doesn't have its text. Type it again to edit it."
+    : `${n} messages can only be shown as pictures: the badge doesn't have their text. Type them again to edit them.`), "messages");
 }
 $("btnRead").onclick = () => run("read", l => readFromBadge(l, false));
 $("btnSend").onclick = () => run("upload", async l => {
   await liveOff(l);
   const data = slots.map(s => ({ ...s, data: slotData(s) }));
   await l.upload(legacyPacket(data, l.yearByte()));
-  log(`sent ${data.length} message${data.length > 1 ? "s" : ""}`);
+  log(`sent ${data.length} message${data.length > 1 ? "s" : ""}`, "messages");
   setDirty(false);
   if (canRead(l)) {
     try { await textsSave(l, data.map(s => ({ data: s.data, text: s.pixels != null || s.image ? null : s.text || "", font: s.font }))); }
-    catch (e) { if (e.name === "TimeoutError") { l.noRead = true; refreshUi(); } else log(e.message); }
+    catch (e) { if (e.name === "TimeoutError") { l.noRead = true; refreshUi(); } else log(e.message, "messages"); }
   }
   if (filled != null) { await sleep(500); try { filled = (await l.showSlot()).filled; } catch {} refreshUi(); }
 });
@@ -2047,7 +2162,7 @@ function ovRenderList() {
       <span>x</span><input type="number" class="ox" min="-44" max="44" value="${it.x}">
       <span>y</span><input type="number" class="oy" min="-11" max="11" value="${it.y}">
       <label class="chk"><input type="checkbox" ${it.outline ? "checked" : ""}>outline</label>
-      <button title="remove" ${ov.items.length < 2 ? "disabled" : ""}>✕</button>
+      <button title="remove this text">✕</button>
       <span class="err"></span>`;
     const [txt, ox, oy] = el.querySelectorAll("input[type=text], input[type=number]");
     const fs = el.querySelector("select"), chk = el.querySelector("input[type=checkbox]"), del = el.querySelector("button");
@@ -2068,7 +2183,7 @@ function ovRenderList() {
     chk.onchange = () => { it.outline = chk.checked; changed(); };
     del.onclick = ev => {
       ev.stopPropagation();
-      ov.items.splice(i, 1); ovSel = Math.min(ovSel, ov.items.length - 1);
+      ov.items.splice(i, 1); ovSel = Math.max(0, Math.min(ovSel, ov.items.length - 1));
       ovSave(); ovRenderList(); ovDraw(); ovLive();
     };
     box.appendChild(el);
@@ -2122,7 +2237,8 @@ function ovDraw() {
   }
   document.querySelectorAll(".ovItem .err").forEach((e, j) => e.textContent = errs[j] || "");
   let hint = "";
-  if (!errs.some(Boolean)) {
+  if (!ov.items.length) hint = "No texts: Send overlay takes the overlay off the badge.";
+  else if (!errs.some(Boolean)) {
     const n = overlayBlob(ov.items.map(it => ({ item: ovBuilt(it).item, ...it })), ov.every).length;
     hint = `${n} of ${OVERLAY_BLOB_MAX} bytes` + (n > OVERLAY_BLOB_MAX ? ": too much, shorten the texts" : "");
   }
@@ -2137,13 +2253,19 @@ function ovBlobNow() {
   return blob;
 }
 async function ovSend(l, quiet) {
+  if (!ov.items.length) {
+    await l.ng([CMD_MISC, MISC_OVERLAY]);
+    ovDirty = false; store.set("ovDirty", false);
+    if (!quiet) log("overlay removed from the badge", "overlay");
+    return;
+  }
   const blob = ovBlobNow();
   await l.ng([CMD_MISC, MISC_OVERLAY, ...blob]);
   ovDirty = false; store.set("ovDirty", false);
   if (!l.noOvRead)   // the texts too, so they come back on reading (v40+)
     try { await storeWrite(l, ovtextsBlob(blob, ov.items.map(it => ({ text: it.pix ? null : it.text, font: it.pix ? "" : it.font }))), MISC_OVTEXTS, "OVT"); }
-    catch (e) { if (e.name === "TimeoutError") l.noOvRead = true; else log(e.message); }
-  if (!quiet) log(`overlay sent (${ov.items.length} text${ov.items.length > 1 ? "s" : ""}): the bottom button shows and hides it`);
+    catch (e) { if (e.name === "TimeoutError") l.noOvRead = true; else log(e.message, "overlay"); }
+  if (!quiet) log(`overlay sent (${ov.items.length} text${ov.items.length > 1 ? "s" : ""}): the bottom button shows and hides it`, "overlay");
 }
 // what the badge has now -> the editor (texts where the kept texts still go with it)
 async function ovFromBadge(l, quiet) {
@@ -2152,10 +2274,10 @@ async function ovFromBadge(l, quiet) {
   catch (e) {
     if (e.name !== "TimeoutError") throw e;
     l.noOvRead = true;
-    if (!quiet) log("reading the overlay back needs the 4bit-fw firmware, v40 or later");
+    if (!quiet) log("reading the overlay back needs the 4bit-fw firmware, v40 or later", "overlay");
     return;
   }
-  if (!blob.length) { if (!quiet) log("the badge has no overlay"); return; }
+  if (!blob.length) { if (!quiet) log("the badge has no overlay", "overlay"); return; }
   const got = overlayParse(blob), kept = ovtextsParse(await storeRead(l, MISC_OVTEXTS, "OVT").catch(() => new Uint8Array(0)));
   const texts = kept && kept.crc === crc32(blob) && kept.items.length === got.items.length ? kept.items : null;
   ov = { every: got.every, items: got.items.map((g, k) => texts && texts[k].text != null && OV_FONTS.includes(texts[k].font)
@@ -2164,7 +2286,7 @@ async function ovFromBadge(l, quiet) {
   ovSel = 0; ovSave(false); ovDirty = false; store.set("ovDirty", false);
   $("ovEvery").value = ov.every; ovRenderList();
   const n = ov.items.filter(it => it.pix).length;
-  log("overlay read from the badge" + (n ? `; ${n} as pictures (sent before firmware v40, so the text isn't known)` : ""));
+  log("overlay read from the badge" + (n ? `; ${n} as pictures (sent before firmware v40, so the text isn't known)` : ""), "overlay");
 }
 let ovTimer = null;
 function ovLive() {
@@ -2182,7 +2304,9 @@ function ovPixel(e) {
 function ovHit(p) {
   const order = [ovSel, ...ov.items.map((_, i) => i).filter(i => i !== ovSel)];
   for (const i of order) {
-    const it = ov.items[i], b = ovBuilt(it);
+    const it = ov.items[i];
+    if (!it) continue;   // no texts at all
+    const b = ovBuilt(it);
     if (b.err) continue;
     if (p.x >= it.x - 1 && p.x <= it.x + b.item.w && p.y >= it.y - 1 && p.y <= it.y + b.item.h) return i;
   }
@@ -2226,18 +2350,19 @@ $("btnOvAdd").onclick = () => {
 };
 $("btnOvSend").onclick = () => run("overlay", l => ovSend(l, false));
 $("btnOvRead").onclick = () => run("overlay", l => ovFromBadge(l, false));
-$("btnOvOff").onclick = () => run("overlay", async l => { await l.ng([CMD_MISC, MISC_OVERLAY]); log("overlay removed"); });
+$("btnOvOff").onclick = () => run("overlay", async l => { await l.ng([CMD_MISC, MISC_OVERLAY]); log("overlay removed", "overlay"); });
 $("ovLive").checked = store.get("ovLive", false);
 $("ovLive").onchange = () => { store.set("ovLive", $("ovLive").checked); ovLive(); };
 setInterval(() => { if (ov.items.some(it => /\{time\}/.test(it.text))) ovDraw(); }, 1000);  // the clock ticks
 ovRenderList();
 
 // ---------------------------------------------------------------- clips
-// The badge's own uploaded clip (misc 13, see src/userclip.c): frames of 44 x 11
+// The badge's clip library (misc 13, see src/userclip.c): frames of 44 x 11
 // LED levels 0-15, each stored as changes to the one before. The same steps as
 // badgetool.py clip, with the browser decoding instead of ffmpeg.
 
-const MISC_UCLIP = 13, CLIP_N = COLS * ROWS, CLIP_MAX = 0x10000 - 32;
+const MISC_UCLIP = 13, CLIP_N = COLS * ROWS, CLIP_HDR = 36, CLIP_BLOCK = 4096, CLIP_MAX = 48 * CLIP_BLOCK - CLIP_HDR,
+  CLIP_MAX_V40 = 0x10000 - 32, KIND_CLIP = 0, KIND_CLOCK = 1;
 
 // perceived brightness 0..1 -> LED level (the LEDs are linear on-time, the eye isn't)
 const clipLevel = v => Math.max(0, Math.min(15, Math.round(15 * Math.max(0, Math.min(1, v)) ** 2.2)));
@@ -2363,35 +2488,381 @@ async function clipFromImage(file, o) {
   } finally { pics.forEach(p => p.image.close()); dec.close(); }
 }
 
-async function clipUpload(l, frames, ms, name, extra = new Uint8Array(0), progress) {
-  const enc = clipEncode(frames), data = new Uint8Array(enc.length + extra.length);
-  data.set(enc); data.set(extra, enc.length);
-  if (data.length > CLIP_MAX) throw new Error(`${data.length} bytes, the badge keeps ${CLIP_MAX}: shorter, or a lower fps`);
-  const step = async (k, payload = []) => {
-    const r = await l.query([CMD_MISC, MISC_UCLIP, k, ...payload], "UCL");
-    if (r[3] !== k) throw new Error("the badge answered out of step");
-    return (r[4] << 24) >> 24;
-  };
-  const nm = Array.from(name.slice(0, 11), c => c.charCodeAt(0) < 256 ? c.charCodeAt(0) : 63);
+async function clipStep(l, k, payload = []) {
+  const r = await l.query([CMD_MISC, MISC_UCLIP, k, ...payload], "UCL");
+  if (r[3] !== k) throw new Error("the badge answered out of step");
+  return { st: (r[4] << 24) >> 24, r: r.subarray(5) };
+}
+const clipBlocks = n => Math.ceil((n + CLIP_HDR) / CLIP_BLOCK);
+// null: firmware before v41, which keeps one clip
+async function clipSpace(l) {
+  const { st, r } = await clipStep(l, 5);
+  return st ? null : { version: r[0], blocks: r[1], free: r[2], run: r[3], clips: r[4], clocks: r[5], tidying: !!r[6] };
+}
+// n: the nth in My Clips, 0x80 + n: in My Clocks, the built-in one first (0xFF: the only
+// one of firmware v41-v43), undefined: the one of an older firmware
+async function clipInfo(l, n) {
+  const { st, r } = await clipStep(l, 4, n === undefined ? [] : [n]);
+  if (st) return null;
+  const v = new DataView(r.buffer, r.byteOffset, r.byteLength);
+  return { len: v.getUint32(4, true), crc: v.getUint32(8, true), frames: v.getUint16(12, true), ms: v.getUint16(14, true),
+    name: String.fromCharCode(...r.subarray(16, 28)).split("\0")[0],
+    extra: v.getUint16(28, true), src: n === undefined ? 0 : v.getUint16(30, true), id: r[32],
+    kind: r[33] & 15, rot: (r[33] >> 4 & 3) * 90 };
+}
+async function clipRead(l, id, off, n, progress) {
+  const out = new Uint8Array(n);
+  for (let at = 0; at < n;) {
+    const k = Math.min(56, n - at), { st, r } = await clipStep(l, 7, [id, ...u32(off + at), k]);
+    if (st) throw new Error(`reading the clip back failed (${st})`);
+    out.set(r.subarray(0, k), at); at += k;
+    if (progress) progress(at, n);
+  }
+  return out;
+}
+async function clipTidy(l) {
+  const { st } = await clipStep(l, 6);
+  if (st) throw new Error(`tidying up the badge's flash failed (${st})`);
+  for (let i = 0; i < 300; i++) {
+    await new Promise(ok => setTimeout(ok, 200));
+    if (!(await clipSpace(l)).tidying) return;
+  }
+  throw new Error("the tidying doesn't end; restart the badge and try again");
+}
+// c: { data (frames, then the clock, then what it was made from), frames (how
+// many), ms, name, extra, src (bytes of those two), kind, rot }
+async function clipSend(l, c, progress) {
+  const space = await clipSpace(l);
+  let { data, src } = c, kind = c.kind;
+  if (!space) {
+    if (kind === KIND_CLOCK) throw new Error("clocks need firmware v41 or later");
+    data = data.subarray(0, data.length - src); src = 0;   // the old one has no place for it
+  } else if (space.version >= 2) kind |= c.rot / 90 << 4;
+  const top = space ? CLIP_MAX : CLIP_MAX_V40;
+  if (data.length > top) throw new Error(`${data.length} bytes, the badge has room for ${top}: shorter, or a lower fps`);
+  const nm = Array.from(c.name.slice(0, 11), c => c.charCodeAt(0) < 256 ? c.charCodeAt(0) : 63);
   while (nm.length < 12) nm.push(0);
-  let st = await step(0, [...u32(data.length), ...u16(frames.length), ...u16(ms), ...nm, ...u16(extra.length)]);
+  const begin = [...u32(data.length), ...u16(c.frames), ...u16(c.ms), ...nm, ...u16(c.extra), ...(space ? [...u16(src), kind] : [])];
+  let { st } = await clipStep(l, 0, begin);
+  if (st === -7) {   // room, but in pieces
+    log("moving the badge's clips together to make room: keep it plugged in");
+    await clipTidy(l);
+    ({ st } = await clipStep(l, 0, begin));
+  }
+  if (st === -6) throw new Error(`it takes ${clipBlocks(data.length) * 4} KB and ${space.free * 4} KB is free: remove something first`);
   if (st) throw new Error(`the badge refused the clip (${st})`);
   const padded = new Uint8Array(Math.ceil(data.length / 4) * 4); padded.set(data);
   for (let off = 0; off < padded.length; off += 128) {
-    st = await step(1, [...u32(off), ...padded.subarray(off, off + 128)]);
+    ({ st } = await clipStep(l, 1, [...u32(off), ...padded.subarray(off, off + 128)]));
     if (st) throw new Error(`writing at ${off} failed (${st})`);
     if (progress) progress(Math.min(off + 128, data.length), data.length);
   }
-  st = await step(2, u32(crc32(data)));
+  ({ st } = await clipStep(l, 2, u32(crc32(data))));
   if (st) throw new Error(`the badge's copy didn't check out (${st}); try again`);
   return data.length;
 }
-async function clipInfo(l) {
-  const r = await l.query([CMD_MISC, MISC_UCLIP, 4], "UCL");
-  if (r[4]) return null;
-  const v = new DataView(r.buffer, r.byteOffset, r.byteLength);
-  const name = String.fromCharCode(...r.subarray(5 + 16, 5 + 28)).split("\0")[0];
-  return { len: v.getUint32(9, true), frames: v.getUint16(17, true), ms: v.getUint16(19, true), name };
+
+function clipPack(frames, ms, name, { extra = new Uint8Array(0), src = new Uint8Array(0), kind = KIND_CLIP, rot = 0 } = {}) {
+  const enc = clipEncode(frames), data = new Uint8Array(enc.length + extra.length + src.length);
+  data.set(enc); data.set(extra, enc.length); data.set(src, enc.length + extra.length);
+  return { data, frames: frames.length, ms, name, extra: extra.length, src: src.length, kind, rot };
+}
+
+// --- clip files: the format is described at CLIP_TYPES in badgetool.py, and the
+// text is the same
+const CLIP_TYPES = ["clip", "clock"];   // by KIND_*
+const clipIdent = name => name.toLowerCase().replace(/[^a-z0-9]/g, "_") || "clip";
+function clipFileText(c) {
+  const name = c.name.replace(/[\r\n]/g, " ").replaceAll("*/", "* /"), ident = clipIdent(name);
+  const out = ["/* a clip for the LED badge (4bit-fw) */", `/* type: ${CLIP_TYPES[c.kind]} */`,
+    `/* orientation: ${c.rot % 180 ? "portrait" : "landscape"}${c.rot ? `, turned ${c.rot}` : ""} */`,
+    `/* menu name: ${name} */`, `/* ${c.frames} frames, ${c.ms} ms each, ${c.data.length} bytes */`];
+  if (c.extra || c.src) out.push(`/* of them ${c.extra} bytes clock, ${c.src} bytes settings */`);
+  out.push(`static const uint8_t clip_${ident}[] = {`);
+  for (let i = 0; i < c.data.length; i += 16)
+    out.push("\t" + Array.from(c.data.subarray(i, i + 16), v => "0x" + v.toString(16).padStart(2, "0")).join(", ") + ",");
+  out.push("};", `#define CLIP_${ident.toUpperCase()}_FRAMES ${c.frames}`, `#define CLIP_${ident.toUpperCase()}_MS ${c.ms}`);
+  return out.join("\n") + "\n";
+}
+// -> what clipSend() takes, plus levels: the frames unpacked. Throws what's wrong with it
+function clipFileParse(text) {
+  const field = pat => text.match(new RegExp("/\\*\\s*" + pat + "\\s*\\*/", "i"));
+  const name = field("menu name:[ \\t]*(.*?)"), size = field("(\\d+) frames, (\\d+) ms each, (\\d+) bytes");
+  const body = text.match(/clip_\w+\[\]\s*=\s*\{([^]*?)\};/);
+  if (!name || !size || !body) throw new Error("not a clip file");
+  const type = (field("type:\\s*(.*?)")?.[1] ?? "clip").toLowerCase(), kind = CLIP_TYPES.indexOf(type);
+  if (kind < 0) throw new Error(`its type, '${type}', is not one this version knows`);
+  const [frames, ms, len] = size.slice(1).map(Number);
+  const data = Uint8Array.from(body[1].match(/0x[0-9a-f]{1,2}\b/gi) || [], v => parseInt(v, 16));
+  if (data.length !== len) throw new Error(`it says ${len} bytes and has ${data.length}`);
+  const parts = field("of them (\\d+) bytes clock, (\\d+) bytes settings"), extra = parts ? +parts[1] : 0, src = parts ? +parts[2] : 0;
+  const turn = field("orientation:\\s*(\\w+)(?:,\\s*turned\\s+(\\d+))?"), side = turn?.[1].toLowerCase() === "portrait";
+  const rot = turn?.[2] ? +turn[2] : side ? 270 : 0;
+  if (![0, 90, 180, 270].includes(rot) || side !== !!(rot % 180)) throw new Error("its orientation doesn't make sense");
+  const levels = frames >= 1 && frames <= 65535 && ms >= 10 && ms <= 2000 ? clipDecode(data.subarray(0, Math.max(0, len - extra - src)), frames) : null;
+  if (!levels) throw new Error("its frames are damaged");
+  return { data, frames, ms, name: name[1].slice(0, 11) || "Clip", extra, src, kind, rot, levels };
+}
+// the frames, or null when the bytes aren't exactly that many
+function clipDecode(data, frames) {
+  const out = [];
+  let p = 0, cur = new Uint8Array(CLIP_N);
+  for (let f = 0; f < frames; f++) {
+    cur = cur.slice();
+    let i = 0;
+    while (i < CLIP_N) {
+      if (p >= data.length) return null;
+      const tok = data[p++], n = (tok & 127) + 1;
+      if (tok & 128) {
+        for (let k = 0; k < n && i + k < CLIP_N; k++) cur[i + k] = k & 1 ? data[p + (k >> 1)] & 15 : data[p + (k >> 1)] >> 4;
+        p += (n + 1) >> 1;
+      }
+      i += n;
+    }
+    if (i !== CLIP_N) return null;
+    out.push(cur);
+  }
+  return p === data.length ? out : null;
+}
+// the clock block of a clip, checked and drawn as the badge does (clock_init() and
+// clock_mask() in src/demos.c): -> draw(levels, "hhmmss"), or null: no clock
+function clipClock(e) {
+  if (e.length < 8 || e[0] !== 1 || !e[3]) return null;
+  const [, bg, fg, ns, gw, gh, ng] = e, glyphs = 8 + ns * 3;
+  if (!gw || !gh || gh > 16 || ng < 10 || glyphs + ng * gw * 2 > e.length) return null;
+  for (let i = 0; i < ns; i++) if (e[8 + i * 3] + gw > COLS || e[9 + i * 3] + gh > ROWS || e[10 + i * 3] > 5) return null;
+  return (levels, hhmmss) => {
+    const out = Uint8Array.from(levels);
+    for (let i = 0; i < ns; i++) {
+      const [x, y, f] = e.subarray(8 + i * 3, 11 + i * 3), g = glyphs + hhmmss[f] * gw * 2;
+      for (let c = 0; c < gw; c++) for (let r = 0; r < gh; r++) {
+        const at = (y + r) * COLS + x + c;
+        if ((e[g + 2 * c] | e[g + 2 * c + 1] << 8) >> r & 1 && levels[at] === bg) out[at] = fg;
+      }
+    }
+    return out;
+  };
+}
+// a clip on the badge -> clip file text
+async function clipToText(l, h, progress) {
+  const data = await clipRead(l, h.id, 0, h.len, progress);
+  if (crc32(data) !== h.crc) throw new Error(`"${h.name}" didn't come across right, try again`);
+  let rot = h.rot;
+  if (h.src && !rot) rot = spriteSrcParse(data.subarray(h.len - h.src)).conf.rotate;   // from before firmware v42: its settings know
+  return clipFileText({ ...h, data, rot });
+}
+// Export and Copy: btn shows how far it is
+async function clipExport(btn, h, copy) {
+  const label = btn.textContent;
+  const text = run("export", async l => {
+    btn.disabled = true;
+    try { return await clipToText(l, h, (a, b) => { btn.textContent = `${Math.floor(a * 100 / b)} %`; }); }
+    finally { btn.textContent = label; btn.disabled = false; }
+  });
+  try {
+    if (copy) {   // asked for right on the click: by the time it's read, the browser would refuse
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": text.then(t => new Blob([t], { type: "text/plain" })) })]);
+      log(`"${h.name}" copied as clip file text`, kindTab(h.kind));
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([await text], { type: "text/plain" }));
+    a.download = clipIdent(h.name) + ".h"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    log(`"${h.name}" saved as ${a.download}`, kindTab(h.kind));
+  } catch (e) {   // reading it: run() has told
+    if (copy && await text.then(() => true, () => false)) log("the browser didn't allow copying: use Export", kindTab(h.kind));
+  }
+}
+
+// --- what's on the badge
+let lib = null;   // { space (null: firmware before v41), clips, clocks }
+let libNote = "";
+// firmware v41-v43 has room for one clock, which takes the built-in one's place
+const oneClock = space => space.version < 3;
+async function libLoad(l) {
+  libNote = lib ? "" : "Reading the badge's clips…"; libState();
+  for (let left = 2; left > 0; left--) try {
+    const space = await clipSpace(l), clips = [];
+    if (!space) { const c = await clipInfo(l); if (c) clips.push(c); }
+    else for (let i = 0; i < space.clips; i++) { const c = await clipInfo(l, i); if (c) clips.push(c); }
+    const clocks = [];
+    if (space && oneClock(space)) clocks.push(await clipInfo(l, 0xFF));
+    else if (space) for (let i = 0; i <= space.clocks; i++) { const c = await clipInfo(l, 0x80 + i); if (c) clocks.push(c); }
+    libNote = "";
+    if (l === link) libShow({ space, clips, clocks });
+    return;
+  } catch (e) {
+    if (left > 1 && l === link && e.name === "TimeoutError") continue;
+    libNote = `Couldn't read the badge's clips: ${e.name === "TimeoutError" ? "it didn't answer" : e.message}. Read tries again.`;
+    log(libNote, "clips"); libShow(null);
+    return;
+  }
+}
+function libState() {
+  const t = what => !link ? `Connect the badge to see its ${what}.` : !custom ? `Can't show the badge's ${what}: ${NOT_CUSTOM}.`
+    : libNote || (lib ? "On the badge:" : "");
+  $("libState").textContent = t("clips");
+  $("clockState").textContent = custom && lib && !lib.space ? "Clocks of their own need firmware v41 or later." : t("clocks");
+  $("btnLibRead").disabled = $("btnClockRead").disabled = !link || !custom || !!uploading;
+}
+function libRow(c) {
+  const sp = lib.space, own = !sp || c.id;
+  const row = document.createElement("div"), nm = document.createElement("button"), what = document.createElement("span");
+  row.className = "libRow"; row.dataset.id = c.id; nm.className = "libName"; nm.textContent = c.name; nm.title = `show "${c.name}"`; what.className = "hint grow";
+  what.textContent = c.kind === KIND_CLOCK ? (own ? `${clipBlocks(c.len) * 4} KB` : "built in")
+    : `${(c.frames * c.ms / 1000).toFixed(1)} s, ${Math.round(1000 / c.ms)} fps, ${sp ? clipBlocks(c.len) * 4 + " KB" : c.len + " bytes"}`;
+  row.append(nm, what);
+  if (sp) row.onclick = e => { if (e.target === nm || !e.target.closest("button")) libSelect(c.kind, c.id); };
+  const btn = (label, title, fn) => { const b = document.createElement("button"); b.textContent = label; b.title = title; b.onclick = fn; row.append(b); return b; };
+  const exp = (label, title, copy) => { btn(label, title, e => clipExport(e.target, c, copy)); };
+  if (sp) { exp("Export", `save "${c.name}" as a clip file (.h)`, false); exp("Copy", `copy "${c.name}" as clip file text, to paste into Pastebin, say`, true); }
+  if (sp && c.kind === KIND_CLIP) btn("Edit", `change the name of "${c.name}"`, () => libRename(row, c));
+  if (c.src) btn(c.kind === KIND_CLIP ? "Edit sprites" : "Edit", "load its settings and sprites into the editor", () => {
+    if (sprDirty && !confirm("The clock you were making wasn't uploaded. Drop it, and edit this one?")) return;
+    run("clip", async l => { await sprFromBadge(l, c); showTab("clocks"); editOpen(KIND_CLOCK, `Edit "${c.name}"`); });
+  });
+  const rm = btn("Remove", own ? `remove "${c.name}" from the badge` : `"${c.name}" is built in, it stays`, () => {
+    if (uploading || !confirm(`Remove "${c.name}" from the badge?`)) return;
+    run("clip", async l => {
+      const { st } = await clipStep(l, 3, sp ? [c.id] : []);
+      log(st ? `removing "${c.name}" failed (${st})` : `"${c.name}" removed`, kindTab(c.kind));
+      await libLoad(l);
+    });
+  });
+  rm.disabled = !own;
+  return row;
+}
+// The badge can't change a name in place: a copy goes up under the new one, and
+// the old one is removed when the copy has checked out.
+function libRename(row, c) {
+  const form = document.createElement("form"), inp = document.createElement("input"), why = document.createElement("span");
+  form.className = "libRow"; why.className = "why grow";
+  inp.type = "text"; inp.maxLength = 11; inp.value = c.name; inp.setAttribute("aria-label", `new name for "${c.name}"`);
+  const button = (label, type) => { const b = document.createElement("button"); b.textContent = label; b.type = type; return b; };
+  const save = button("Save", "submit"), cancel = button("Cancel", "button");
+  save.className = "primary";
+  const name = () => inp.value.trim(), need = clipBlocks(c.len);
+  const check = () => {
+    const n = name();
+    why.textContent = need > lib.space.free ? `needs ${need * 4} KB free for a moment, ${lib.space.free * 4} KB is: remove something first`
+      : !n ? "it needs a name" : /[^\x20-\x7e\xa0-\xff]/.test(n) ? "the badge can't show all of those characters"
+      : lib.clips.some(o => o.id !== c.id && o.name === n) ? `there is another "${n}"` : "";
+    save.disabled = !!why.textContent || n === c.name;
+  };
+  const close = () => form.replaceWith(row);
+  inp.oninput = check; cancel.onclick = close;
+  inp.onkeydown = e => { if (e.key === "Escape" && !inp.disabled) close(); };
+  form.onsubmit = e => {
+    e.preventDefault(); check();
+    if (save.disabled) return;
+    if (uploading) { why.textContent = "another upload is running"; return; }
+    const to = name(), show = (a, b) => { save.textContent = `${Math.floor(a * 100 / b)} %`; };
+    uploading = { btn: save, pct: 0 }; inp.disabled = save.disabled = cancel.disabled = true; refreshUploads();
+    run("clip", async l => {
+      try {
+        const data = await clipRead(l, c.id, 0, c.len, (a, b) => show(a, 2 * b));
+        if (crc32(data) !== c.crc) throw new Error("reading it back went wrong; try again");
+        await clipSend(l, { ...c, name: to, data }, (a, b) => show(a + b, 2 * b));
+        const { st } = await clipStep(l, 3, [c.id]);
+        libWant = { kind: c.kind, name: to };
+        log(st ? `"${to}" is there, but removing "${c.name}" failed (${st})` : `"${c.name}" is now "${to}"`, kindTab(c.kind));
+      } finally { uploading = null; await libLoad(l); }
+    }).catch(() => {});
+  };
+  form.append(inp, why, save, cancel); row.replaceWith(form); check(); inp.focus(); inp.select();
+}
+function libShow(now) {
+  lib = now;
+  const sp = lib && lib.space;
+  $("libBox").hidden = !lib; $("clockBox").hidden = !sp;
+  $("libList").replaceChildren(...(lib ? lib.clips.map(libRow) : []));
+  $("clockList").replaceChildren(...(sp ? lib.clocks.map(libRow) : []));
+  if (lib) {
+    const kb = list => list.reduce((n, c) => n + (c.id ? clipBlocks(c.len) * 4 : 0), 0);
+    const free = sp ? `${sp.free * 4} of ${sp.blocks * 4} KB free` : "", clk = kb(lib.clocks), clp = kb(lib.clips);
+    $("libBar").hidden = !sp;
+    if (sp) for (const id of ["libBar", "clockBar"]) $(id).firstElementChild.style.width = `${(sp.blocks - sp.free) * 100 / sp.blocks}%`;
+    $("libSpace").textContent = (lib.clips.length ? "" : "No clips on the badge yet. ")
+      + (sp ? free + (clk ? `, ${clk} KB used by My Clocks` : "") : lib.clips.length ? "On the badge (firmware before v41 keeps one clip):" : "");
+    $("clockSpace").textContent = sp ? free + (clp ? `, ${clp} KB used by My Clips` : "") + (oneClock(sp) ? ". This firmware keeps one clock of yours; v44 keeps several" : "") : "";
+  }
+  if (lib && libWant) {   // just uploaded: that one shows
+    const c = libOf(libWant.kind).filter(c => c.name === libWant.name).pop();
+    if (c) libSel[libWant.kind] = c.id;
+    libWant = null;
+  }
+  refreshUi(); libPreview(KIND_CLIP); libPreview(KIND_CLOCK);
+}
+
+// --- the preview above each list: the chosen item, the first one to begin with
+const LIB_AT = { [KIND_CLIP]: "clip", [KIND_CLOCK]: "clock" };   // the ids start with this
+const libSel = {}, libPlays = new Map(), libNow = {};   // the id chosen; what was read, by id and crc; { key, play, at } on show
+let libWant = null;
+const libOf = kind => !lib || !lib.space ? [] : kind === KIND_CLOCK ? lib.clocks : lib.clips;
+const libChosen = kind => libOf(kind).find(c => c.id === libSel[kind]) || libOf(kind)[0];
+const libKey = c => `${c.id} ${c.crc} ${c.len}`;
+const viewOn = kind => { const v = $(LIB_AT[kind] + "sView"); return !v.hidden && !v.closest(".tab").hidden; };
+function libSelect(kind, id) { libSel[kind] = id; libPreview(kind); }
+function libPreview(kind) {
+  const at = LIB_AT[kind], c = libChosen(kind), cv = $(at + "Show"), hint = t => { $(at + "ShowHint").textContent = t; };
+  for (const r of $(kind === KIND_CLOCK ? "clockList" : "libList").children) r.classList.toggle("on", !!c && r.dataset.id === String(c.id));
+  if (!c) { libNow[kind] = null; cv.hidden = true; hint(""); return; }
+  if (!viewOn(kind)) return;   // read when it's looked at
+  const key = libKey(c), now = libNow[kind], play = libPlays.get(key);
+  if (now && now.key === key && (now.play || now.reading)) return;
+  const mine = libNow[kind] = { key, play, at: {}, reading: !play };
+  cv.hidden = !play; hint(play ? "" : `Reading "${c.name}"…`);
+  if (play) return;
+  const wanted = () => libNow[kind] === mine && viewOn(kind);
+  run(null, async l => {
+    if (!wanted()) throw new Error("not wanted");
+    const data = await clipRead(l, c.id, 0, c.len, (a, b) => {
+      if (!wanted()) throw new Error("not wanted");
+      hint(`Reading "${c.name}"… ${Math.floor(a * 100 / b)} %`);
+    });
+    const end = c.len - c.src, extra = data.subarray(end - c.extra, end), frames = crc32(data) === c.crc && clipDecode(data.subarray(0, end - c.extra), c.frames);
+    if (!frames) throw new Error("it didn't come across right");
+    let rot = c.rot;
+    if (c.src && !rot) rot = spriteSrcParse(data.subarray(end)).conf.rotate;   // from before firmware v42
+    mine.play = { frames, ms: c.ms, sync: extra.length >= 8 && extra[0] === 1 ? extra[7] : 0, draw: clipClock(extra), rot };
+    libPlays.set(key, mine.play);
+    if (libNow[kind] === mine) { cv.hidden = false; hint(""); }
+  }).catch(e => {
+    if (libNow[kind] !== mine) return;
+    if (e.message === "not wanted") libNow[kind] = null;   // the next look reads it
+    else hint(`Couldn't read "${c.name}": ${e.name === "TimeoutError" ? "the badge didn't answer" : e.message}. Click it to try again.`);
+  }).finally(() => { mine.reading = false; });
+}
+setInterval(() => {
+  for (const kind of [KIND_CLIP, KIND_CLOCK]) {
+    const n = libNow[kind], cv = $(LIB_AT[kind] + "Show");
+    if (!n || !n.play || !viewOn(kind)) continue;
+    cv.classList.toggle("side", !!(n.play.rot % 180)); ledPlay(cv, n.play, n.at, 20);
+  }
+}, 15);
+// the list, or the editor in its place
+function editOpen(kind, title) {
+  const at = LIB_AT[kind];
+  $(at + "sTitle").textContent = title; $(at + "sView").hidden = true; $(at + "sEdit").hidden = false;
+}
+function editClose(kind) {
+  const at = LIB_AT[kind];
+  $(at + "sEdit").hidden = true; $(at + "sView").hidden = false; libPreview(kind);
+}
+// what an upload of this kind and name takes the place of
+function libOld(name, kind) {
+  if (!lib || !lib.space) return null;
+  if (kind === KIND_CLOCK) return lib.clocks.find(c => c.id && (oneClock(lib.space) || c.name === name)) || null;
+  return lib.clips.find(c => c.name === name) || null;
+}
+const replaces = (name, kind) => { const c = libOld(name, kind); return c ? `replaces "${c.name}" on the badge` : ""; };
+// why a clip of this many bytes doesn't fit, "" when it does
+function noRoom(bytes, name, kind) {
+  if (!lib || !lib.space) return bytes > (lib ? CLIP_MAX_V40 : CLIP_MAX) ? "too big: shorter, or a lower fps" : "";
+  if (bytes > CLIP_MAX) return "too big: shorter, or a lower fps";
+  const old = libOld(name, kind);
+  const room = lib.space.free + (old ? clipBlocks(old.len) : 0);
+  return clipBlocks(bytes) > room ? `takes ${clipBlocks(bytes) * 4} KB, ${room * 4} KB is free: remove something` : "";
 }
 
 // --- the clip card
@@ -2410,11 +2881,6 @@ function clipDraw(f) {
     ctx.fillStyle = v ? `rgba(255,77,61,${0.08 + 0.92 * v})` : "#1a0f0d";
     ctx.beginPath(); ctx.arc((x + .5) * cw, (y + .5) * ch, Math.min(cw, ch) * .36, 0, 7); ctx.fill();
   }
-}
-function clipShowOnBadge(info) {
-  $("clipOnBadge").textContent = info === undefined ? "" : info
-    ? `On the badge now: "${info.name}", ${info.frames} frames at ${Math.round(1000 / info.ms)} fps, ${info.len} bytes`
-    : "No clip on the badge.";
 }
 async function clipMake() {
   clipRemake = null;
@@ -2543,62 +3009,78 @@ setInterval(() => {
   clip.i = ((clip.i || 0) + 1) % clip.frames.length;
   clipDraw(clip.frames[clip.i]);
 }, 15);
-// --- the two upload buttons: why one is off, and the upload going on in it
+// --- the upload buttons: why one is off, and the upload going on in it
 let uploading = null;    // { btn, pct } while a clip goes up
-const UPLOAD_LABEL = { btnClipSend: "Upload clip", btnSprSend: "Upload as clip" };
+const NOT_CUSTOM = "the badge doesn't answer like the 4bit-fw firmware: connect again, or flash it";
+const kindTab = kind => kind === KIND_CLOCK ? "clocks" : "clips";
+const uploadLabel = kind => kind === KIND_CLOCK ? "Upload to My Clocks" : "Upload to My Clips";
+// what the sprites make: a clock when there is one behind them (firmware before v41 only knows clips)
+const sprKind = () => $("sprClock").checked && !(lib && !lib.space) ? KIND_CLOCK : KIND_CLIP;
+const sprNameDef = () => sprKind() === KIND_CLOCK ? "Clock" : "Sprite";
+const clipNameNow = () => $("clipName").value.trim() || "Clip", sprNameNow = () => $("sprName").value.trim() || sprNameDef();
 function uploadWhy(btn) {
   if (!link) return isLost || reconnecting ? "the badge is gone: reconnecting" : "connect the badge first";
-  if (!custom) return "needs the 4bit-fw firmware";
+  if (!custom) return NOT_CUSTOM;
   if (btn === "btnClipSend") {
     if (!clipSrc) return "pick a video or GIF";
     if (clipBusy || clipStale) return "making the frames…";
     if (!clip) return "see the message below";
-    if (clip.bytes > CLIP_MAX) return "too big: shorter, or a lower fps";
-  } else {
-    if (!sprSheets) return "pick a sprite sheet";
-    if (!sprClip) return "see the message below";
-    if (sprClip.bytes > CLIP_MAX) return "too big: a shorter script or a lower fps";
+    return noRoom(clip.bytes, clipNameNow(), KIND_CLIP);
   }
-  return "";
+  if (!sprites.length) return "pick a sprite sheet";
+  if (!sprClip) return "see the message below";
+  if (sprKind() === KIND_CLOCK && lib && lib.clocks.some(c => !c.id && c.name === sprNameNow())) return `"${sprNameNow()}" is the built-in one: give yours another name`;
+  return noRoom(sprClip.bytes, sprNameNow(), sprKind());
 }
 function refreshUploads() {
   // a view change whose remake got lost: make it now
   if (clipStale && !clipBusy && !clipDragging && !clipRemake && clipSrc) clipMake();
+  $("sprName").placeholder = sprNameDef();
   for (const id of ["btnClipSend", "btnSprSend"]) {
-    const b = $(id), why = $(id === "btnClipSend" ? "clipWhy" : "sprWhy");
+    const spr = id === "btnSprSend", b = $(id), why = $(spr ? "sprWhy" : "clipWhy"), kind = spr ? sprKind() : KIND_CLIP;
     if (uploading) {
+      const mine = uploading.btn === id;
       b.disabled = true;
-      b.classList.toggle("busy", uploading.btn === id);
-      const html = uploading.btn === id ? `<span class="spin"></span>Uploading ${uploading.pct} %` : UPLOAD_LABEL[id];
+      b.classList.toggle("busy", mine);
+      const html = mine ? `<span class="spin"></span>Uploading ${uploading.pct} %` : uploadLabel(kind);
       if (b.innerHTML !== html) b.innerHTML = html;
-      why.textContent = uploading.btn === id ? "" : "another upload is running";
+      why.textContent = mine ? "" : "another upload is running";
     } else {
       const w = uploadWhy(id);
       b.disabled = !!w; b.classList.remove("busy"); b.title = w;
-      if (b.textContent !== UPLOAD_LABEL[id]) b.textContent = UPLOAD_LABEL[id];
-      why.textContent = w;
+      if (b.textContent !== uploadLabel(kind)) b.textContent = uploadLabel(kind);
+      why.textContent = w || replaces(spr ? sprNameNow() : clipNameNow(), kind);
     }
   }
+  repoButtons();
 }
 setInterval(refreshUploads, 250);   // whatever changed, the buttons catch up within a moment
-async function uploadClip(btn, l, frames, ms, name, extra) {
+async function uploadClip(btn, l, c) {
   uploading = { btn, pct: 0 }; refreshUploads();
   try {
-    return await clipUpload(l, frames, ms, name, extra, (a, b) => { uploading.pct = Math.floor(a * 100 / b); refreshUploads(); });
-  } finally { uploading = null; refreshUploads(); }
+    const n = await clipSend(l, c, (a, b) => { uploading.pct = Math.floor(a * 100 / b); refreshUploads(); });
+    libWant = { kind: c.kind, name: c.name.slice(0, 11) };
+    return n;
+  } finally { uploading = null; await libLoad(l); refreshUploads(); }
 }
+const clipWhere = kind => lib && !lib.space ? "last in Demos" : kind === KIND_CLOCK ? "in My Clocks" : "in My Clips";
 $("btnClipSend").onclick = () => run("clip", async l => {
   if (!clip || uploading) return;
-  const name = $("clipName").value.trim() || "Clip";
-  const n = await uploadClip("btnClipSend", l, clip.frames, clip.ms, name, undefined);
-  log(`clip "${name}" uploaded (${clip.frames.length} frames, ${n} bytes): last in Demos`);
-  clipShowOnBadge(await clipInfo(l).catch(() => undefined));
+  const name = clipNameNow();
+  const n = await uploadClip("btnClipSend", l, clipPack(clip.frames, clip.ms, name, { rot: clipView.rot }));
+  log(`clip "${name}" uploaded (${clip.frames.length} frames, ${n} bytes): ${clipWhere(KIND_CLIP)}`, "clips");
+  clipDone = true; editClose(KIND_CLIP);
 });
-$("btnClipOff").onclick = () => run("clip", async l => {
-  const r = await l.query([CMD_MISC, MISC_UCLIP, 3], "UCL");
-  log(r[4] ? "removing the clip failed" : "clip removed");
-  clipShowOnBadge(null);
-});
+let clipDone = false;   // what's in the editor was uploaded: the next new clip starts empty
+$("btnClipNew").onclick = () => {
+  if (clipDone) {
+    clipDone = false; clipSrc = clip = clipStill = null; clipDraw(null);
+    $("clipSrc").hidden = $("clipView").hidden = true; $("clipName").value = $("clipSecs").value = ""; $("clipStart").value = 0; $("clipInvert").checked = false;
+    $("clipHint").textContent = "Pick a video or an animated GIF.";
+  }
+  editOpen(KIND_CLIP, "New clip"); refreshUploads();
+};
+$("btnClipBack").onclick = () => editClose(KIND_CLIP);
 clipDraw(null);
 
 // ---------------------------------------------------------------- sprites
@@ -2708,7 +3190,7 @@ function spriteSheet(sheets, gap, scale) {
           const x = bx0 + gx * k + (k >> 1), y = by0 + gy * k + (k >> 1);
           if (!mask[y * w + x]) { row.push(null); continue; }
           const p = P(x, y), lum = (0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2]) / 255;
-          row.push(lightBg ? 1 - lum : lum);
+          row.push(Math.floor((lightBg ? 1 - lum : lum) * 255 + 0.5) / 255);   // in 1/255ths, so the badge can keep them exactly
         }
         grid.push(row);
       }
@@ -2720,12 +3202,48 @@ function spriteSheet(sheets, gap, scale) {
   return found.map(f => f.grid);
 }
 
-// as badgetool.py sprite_even_shades(): the shades used, spread evenly 0..1 by order
-function spriteEvenShades(sprites) {
-  const vals = [...new Set(sprites.flatMap(g => g.flatMap(r => r.filter(v => v != null))))].sort((a, b) => a - b);
+// as badgetool.py sprite_palette(): every shade the sheet uses, dark to bright
+const spritePalette = sprites => [...new Set(sprites.flatMap(g => g ? g.flatMap(r => r.filter(v => v != null)) : []))].sort((a, b) => a - b);
+// as badgetool.py sprite_even_shades(): the shades (vals: the whole sheet's), spread evenly 0..1 by order
+function spriteEvenShades(sprites, vals) {
   if (vals.length < 2) return sprites;
   const to = new Map(vals.map((v, i) => [v, i / (vals.length - 1)]));
-  return sprites.map(g => g.map(r => r.map(v => v == null ? null : to.get(v))));
+  return sprites.map(g => g && g.map(r => r.map(v => v == null ? null : to.get(v))));
+}
+
+// What a sprite clip was made from, kept with it on the badge: the format is
+// described at SPRITE_CONF in badgetool.py, and the bytes are the same
+const SPRITE_CONF = { run: "0", jump: "", stand: "", crouch: "", halt: "", script: "run 3s; jump", fps: 10, jump_time: 0.8, jump_height: null,
+  sync: 0, rotate: 0, flip: false, x: 0, ground: 0, invert: false, negative: false, shades: "sheet", gap: 3, scale: 0,
+  clock: false, clock_seconds: false, clock_font: "dandy", clock_top: 2, clock_gap: 1, clock_x: 0 };
+const SPRITE_LISTS = ["run", "jump", "stand", "crouch", "halt"];
+const spriteNumbers = spec => String(spec || "").split(",").map(v => v.trim()).filter(v => v !== "").map(Number);
+function spriteSrc(sprites, palette, conf) {
+  const used = [...new Set(SPRITE_LISTS.flatMap(k => spriteNumbers(conf[k])))].sort((a, b) => a - b);
+  if (used.length > 255 || sprites.length > 65535 || used.some(i => sprites[i].length > 255 || sprites[i][0].length > 255)) return new Uint8Array(0);
+  const byte = v => Math.floor(v * 255 + 0.5), shades = palette.map(byte).slice(-255), at = new Map(shades.map((v, i) => [v, i + 1])), wide = shades.length > 15;
+  const out = [1, wide ? 1 : 0, ...u16(sprites.length), shades.length, ...shades, used.length];
+  for (const i of used) {
+    const g = sprites[i], px = g.flatMap(r => r.map(v => v == null ? 0 : at.get(byte(v)) || 1));
+    out.push(...u16(i), g[0].length, g.length);
+    if (wide) out.push(...px); else for (let k = 0; k < px.length; k += 2) out.push(px[k] << 4 | (px[k + 1] || 0));
+  }
+  const js = new TextEncoder().encode(JSON.stringify(conf));
+  return Uint8Array.from([...out, ...u16(js.length), ...js]);
+}
+// -> { sprites (null: not on the badge), palette, conf }
+function spriteSrcParse(b) {
+  if (b[0] !== 1) throw new Error("made with a newer version of this page");
+  const total = b[2] | b[3] << 8, palette = Array.from(b.subarray(5, 5 + b[4]), v => v / 255), sprites = new Array(total).fill(null);
+  let p = 5 + b[4];
+  for (let n = b[p++]; n > 0; n--) {
+    const i = b[p] | b[p + 1] << 8, w = b[p + 2], h = b[p + 3], px = []; p += 4;
+    if (b[1] & 1) { px.push(...b.subarray(p, p + w * h)); p += w * h; }
+    else { const k = (w * h + 1) >> 1; for (const v of b.subarray(p, p + k)) px.push(v >> 4, v & 15); p += k; }
+    sprites[i] = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => { const v = px[y * w + x]; return v ? palette[v - 1] : null; }));
+  }
+  const n = b[p] | b[p + 1] << 8;
+  return { sprites, palette, conf: { ...SPRITE_CONF, ...JSON.parse(new TextDecoder().decode(b.subarray(p + 2, p + 2 + n))) } };
 }
 
 // turn a grid (rows) clockwise r quarter turns, like the stage
@@ -2813,6 +3331,7 @@ function spriteClip(sprites, o) {
     const idx = String(spec).split(",").map(v => v.trim()).filter(v => v !== "").map(Number);
     for (const i of idx) if (!(Number.isInteger(i) && i >= 0 && i < sprites.length))
       throw new Error(`${what} ${i}: there are ${sprites.length} sprites (0-${sprites.length - 1})`);
+    for (const i of idx) if (!sprites[i]) throw new Error(`${what} ${i}: that sprite isn't on the badge, open the sheet to use it`);
     return idx.map(i => sprites[i]);
   };
   const run = pick(o.run, "run");
@@ -2915,7 +3434,7 @@ function pyRound(v) {
 }
 
 // --- the sprite card
-let sprSheets = null, sprites = [], sprClip = null, sprErr = "", sprTarget = "run";
+let sprSheets = null, sprites = [], sprShades = [], sprClip = null, sprErr = "", sprTarget = "run";
 const SPR_IDS = { run: "sprRun", jump: "sprJump", stand: "sprStand", crouch: "sprCrouch", halt: "sprHalt" };
 const SPR_KEEP = ["sprRun", "sprJump", "sprStand", "sprCrouch", "sprHalt", "sprScript", "sprFps", "sprJumpTime", "sprJumpH", "sprRot",
   "sprFlip", "sprX", "sprGround", "sprInvert", "sprNegative", "sprEven", "sprGap", "sprScale", "sprClock", "sprSecs", "sprClockFont",
@@ -2924,6 +3443,9 @@ CLOCK_FONTS.forEach(f => $("sprClockFont").add(new Option(f, f)));
 [2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60].forEach(v => $("sprSync").add(new Option(`every ${v} s: the jump on the clock`, v)));
 { const k = store.get("sprite", {});
   for (const id of SPR_KEEP) if (id in k) { if ($(id).type === "checkbox") $(id).checked = k[id]; else $(id).value = k[id]; } }
+// settings changed since they were uploaded or read: a badge that connects doesn't replace them
+let sprDirty = store.get("spriteDirty", !!store.get("sprite", null));
+const sprSetDirty = v => { sprDirty = v; store.set("spriteDirty", v); };
 const sprSave = () => store.set("sprite", Object.fromEntries(SPR_KEEP.map(id => [id, $(id).type === "checkbox" ? $(id).checked : $(id).value])));
 const num = (id, d) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : d; };
 function sprOpts() {
@@ -2935,9 +3457,33 @@ function sprOpts() {
     clock: $("sprClock").checked, clockSeconds: $("sprSecs").checked, clockFont: $("sprClockFont").value,
     clockTop: num("sprClockTop", 2), clockGap: num("sprClockGap", 1), clockX: num("sprClockX", 0), sync: +$("sprSync").value };
 }
+// the settings the way they're kept on the badge (keys and order as in badgetool)
+function sprConf(o) {
+  const list = v => spriteNumbers(v).join(",");
+  return { run: list(o.run), jump: list(o.jump), stand: list(o.stand), crouch: list(o.crouch), halt: list(o.halt), script: o.script, fps: o.fps,
+    jump_time: o.jumpTime, jump_height: o.jumpHeight, sync: o.sync, rotate: o.rotate, flip: o.flip, x: o.x, ground: o.ground, invert: o.invert,
+    negative: o.negative, shades: $("sprEven").checked ? "even" : "sheet", gap: Math.max(0, num("sprGap", 3)), scale: num("sprScale", 0),
+    clock: o.clock, clock_seconds: o.clockSeconds, clock_font: o.clockFont, clock_top: o.clockTop, clock_gap: o.clockGap, clock_x: o.clockX };
+}
+const SPR_CONF_IDS = { run: "sprRun", jump: "sprJump", stand: "sprStand", crouch: "sprCrouch", halt: "sprHalt", script: "sprScript", fps: "sprFps",
+  jump_time: "sprJumpTime", jump_height: "sprJumpH", sync: "sprSync", rotate: "sprRot", flip: "sprFlip", x: "sprX", ground: "sprGround",
+  invert: "sprInvert", negative: "sprNegative", gap: "sprGap", clock: "sprClock", clock_seconds: "sprSecs", clock_font: "sprClockFont",
+  clock_top: "sprClockTop", clock_gap: "sprClockGap", clock_x: "sprClockX" };
+// a clip's settings and sprites, from the badge into the editor
+async function sprFromBadge(l, c) {
+  if (!c.src) { log(`"${c.name}" was uploaded without its settings, so there is nothing to read`, "clocks"); return; }
+  const got = spriteSrcParse(await clipRead(l, c.id, c.len - c.src, c.src));
+  for (const [k, id] of Object.entries(SPR_CONF_IDS))
+    if (typeof got.conf[k] === "boolean") $(id).checked = got.conf[k]; else $(id).value = got.conf[k] ?? "";
+  $("sprEven").checked = got.conf.shades === "even"; $("sprScale").value = got.conf.scale || "";
+  $("sprName").value = c.id ? c.name : "";
+  sprSheets = null; sprites = got.sprites; sprShades = got.palette;
+  sprSave(); sprSetDirty(false); sprPalette(); sprMake();
+  log(`"${c.name}" loaded from the badge`, "clocks");
+}
 // the same as a badgetool command, to copy
 function sprCli(o) {
-  const a = [`python badgetool.py sprite SHEET --name "${$("sprName").value || "Sprite"}" --run ${o.run}`];
+  const a = [`python badgetool.py sprite SHEET --name "${sprNameNow()}" --run ${o.run}`];
   if (o.jump) a.push(`--jump ${o.jump}`); if (o.stand) a.push(`--stand ${o.stand}`); if (o.crouch) a.push(`--crouch ${o.crouch}`);
   if (o.halt) a.push(`--halt ${o.halt}`);
   a.push(`--script "${o.script}"`);
@@ -2959,6 +3505,12 @@ function sprPalette() {
   const box = $("spritePal");
   box.innerHTML = "";
   sprites.forEach((g, i) => {
+    if (!g) {
+      const el = document.createElement("div"), b = document.createElement("b");
+      el.className = "spr gone"; el.title = `sprite ${i} isn't on the badge: open the sheet to use it`;
+      b.textContent = "?"; el.append(b, String(i)); box.appendChild(el);
+      return;
+    }
     const el = document.createElement("div"), c = document.createElement("canvas"), k = Math.max(2, Math.min(5, Math.floor(48 / Math.max(g.length, g[0].length))));
     el.className = "spr"; el.title = `sprite ${i}: ${g[0].length} x ${g.length} px`;
     c.width = g[0].length * k; c.height = g.length * k;
@@ -2979,8 +3531,9 @@ function sprMake() {
   if (!sprites.length) { refreshUi(); return; }
   const o = sprOpts();
   try {
-    sprClip = spriteClip($("sprEven").checked ? spriteEvenShades(sprites) : sprites, o);
-    const bytes = clipEncode(sprClip.frames).length + sprClip.extra.length;
+    sprClip = spriteClip($("sprEven").checked ? spriteEvenShades(sprites, sprShades) : sprites, o);
+    sprClip.src = spriteSrc(sprites, sprShades, sprConf(o));
+    const bytes = clipEncode(sprClip.frames).length + sprClip.extra.length + sprClip.src.length;
     sprClip.bytes = bytes;
     $("sprHint").textContent = `${sprClip.frames.length} frames, ${(sprClip.frames.length * sprClip.ms / 1000).toFixed(1)} s, ${bytes} bytes`
       + (bytes > CLIP_MAX ? ": too much, shorten the script or lower the fps" : "");
@@ -2998,7 +3551,7 @@ function sprMake() {
   }
   refreshUi();
 }
-const sprChanged = () => { sprSave(); sprMake(); };
+const sprChanged = () => { sprSave(); sprSetDirty(true); sprMake(); };
 document.querySelectorAll(".sprField").forEach(el => el.querySelector("input").addEventListener("focus", () => {
   sprTarget = el.dataset.f;
   document.querySelectorAll(".sprField").forEach(e => e.classList.toggle("target", e === el));
@@ -3008,9 +3561,10 @@ for (const id of SPR_KEEP) $(id).addEventListener($(id).tagName === "SELECT" || 
   sprChanged();
 });
 function sprFind() {
-  sprSave();
+  sprSave(); sprSetDirty(true);
   if (!sprSheets) return;
   sprites = spriteSheet(sprSheets, Math.max(0, num("sprGap", 3)), $("sprScale").value ? Math.max(1, num("sprScale", 1)) : 0);
+  sprShades = spritePalette(sprites);
   sprPalette();
   if (!sprites.length) { sprClip = null; $("sprHint").textContent = "found nothing on a plain background in that picture"; refreshUi(); return; }
   sprMake();
@@ -3024,44 +3578,186 @@ $("sprFile").onchange = async e => {
   if (!$("sprName").value) $("sprName").value = f.name.replace(/\.[^.]*$/, "").replace(/[^\x20-\xff]/g, "").slice(0, 11);
   sprFind();
 };
-// the preview runs like the badge: the clock from this device's time, a synced
-// loop's frame picked by the time
-let sprI = 0, sprT = 0;
-setInterval(() => {
-  const c = sprClip;
-  if (!c || !c.frames.length) return;
-  const now = performance.now();
-  if (!c.extra.length || !c.extra[7]) { if (now - sprT < c.ms) return; sprT = now; sprI = (sprI + 1) % c.frames.length; }
-  else {
-    const d = new Date(), per = c.extra[7] * 1000;
-    const t = ((d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) * 1000 + d.getMilliseconds()) % per;
-    sprI = Math.floor(t * c.frames.length / per) % c.frames.length;
-  }
-  let f = c.frames[sprI];
-  if (c.draw) { const d = new Date(), p2 = n => String(n).padStart(2, "0"); f = c.draw(f, p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds())); }
-  const cv = $("spritePad"), side = c.side;
-  // on its side the picture is shown turned back upright
-  const W = side ? ROWS : COLS, H = side ? COLS : ROWS;
-  if (cv.width !== W * 20 || cv.height !== H * 20) { cv.width = W * 20; cv.height = H * 20; }
+// Plays a clip on a canvas like the badge does, turned back upright: the clock
+// from this device's time, a synced loop's frame picked by the time.
+// c: { frames, ms, sync (s, 0: none), draw (the clock, or null), rot }; at: { i, t },
+// where it is; cell: canvas pixels per LED
+function ledPlay(cv, c, at, cell) {
+  const now = performance.now(), d = new Date(), p2 = n => String(n).padStart(2, "0");
+  let i = at.i || 0;
+  if (c.sync) {
+    const per = c.sync * 1000, t = ((d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) * 1000 + d.getMilliseconds()) % per;
+    i = Math.floor(t * c.frames.length / per) % c.frames.length;
+  } else if (at.t === undefined) at.t = now;
+  else if (now - at.t >= c.ms) { at.t = now - at.t > 2 * c.ms ? now : at.t + c.ms; i = (i + 1) % c.frames.length; }
+  at.i = i % c.frames.length;
+  const hms = c.draw ? p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()) : "", shown = at.i + " " + hms;
+  if (at.shown === shown && at.of === c) return;
+  at.shown = shown; at.of = c;
+  const f = c.draw ? c.draw(c.frames[at.i], hms) : c.frames[at.i];
+  const side = c.rot % 180, W = (side ? ROWS : COLS) * cell, H = (side ? COLS : ROWS) * cell;
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const ctx = cv.getContext("2d");
-  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.clearRect(0, 0, W, H);
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    const v = f[y * COLS + x] / 15;
+    const v = f[y * COLS + x] / 15, r = c.rot;
     // badge (x, y) -> where it shows with the badge turned back
-    const r = c.rot || 0;
     const [px, py] = r === 90 ? [y, COLS - 1 - x] : r === 270 ? [ROWS - 1 - y, x] : r === 180 ? [COLS - 1 - x, ROWS - 1 - y] : [x, y];
     ctx.fillStyle = v ? `rgba(255,77,61,${0.08 + 0.92 * v})` : "#1a0f0d";
-    ctx.beginPath(); ctx.arc((px + .5) * 20, (py + .5) * 20, 7.2, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc((px + .5) * cell, (py + .5) * cell, cell * .36, 0, 7); ctx.fill();
   }
+}
+let sprAt = {};
+setInterval(() => {
+  const c = sprClip;
+  if (!c || !c.frames.length) { sprAt = {}; return; }
+  if (sprAt.clip !== c) sprAt = { clip: c, i: sprAt.i, t: sprAt.t, c: { frames: c.frames, ms: c.ms, sync: c.extra[7] || 0, draw: c.draw, rot: c.rot || 0 } };
+  if (!$("tab-clocks").hidden) ledPlay($("spritePad"), sprAt.c, sprAt, 20);
 }, 15);
 $("btnSprSend").onclick = () => run("sprite", async l => {
   if (!sprClip || uploading) return;
-  const name = $("sprName").value.trim() || "Sprite";
-  const c = sprClip;
-  const n = await uploadClip("btnSprSend", l, c.frames, c.ms, name, c.extra);
-  log(`"${name}" uploaded (${c.frames.length} frames, ${n} bytes): last in Demos`);
-  clipShowOnBadge(await clipInfo(l).catch(() => undefined));
+  const name = sprNameNow(), kind = sprKind(), c = sprClip;
+  const n = await uploadClip("btnSprSend", l, clipPack(c.frames, c.ms, name, { extra: c.extra, src: c.src, kind, rot: c.rot || 0 }));
+  sprSetDirty(false);
+  log(`"${name}" uploaded (${c.frames.length} frames, ${n} bytes): ${clipWhere(kind)}`, kindTab(kind));
+  editClose(KIND_CLOCK); showTab(kind === KIND_CLOCK ? "clocks" : "clips");
 });
+// a new clock starts as the built-in one, to swap sprites and settings in; one
+// that wasn't uploaded yet is still there
+async function sprFresh() {
+  const c = libOf(KIND_CLOCK)[0];
+  if (c && c.src) await run("sprite", l => sprFromBadge(l, c));
+  $("sprName").value = ""; sprSave();
+}
+$("btnClockNew").onclick = async () => {
+  const kept = sprDirty;
+  if (!kept) await sprFresh().catch(() => {});
+  editOpen(KIND_CLOCK, "New clock"); refreshUploads();
+  if (kept) note("Here is what you hadn't uploaded yet. Start over begins afresh.", "clocks");
+};
+$("btnClockBack").onclick = () => editClose(KIND_CLOCK);
+$("btnSprOver").onclick = () => {
+  if (sprDirty && !confirm("Drop these settings and start over?")) return;
+  if (libOf(KIND_CLOCK)[0]?.src) { sprFresh().catch(() => {}); editOpen(KIND_CLOCK, "New clock"); return; }
+  for (const id of SPR_KEEP) { const e = $(id); if (e.type === "checkbox") e.checked = e.defaultChecked; else if (e.tagName === "SELECT") e.selectedIndex = 0; else e.value = e.defaultValue; }
+  sprSheets = sprClip = null; sprites = []; sprSave(); sprSetDirty(false); sprPalette(); $("sprCli").textContent = "";
+  $("sprHint").textContent = "Pick a sprite sheet."; sprMake(); editOpen(KIND_CLOCK, "New clock");
+};
+$("btnLibRead").onclick = $("btnClockRead").onclick = () => run("clips", l => libLoad(l));
+
+// ---------------------------------------------------------------- content repo
+// A text file with links to clip files. Everything in them comes from strangers:
+// it's checked (clipFileParse) and shown as text only.
+const REPO_MAX = 200, REPO_BYTES = 2e6, REPO_AT_ONCE = 4;
+let repo = [], repoRun = 0;   // repo: { c, el, cv, btn, why, at, play }
+async function repoGet(url) {
+  let r;
+  try { r = await fetch(url, { signal: AbortSignal.timeout(20000), credentials: "omit", referrerPolicy: "no-referrer" }); }
+  catch (e) { throw new Error(e.name === "TimeoutError" ? "no answer" : "can't be read: a wrong address, or a site that doesn't let web pages read its files"); }
+  if (!r.ok) throw new Error(r.status === 404 ? "there is nothing at that address (404)" : `the site answered ${r.status}`);
+  const text = await r.text();
+  if (text.length > REPO_BYTES) throw new Error("too big for a clip");
+  return text;
+}
+// a Pastebin page's address -> the paste itself
+const repoRaw = u => u.replace(/^https?:\/\/(?:www\.)?pastebin\.com\/(?!raw\/)(\w+)\/?$/, "https://pastebin.com/raw/$1");
+const repoLinks = text => [...new Set((text.match(/^(?!\s*#).*$/gm) || []).flatMap(l => l.match(/https?:\/\/[^\s"'<>,;]+/g) || []).map(repoRaw))];
+async function repoLoad() {
+  const url = repoRaw($("repoUrl").value.trim()), mine = ++repoRun, hint = t => { $("repoHint").textContent = t; };
+  if (!/^https?:\/\/\S+$/.test(url)) { hint("Put in the address of the list, starting with https://"); return; }
+  store.set("repoUrl", url); $("repoUrl").value = url;
+  repo = []; $("repoSkipped").textContent = ""; repoShow();
+  $("btnRepo").disabled = true; hint("reading the list…");
+  try {
+    const list = await repoGet(url), skipped = [];
+    let links = repoLinks(list), done = 0;
+    const found = [];
+    if (/clip_\w+\[\]\s*=/.test(list)) { links = [url]; }   // the address of one clip, not a list
+    if (!links.length) { hint("There are no links in that file."); return; }
+    const over = links.length - REPO_MAX;
+    if (over > 0) links = links.slice(0, REPO_MAX);
+    const next = links.map((u, i) => [u, i]);
+    await Promise.all(Array.from({ length: REPO_AT_ONCE }, async () => {
+      for (let job; (job = next.shift());) {
+        const [u, i] = job;
+        try { found[i] = repoItem(clipFileParse(u === url ? list : await repoGet(u)), u); }
+        catch (e) { skipped[i] = `${u}: ${e.message}`; }
+        done++; hint(`reading the files: ${done} of ${links.length}`);
+        repo = found.filter(Boolean); repoShow();
+      }
+    }));
+    const bad = skipped.filter(Boolean), n = k => repo.filter(r => r.c.kind === k).length, many = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
+    hint(`${many(n(KIND_CLIP), "clip")} and ${many(n(KIND_CLOCK), "clock")}` + (over > 0 ? `; only the first ${REPO_MAX} links were read` : ""));
+    if (bad.length) $("repoSkipped").textContent = `Left out ${many(bad.length, "link")}:\n` + bad.join("\n");
+  } catch (e) { hint("The list " + (/^(can't|there|the site)/.test(e.message) ? "wasn't loaded: " : "wasn't loaded, ") + e.message); }
+  finally { if (mine === repoRun) $("btnRepo").disabled = false; }
+}
+function repoItem(c, url) {
+  const add = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; el.append(e); return e; };
+  const el = document.createElement("div"); el.className = "repoItem"; el.title = url;
+  const cv = add("canvas", c.rot % 180 ? "side" : "");
+  add("b", "", c.name);
+  add("span", "hint", `${c.frames} frames, ${c.data.length} bytes`);
+  const btn = add("button"), why = add("span", "why"), extra = c.data.subarray(c.data.length - c.extra - c.src, c.data.length - c.src);
+  const item = { c, el, cv, btn, why, at: {}, play: { frames: c.levels, ms: c.ms, sync: extra.length >= 8 && extra[0] === 1 ? extra[7] : 0, draw: clipClock(extra), rot: c.rot } };
+  btn.onclick = () => run("upload", async l => {
+    if (uploading) return;
+    const n = await uploadClip(item, l, c);
+    log(`"${c.name}" uploaded (${c.frames} frames, ${n} bytes): ${clipWhere(c.kind)}`, "repo");
+  });
+  return item;
+}
+function repoShow() {
+  for (const [kind, box, list] of [[KIND_CLIP, "repoClipsBox", "repoClips"], [KIND_CLOCK, "repoClocksBox", "repoClocks"]]) {
+    const els = repo.filter(r => r.c.kind === kind).map(r => r.el);
+    $(box).hidden = !els.length; $(list).replaceChildren(...els);
+  }
+  repoButtons();
+}
+function repoButtons() {
+  for (const r of repo) {
+    const clock = r.c.kind === KIND_CLOCK;
+    let why = !link ? "connect the badge first" : !custom ? NOT_CUSTOM : clock && lib && !lib.space ? "clocks need firmware v41"
+      : noRoom(r.c.data.length, r.c.name, r.c.kind), label = uploadLabel(r.c.kind);
+    const off = !!why || !!uploading, mine = uploading && uploading.btn === r;
+    if (uploading) { why = mine ? "" : "another upload is running"; if (mine) label = `Uploading ${uploading.pct} %`; }
+    else if (!why) why = replaces(r.c.name, r.c.kind);
+    r.btn.disabled = off; r.btn.classList.toggle("busy", !!mine);
+    if (r.btn.textContent !== label) r.btn.textContent = label;
+    if (r.why.textContent !== why) r.why.textContent = why;
+  }
+}
+setInterval(() => {   // the ones in view play
+  if ($("tab-repo").hidden || document.hidden) return;
+  for (const r of repo) {
+    const b = r.el.getBoundingClientRect();
+    if (b.bottom > 0 && b.top < innerHeight) ledPlay(r.cv, r.play, r.at, 8);
+  }
+}, 15);
+$("repoForm").onsubmit = e => { e.preventDefault(); if (!$("btnRepo").disabled) repoLoad(); };
+$("repoUrl").value = store.get("repoUrl", "");
+
+// ---------------------------------------------------------------- tabs
+const TABS = [...document.querySelectorAll("#tabs button")];
+function showTab(name) {
+  if (!TABS.some(b => b.dataset.tab === name)) name = "messages";
+  for (const b of TABS) {
+    const on = b.dataset.tab === name;
+    b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; $("tab-" + b.dataset.tab).hidden = !on;
+  }
+  store.set("tab", name);
+  if (curTab !== name) delete notes[curTab];
+  curTab = name; noteShow();
+  libPreview(KIND_CLIP); libPreview(KIND_CLOCK);
+}
+TABS.forEach((b, i) => {
+  b.onclick = () => showTab(b.dataset.tab);
+  b.onkeydown = e => {
+    const to = TABS[i + (e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : NaN)];
+    if (to) { showTab(to.dataset.tab); to.focus(); }
+  };
+});
+showTab(store.get("tab", "messages"));
 
 // ---------------------------------------------------------------- LED preview
 

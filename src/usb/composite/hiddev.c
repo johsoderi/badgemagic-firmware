@@ -44,7 +44,7 @@ static USB_ENDP_DESCR read_ep_desc = {
 	.bEndpointAddress = 0x80 | EP_NUM, /* IN endpoint */
 	.bmAttributes = 0x03, /* exchange data over Interrupt */
 	.wMaxPacketSize = MAX_PACKET_SIZE, /* bytes */
-	.bInterval = 0xff /* polling interval */
+	.bInterval = 1 /* ms; 0xff made every reply take 128 ms on a Mac */
 };
 
 static USB_ENDP_DESCR write_ep_desc = {

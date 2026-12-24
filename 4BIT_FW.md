@@ -10,9 +10,12 @@ patches. On top of that:
 - **16 grey levels** per pixel, for streaming and on the badge, at the same
   ~91 Hz refresh. The brightness setting scales grey levels too.
 - **Text styles**: the stored messages shown in nine animated styles.
-- **Demos**: visuals that run on the badge, video clips built into the
-  firmware, and one clip you upload yourself (made from a video, a GIF or a
-  sprite sheet).
+- **Demos**: visuals that run on the badge.
+- **My Clips**: 192 KB for clips you upload yourself, made from a video, a GIF
+  or a sprite sheet.
+- **My Clocks**: clocks with a character running in front of the time, who
+  jumps on every ten seconds. Comes with Cheezy, a wedge of cheese; add more
+  with your own sprites.
 - **Overlay**: your own text or a live clock drawn over the demos and clips.
 - **A clock that keeps time**: crystal-accurate while the badge is on, and
   corrected for the time it was off.
@@ -32,9 +35,17 @@ The menu uses a 3x5 font, proportional, in title case.
 
 | Entry | What's in it |
 |---|---|
-| Animation | the stored messages with their own animation (as stock) |
-| Text | the text styles below |
-| Demos | Mandel, Fire, Starfield, Lissajous, Life, Matrix, Lava Lamp, then the built-in clips, then the uploaded clip |
+| Classic | the stored messages with their own animation (as stock) |
+| Fancy Text | the text styles below |
+| My Clips | the clips you uploaded |
+| My Clocks | clocks with a character in front: the built-in Cheezy, then yours |
+| Demos | Mandel, Fire, Starfield, Lissajous, Life, Matrix, Lava Lamp |
+| Games | as before |
+| BT Pairing | as before |
+| Security | as before |
+| Off | switches the badge off |
+
+The toolkit's Clock Mode, with its stopwatch, is left out.
 
 ### Text styles
 
@@ -60,7 +71,7 @@ The menu uses a 3x5 font, proportional, in title case.
 
 ### Buttons
 
-The same in Animation, every text style, every demo and every clip:
+The same in Classic, every text style, every demo and every clip:
 
 | | short press | hold |
 |---|---|---|
@@ -111,7 +122,7 @@ screen without sending.
 Sending an overlay shows it. The bottom button hides and shows it, and the
 badge remembers which across power-off. It's stored in EEPROM, up to 224
 bytes, as pixels; badgetool and the web app also keep the texts it was made
-from (in their own 4 KB of flash at 0x5E000), so `--show` and the web app
+from (in their own 4 KB of flash at 0x3E000), so `--show` and the web app
 read it back as text. One sent before firmware v40 comes back as pictures.
 
 ## Reading the messages back
@@ -128,21 +139,26 @@ A slot whose pixels still match comes back as its text; one changed since by
 another app (the phone app, say) comes back as pixels. `--toml` writes both
 kinds as a `config.toml` for `upload`: text with its font, or the exact
 pixels (`center = false`). The texts live in their own 4 KB of flash
-(0x5F000), apart from the messages, so no other app overwrites them.
+(0x3F000), apart from the messages, so no other app overwrites them.
 
-## Uploaded clip
+## My Clips
 
-One clip of up to 64 KB lives in its own flash area (0x60000-0x6FFFF; the
-firmware is limited to 376 KB by `src/badge.ld`) and shows up last in Demos
-under its name.
+The badge has 192 KB for clips (0x40000-0x6FFFF, in 4 KB blocks; the firmware
+is limited to 248 KB by `src/badge.ld`), and they survive a firmware update.
+How many fit depends on what's in them: a few seconds usually take 4 to 12 KB.
+Each shows up in My Clips under its name (up to 11 characters). One with the
+same name is replaced; a new name is added. When there's room but in pieces,
+the clips are moved together first. A power cut in the middle of that can cost
+the clip being moved, never the others.
 
 From a video or GIF:
 
     python badgetool.py clip video.mp4 --name "Waves" --start 3 --seconds 8 --fps 15
     python badgetool.py clip video.mp4 --name "Face" --zoom 2.5 --center 0.4,0.3
     python badgetool.py clip tall.mp4 --name "Tall" --rotate 90     # badge held on its side
-    python badgetool.py clip --info
-    python badgetool.py clip --remove
+    python badgetool.py clip clips/waves.h        # one made with tools/mkclip.py
+    python badgetool.py clip --list               # what's there, sizes, free space
+    python badgetool.py clip --remove "Waves"
 
 From a sprite sheet (or the frames of an animated GIF):
 
@@ -187,9 +203,8 @@ clip plays (from its own clock, see [Clock](#clock)):
   (`--negative`).
 - **Until the time is known:** dashes (`--` per line). Any badgetool command
   and connecting the web app set the clock.
-- **Only on the uploaded clip:** the digits and their places are stored with
-  the clip (in its last bytes, see `src/demos.c`); the badge only fills in the
-  time.
+- **Stored with the clip:** the digits and their places come after its frames
+  (see `src/demos.c`); the badge only fills in the time.
 
 | setting | | default |
 |---|---|---|
@@ -248,18 +263,84 @@ gap**, **clock x** and **loop on the clock**, and its preview runs like the
 badge (the clock from the computer's time, a synced loop's frame picked by
 it).
 
-## Built-in clips
+## My Clocks
 
-`tools/mkclip.py` turns a video into a clip that's built into the firmware:
+A sprite clip with the clock behind it is a clock, and has its own list in the
+menu. First comes the built-in one: Cheezy, a wedge of cheese who runs, skids,
+stands, crouches and jumps on every ten seconds (`tools/mkjumpy.py` draws it).
+Yours follow, as many as fit in the 192 KB they share with My Clips:
+
+    python badgetool.py clock                     # what's on the badge
+    python badgetool.py clock sheet.png --name Robot --run 33,31,32 --jump 34 --stand 30 --crouch 35 --halt 42
+    python badgetool.py clock --name Robot --clock-top 2 --no-negative    # change it
+    python badgetool.py clock --name Night --from Robot --no-invert       # a new one like it
+    python badgetool.py clock --show Robot        # its settings and sprites
+    python badgetool.py clock --remove Robot
+
+`clock` takes every setting `sprite` has. Only what you give changes: the rest
+comes from the clock itself, for a new one from the one named with `--from`, or
+else from Cheezy. On/off settings are switched off with `--no-...`. Sprites are
+numbered from 0, as in `sprite SHEET --list`. (`sprite` starts from its own
+defaults instead; with `--clock` what it makes goes to My Clocks too.)
+
+This needs firmware v44. v41-v43 had room for one clock, the JumpyClock; it is
+the first of yours after the update.
+
+The settings and the sprites they use are kept on the badge with the
+animation. The sheet's other sprites aren't, and show as `?`: give the sheet
+again to use one of those. Clips made with `sprite` keep theirs too.
+
+## Clip files
+
+A clip or a clock can be saved from the badge as a file, and uploaded again to
+any badge:
+
+    python badgetool.py clip --export "Waves"     # -> waves.h; without a name, all of them
+    python badgetool.py clock --export Robot
+    python badgetool.py clip waves.h              # a clock goes to My Clocks
+
+In the web app, **Export** saves the file and **Copy** copies its text, to paste
+into Pastebin, say.
+
+`tools/mkclip.py` makes one from a video:
 
     python tools/mkclip.py clip.mp4 --name "Waves" --start 3 --seconds 8 --fps 20
-    python tools/mkclip.py --list
-    python tools/mkclip.py --remove "Waves"
 
-It writes `src/clips/`, which is ignored by git: clips may be copyrighted, so
-none are included. The firmware builds fine without any.
-`tools/muybridge.py` makes one from Muybridge's public-domain *The Horse in
-Motion*.
+It writes to `clips/`, which is ignored by git: clips may be copyrighted, so
+none are included. `tools/muybridge.py` makes one from Muybridge's
+public-domain *The Horse in Motion*.
+
+The file is C source; the comments on top say what it is:
+
+    /* type: clock */
+    /* orientation: portrait, turned 270 */
+    /* menu name: Cheezy */
+    /* 100 frames, 100 ms each, 4495 bytes */
+    /* of them 180 bytes clock, 908 bytes settings */
+
+- **type**: `clip` or `clock`. More may come; the tools say so when they meet
+  one they don't know.
+- **orientation**: `landscape` or `portrait`. `turned` is how many degrees
+  clockwise it's turned from upright onto the badge; portrait without it means 270.
+- The last line is only there when there is a clock or settings.
+- Files without a type or an orientation (from before v42) are landscape clips.
+
+The badge remembers the orientation from firmware v42 on. A turned video
+uploaded before that is exported as landscape: upload it again, or change the
+line in the file.
+
+## Content repos
+
+The web app's **Content repo** tab lists clips and clocks from the web, each
+playing the right way up, ready to upload. A repo is a text file with links to
+clip files, one per line; lines starting with `#` are skipped:
+
+    # my clips
+    https://pastebin.com/raw/3mgJrCxC
+
+Files that aren't clips, or are damaged, are left out, with the reason. Raw
+links from Pastebin, GitHub and Gist work; many other sites don't let web pages
+read their files.
 
 ## Fonts
 
@@ -284,9 +365,19 @@ Same toolchain as upstream CI (MounRiver `riscv-none-embed-` GCC). For the
     BUILD_DIR=build KEY_COUNT=2 LED_T_PB6=1 make    # USB-C, B1144C_240525
     BUILD_DIR=build KEY_COUNT=2 make                # micro-USB, B1144_221028
 
+On a Mac, the GCC 8 build for macOS from the same
+[mirror](https://github.com/ch32-riscv-ug/MounRiver_Studio_Community_miror/releases)
+(tag `1.92-toolchain`; it needs Rosetta) gives the same bytes as the Linux one.
+
 `LED_T_PB6=1` is the toolkit's option for boards with LED line T on PB6.
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
+
+The badge reports its version as `4bit-fw v44`: the web app shows it on
+connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
+for each build that goes onto a badge. Builds before v44 all say
+`v0.1-toolkit-1.7.1`, the upstream version and the toolkit release this
+branch is based on.
 
 ## Flash
 
@@ -308,7 +399,7 @@ button.
 `tools/badgetool.py` comes from
 [Timon-sys/badgemagic-toolkit](https://github.com/Timon-sys/badgemagic-toolkit)
 (Apache-2.0), extended for this branch: the text fonts, `overlay`, `clip`,
-`sprite`, `read`, setting the time to the millisecond, and the clock sync on
+`sprite`, `clock`, `read`, setting the time to the millisecond, and the clock sync on
 every command (`--no-clock-sync` skips it).
 
     pip install hidapi pillow          # and ffmpeg on PATH for clip
@@ -335,6 +426,13 @@ toolkit's web panel (`web/panel.src.html`), extended for this branch:
   stand, crouch and halt, the script and every `badgetool.py sprite` setting, with
   the clock and the loop locked to it; the preview runs like the badge, and
   the card shows the matching badgetool command
+- My Clips: what's on the badge, playing as it does there (the first one, or
+  the one you click), with sizes and free space, **New clip**, export, remove,
+  change the name (the badge needs room for a second copy while it does), and
+  edit the sprites of clips made from them
+- clips and clocks from a [content repo](#content-repos)
+- My Clocks: the same for the clocks. **New clock** opens the sprite editor with
+  the built-in one to start from
 - sending keeps the texts on the badge, in the same format badgetool uses
 
 `python web/build.py` builds `web/index.html` (and `docs/index.html`, which
@@ -361,7 +459,7 @@ Misc commands added on this branch:
 |---|---|
 | time | as before, plus optional milliseconds (uint16le at payload byte 7) |
 | 12 | overlay: `every_s n_items`, then per item `x y flags w h n_segs` (x, y int8; flags bit 0 = outline) and its segments (`type x y`; type 0: pixel columns, type 1: the live clock) |
-| 13 | uploaded clip: step 0 begin (len, frames, ms, name, optional extra length), 1 data (up to 128 bytes), 2 end (CRC-32), 3 delete, 4 info |
+| 13 | the clips: step 0 begin (len, frames, ms, name, extra length, settings length, kind), 1 data (up to 128 bytes), 2 end (CRC-32), 3 delete (id), 4 info (nth), 5 space, 6 tidy up, 7 read (id, offset, n); details in `src/userclip.c` |
 | 14 | read the messages: `off u16, n u8` (up to 56), replies the stored bytes (the legacy `wang` header, then the bitmaps) |
 | 15 | the texts: step 0 begin (len), 1 data (up to 128 bytes), 2 end (CRC-32), 3 read (off, n), 4 info, 5 clear; the content is badgetool's format (`texts_blob` in `tools/badgetool.py`) |
 | 16 | read the overlay back: `off u8, n u8`, replies `OVL`, status, length, then the blob's bytes from 8 |
@@ -370,8 +468,9 @@ Misc commands added on this branch:
 Clip format, per frame, pixels row-major (y * 44 + x), relative to the
 previous frame (the first relative to black): `0x00-0x7F` = byte + 1 pixels
 unchanged; `0x80-0xFF` = (byte & 0x7F) + 1 new 4-bit levels follow, two per
-byte, high nibble first. An uploaded clip may end with an extra block for the
-clock and sync (see `src/demos.c`).
+byte, high nibble first. After the frames a clip may have a block for the clock
+and sync (see `src/demos.c`), and one with the settings and sprites it was made
+from (see `SPRITE_CONF` in `tools/badgetool.py`).
 
 ## Video player
 

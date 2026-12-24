@@ -53,6 +53,8 @@ static uint16_t product_info[] = {
 	'M', 'a', 'g', 'i', 'c'
 };
 
+/* past its end: 0 (bLength leaves those out) */
+#define VER_CHAR(i) ((VERSION_ABBR "\0\0\0\0\0\0\0\0\0")[i])
 static uint16_t serial_number[] = {
 #ifndef HARDWARE_REV1
 	4 +
@@ -68,15 +70,15 @@ static uint16_t serial_number[] = {
 	' ',
 	'f', 'w', ':',' ',
 	/* vX.Y */
-	VERSION[0],
-	VERSION[1],
-	VERSION[2],
-	VERSION[3],
-	VERSION[4],
-	VERSION[5],
-	VERSION[6],
-	VERSION[7],
-	VERSION[8]
+	VER_CHAR(0),
+	VER_CHAR(1),
+	VER_CHAR(2),
+	VER_CHAR(3),
+	VER_CHAR(4),
+	VER_CHAR(5),
+	VER_CHAR(6),
+	VER_CHAR(7),
+	VER_CHAR(8)
 };
 
 /* Never send more than the host asked for (wLength), nor more than the

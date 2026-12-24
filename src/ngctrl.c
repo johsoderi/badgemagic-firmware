@@ -317,7 +317,7 @@ static uint8_t cfg_forget_bonds(uint8_t *val, uint16_t len)
 	return 0;
 }
 
-/* val: slot 0..7. Leaves clock, stopwatch, menu or BT-PAIRING and shows that
+/* val: slot 0..7. Leaves the menu or BT-PAIRING and shows that
  * slot; nothing is saved. No payload = only ask which slots are filled.
  * Replies 'S' 'L' 'T' result filled-mask (bit i = slot i), because over USB
  * there is no ack: result 0 = ok, 0xff (-1) = slot empty or > 7,
@@ -414,7 +414,7 @@ uint8_t misc(uint8_t *val, uint16_t len)
 		cfg_ble_link,
 		cfg_overlay_v1,	/* 11 */
 		cfg_overlay,	/* 12 */
-		uclip_cmd,	/* 13: the uploaded clip, see userclip.c */
+		uclip_cmd,	/* 13: the clip library, see userclip.c */
 		slots_read_cmd,	/* 14: read the messages back, see textstore.c */
 		texts_cmd,	/* 15: the texts they were made from */
 		overlay_read_cmd,	/* 16: read the overlay back (main.c) */

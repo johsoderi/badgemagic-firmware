@@ -5,7 +5,6 @@
  * levels with the perc[] table and hands the bit planes to the LED driver.
  * Every demo loops until any button is pressed.
  */
-#define VIDEO_CLIPS_DATA		/* clips/index.h: the clip data goes here */
 #include "demos.h"
 #include "demos_tables.h"
 #include "mandel.h"
@@ -1031,52 +1030,39 @@ static void fadetext_frame(void)
 
 /* ------------------------------------------------------------- video clips */
 
-/* Frames are stored as changes to the previous one (see tools/mkclip.py):
+/* Frames are stored as changes to the previous one (badgetool clip_encode()):
  * 0x00-0x7F skip byte+1 unchanged pixels; 0x80-0xFF (byte&0x7F)+1 new levels
  * follow, two per byte, high nibble first. The first frame is relative to
  * black, so looping is a reset. */
 #define vid_lv ((uint8_t *)vis_mem)	/* current levels, row-major */
-static int vid_clip;			/* 0..clips_count()-1, last one maybe uploaded */
-static struct video_clip vid;		/* the one playing */
-static int vid_user;			/* it's the uploaded one (userclip.c) */
-static const uint8_t *vid_p;
+static int vid_id;			/* the clip's id, 0 = the built-in clock */
+static const struct uclip_hdr *vid;	/* it, or NULL while it's gone */
+static uint8_t vid_gen;			/* uclip_gen when it was looked up */
+static int vid_gone;			/* removed for good: back to the menu */
+static const uint8_t *vid_p, *vid_end;
 static int vid_frame;
-
-/* built-in clips, then the uploaded one if there is one */
-int clips_count(void)
-{
-	return VIDEO_CLIP_COUNT + (uclip_valid() ? 1 : 0);
-}
-
-const char *clip_name(int i)
-{
-	if (i >= VIDEO_CLIP_COUNT) {
-		const struct uclip_hdr *h = uclip_header();
-		return h ? h->name : "?";
-	}
-#if VIDEO_CLIP_COUNT
-	static const char *labels[] = { VIDEO_CLIP_LABELS };
-	return labels[i];
-#else
-	return "?";
-#endif
-}
 
 static void video_rewind(void)
 {
 	memset(vid_lv, 0, H * W);
-	vid_p = vid.data;
+	vid_p = (const uint8_t *)(vid + 1);
+	vid_end = vid_p + uclip_frames_len(vid);
 	vid_frame = 0;
 }
 
 static void clock_init(void);
 static void video_init(void)
 {
-	video_rewind();
+	vid_gone = 0;
+	vid_gen = uclip_gen;
+	vid = uclip_by_id(vid_id);
+	memset(vid_lv, 0, H * W);
+	if (vid)
+		video_rewind();
 	clock_init();
 }
 
-/* The clock over an uploaded clip (badgetool sprite --clock). badgetool
+/* The clock over a clip (badgetool sprite --clock). badgetool
  * renders and turns the digits; here they are only placed. The extra block:
  *   version(1) bg fg nslots gw gh nglyphs sync
  *   nslots x (x, y, field)   field: 0-5 = hours tens/ones, minutes, seconds
@@ -1093,11 +1079,13 @@ static const uint8_t *clk_slots, *clk_glyphs;
 
 static void clock_init(void)
 {
-	int n;
-	const uint8_t *e = vid_user ? uclip_extra(&n) : NULL;
+	int n = vid ? vid->extra : 0;
 	clk = NULL;
 	clk_sync = 0;
-	if (!e || n < 8 || e[0] != 1)
+	if (n < 8)
+		return;
+	const uint8_t *e = (const uint8_t *)(vid + 1) + uclip_frames_len(vid);
+	if (e[0] != 1)
 		return;
 	clk_sync = e[7];
 	int ns = e[3], gw = e[4], gh = e[5], ng = e[6];
@@ -1134,10 +1122,10 @@ static void clock_mask(uint16_t *mask)
 
 static void video_decode(void)
 {
-	if (vid_frame >= vid.frames)
+	if (vid_frame >= vid->frames)
 		video_rewind();
 	int i = 0;
-	while (i < H * W) {
+	while (i < H * W && vid_p < vid_end) {
 		uint8_t tok = *vid_p++;
 		int n = (tok & 0x7f) + 1;
 		if (!(tok & 0x80)) {
@@ -1159,7 +1147,7 @@ static uint16_t vid_next_ms;	/* synced: when the next frame is due */
 
 static void video_sync(void)
 {
-	int nf = vid.frames;
+	int nf = vid->frames;
 	uint32_t period = clk_sync * 1000UL;
 	uint32_t t = rtc_ms_of_day() % period;
 	/* the nearest frame, not the one whose time has begun: the timer is
@@ -1179,19 +1167,20 @@ static void video_sync(void)
 		wait += period;		/* t is already past the wrap */
 	if (wait < 5)
 		wait = 5;
-	if (wait > 2 * vid.ms)
-		wait = 2 * vid.ms;
+	if (wait > 2 * vid->ms)
+		wait = 2 * vid->ms;
 	vid_next_ms = wait;
 }
 
 static void video_frame(void)
 {
-	if (vid_user && !uclip_valid()) {	/* being replaced right now */
-		memset(vid_lv, 0, H * W);
-		vid_frame = vid.frames;		/* start over once it's back */
-	} else if (vid.data) {
-		vid_next_ms = 0;
-		if (vid_user && clk_sync && rtc_time_quality() >= RTC_Q_ESTIMATE)
+	if (vid_gen != uclip_gen)
+		video_init();		/* it may have been replaced or moved */
+	vid_next_ms = 0;
+	if (!vid) {
+		vid_gone = !uclip_busy();	/* else it's on its way: dark until then */
+	} else {
+		if (clk_sync && rtc_time_quality() >= RTC_Q_ESTIMATE)
 			video_sync();
 		else
 			video_decode();
@@ -1257,8 +1246,8 @@ static uint16_t frame_ms(void)
 {
 	if (cur == DEMO_VIDEO && vid_next_ms)
 		return vid_next_ms;	/* a synced clip: timed by the clock */
-	if (cur == DEMO_VIDEO && vid.ms)
-		return vid.ms;
+	if (cur == DEMO_VIDEO && vid)
+		return vid->ms;
 	return demos[cur].ms;
 }
 
@@ -1274,12 +1263,17 @@ static void render(void)
 }
 
 static void overlay_tick(void);
+static void demos_exit(void);
 static uint16_t demos_task(tmosTaskID id, uint16_t events)
 {
 	if (events & EVT_FRAME) {
 		grey_lut_update();	/* follow the brightness setting */
 		overlay_tick();
 		demos[cur].frame();
+		if (cur == DEMO_VIDEO && vid_gone) {
+			demos_exit();
+			return events ^ EVT_FRAME;
+		}
 		t++;
 		if (!demos[cur].own_output)
 			render();
@@ -1524,22 +1518,11 @@ void demos_init(void)
 	demos_taskid = TMOS_ProcessEventRegister(demos_task);
 }
 
-void demos_start_clip(int clip)
+void demos_start_clip(int id)
 {
-	if (clip < 0 || clip >= clips_count())
+	if (!uclip_by_id(id))
 		return;
-	vid_clip = clip;
-	vid_user = clip >= VIDEO_CLIP_COUNT;
-	if (vid_user) {
-		const struct uclip_hdr *h = uclip_header();
-		vid.data = uclip_data();
-		vid.frames = h->frames;
-		vid.ms = h->ms;
-	} else {
-#if VIDEO_CLIP_COUNT
-		vid = video_clips[clip];
-#endif
-	}
+	vid_id = id;
 	demos_start(DEMO_VIDEO);
 }
 
@@ -1551,7 +1534,7 @@ void demos_start(int which)
 	t = 0;
 	/* boot back into this next time */
 	if (cur == DEMO_VIDEO)
-		remember_mode(MODE_KIND_CLIP, vid_clip);
+		remember_mode(MODE_KIND_CLIP, vid_id);
 	else
 		remember_mode(MODE_KIND_DEMO, cur);
 

@@ -25,8 +25,8 @@
  * in their own 4 KB just below: what the overlay (misc 12, kept as pixels)
  * was made from, so an app can show it as text again
  *
- * Kept in their own 4 KB of code flash each, just below the uploaded clip
- * (the firmware itself is limited to 376 KB, see badge.ld), apart from the
+ * Kept in their own 4 KB of code flash each, just below the clip library
+ * (the firmware itself is limited to 248 KB, see badge.ld), apart from the
  * messages, so no other app can overwrite it by mistake. Runs in the USB
  * interrupt like userclip.c, with the LEDs paused round each flash operation.
  */
