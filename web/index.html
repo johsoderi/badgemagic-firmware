@@ -224,7 +224,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
   <div class="tab" id="tab-overlay" role="tabpanel" aria-labelledby="tabBtn-overlay" hidden>
   <section class="card">
     <div class="row" style="margin-bottom:8px">
-      <h2 class="grow" style="margin:0">Overlay <span class="hint" style="text-transform:none;letter-spacing:0">over the demos and clips</span></h2>
+      <h2 class="grow" style="margin:0">Overlay <span class="hint" style="text-transform:none;letter-spacing:0">over the demos, clips and clocks</span></h2>
       <label class="chk hint" title="send each change as you make it (a dragged text when you let go)"><input type="checkbox" id="ovLive">live</label>
       <button id="btnOvRead" data-need="overlay" title="load the badge's overlay into the editor (firmware v40+)">Read</button>
       <button id="btnOvOff" data-need="overlay" title="take the overlay off the badge; the texts stay here">Remove from badge</button>
@@ -237,7 +237,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <span class="hint">taking turns every</span><input type="number" id="ovEvery" min="1" max="255"><span class="hint">s</span>
       <span class="hint grow" id="ovHint"></span>
     </div>
-    <p class="hint">Drag a text on the picture to place it; part of it can hang off the edge. <code>{time}</code> is a live clock (mini font). On the badge the bottom button shows and hides the overlay. (For the 4bit-fw firmware, v40 or later.)</p>
+    <p class="hint">Drag a text on the picture to place it; part of it can hang off the edge. <code>{time}</code> is a live clock (mini font). On the badge the bottom button shows and hides the overlay. It's not shown in Classic and Fancy Text. (For the 4bit-fw firmware, v40 or later.)</p>
   </section>
   </div>
 

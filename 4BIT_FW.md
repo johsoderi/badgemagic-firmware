@@ -103,7 +103,8 @@ to 15 % off. This branch keeps the time differently:
 
 ## Overlay
 
-Text or a live clock on top of the demos and clips:
+Text or a live clock on top of the demos, clips and clocks (not in Classic and
+Fancy Text, where the bottom button goes to the next message):
 
     python badgetool.py overlay "{time}"
     python badgetool.py overlay "{time}" --x 17 --y 7 --outline

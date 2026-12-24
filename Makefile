@@ -22,7 +22,7 @@ OPT = -Os
 #######################################
 # What the badge reports (status over USB and Bluetooth, the web app): count it
 # up for every build that goes onto a badge. At most 18 characters are shown.
-FW_BUILD = 46
+FW_BUILD = 47
 VERSION = 4bit-fw v$(FW_BUILD)
 # The upstream version this is based on (with badgemagic-toolkit 1.7.1). It's in
 # the USB serial number, which stays the same from build to build: browsers

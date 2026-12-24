@@ -1418,7 +1418,10 @@ static int8_t ov_item = -1, ov_sec = -1;	/* what overlay_cols holds now */
 
 static void overlay_place(void)
 {
-	overlay_on = overlay_shown && overlay_blob_len && overlay_w;
+	/* not over the text styles: KEY2 goes to the next message there, so
+	 * nothing could hide it */
+	overlay_on = overlay_shown && overlay_blob_len && overlay_w
+		     && !is_text_style(cur);
 }
 
 static void draw_time(int x, int y, int hh, int mm, int ss)
