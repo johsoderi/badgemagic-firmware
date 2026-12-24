@@ -398,7 +398,14 @@ open it.
 With wchisp instead: `badgetool.py bootloader` (from v46) or the button, then
 `wchisp flash build/badgemagic-ch582.bin`.
 
-**The first time** (over factory firmware): power the badge up from nothing with
+**The first time** (over factory firmware), from the web app: on the **Badge**
+tab, open **A badge with its original firmware?** and follow the steps, with
+pictures of both boards. This is experimental: it does what wchisp does below,
+and has been tested against the chip's own bootloader code in an emulator, but
+not yet on a factory badge. The original firmware can't be saved or restored.
+When flashing is done, the page shows a short guide to the buttons and the menu.
+
+With wchisp: power the badge up from nothing with
 the button nearest USB held, by unplugging the battery or briefly shorting C3,
 then within ~10 s:
 

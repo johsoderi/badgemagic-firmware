@@ -15,7 +15,20 @@ body { margin: 0; background: var(--bg); color: var(--text);
   font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { max-width: 860px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
 header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-h1 { font-size: 18px; margin: 0; flex: 1; letter-spacing: .02em; }
+h1 { font-size: 18px; line-height: 1.25; margin: 0; flex: 1; letter-spacing: .02em; }
+h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--dim); }
+.guide ol { margin: 8px 0; padding-left: 20px; } .guide li { margin: 0 0 14px; } .guide li > * { margin: 6px 0; } .guide li::marker { color: var(--dim); }
+.guide .warn { border-left: 3px solid var(--accent); padding-left: 10px; }
+.guide .pics { display: flex; gap: 10px; flex-wrap: wrap; } .guide .pics[hidden] { display: none; }
+.guide figure { margin: 0; flex: 1 1 150px; min-width: 0; } .guide img { display: block; width: 100%; border-radius: 8px; } .guide figcaption { font-size: 12px; color: var(--dim); margin-top: 4px; }
+.guide a { color: inherit; }
+.guide label { display: flex; gap: 8px; align-items: flex-start; } .guide label input { margin-top: 5px; flex: none; }
+#fwStatHome { scroll-margin-top: 16px; }
+.howto p, .howto ul { margin: 8px 0; } .howto ul { padding-left: 20px; } .howto li { margin: 3px 0; }
+.howto table { width: 100%; border-collapse: collapse; } .howto th, .howto td { text-align: left; vertical-align: top; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); }
+.howto th[colspan] { color: var(--dim); font-weight: 500; padding-top: 12px; } .howto td:first-child { color: var(--dim); }
+footer { margin: 18px 0 6px; text-align: center; font-size: 13px; }
+footer a { color: var(--dim); } footer a:hover { color: var(--text); }
 h2.later:not(:first-child) { margin-top: 14px; }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 10px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
@@ -143,7 +156,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
 <body>
 <main>
   <header>
-    <h1>LED Badge</h1>
+    <h1>LED Badge<small>4-bit FW</small></h1>
     <span id="conn" class="pill">not connected</span>
     <button id="btnRe" class="primary" hidden>Reconnect</button>
     <button id="btnWatch" title="ping the badge every 2 s, notice a lost link and reconnect">keep-alive</button>
@@ -432,8 +445,59 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
         <button id="btnFw" disabled>Update</button>
         <button id="btnFwFile">From a file…</button><input type="file" id="fwFile" accept=".bin" hidden>
       </div>
-      <div class="libBar" id="fwBar" hidden><i></i></div>
-      <p class="hint" id="fwWhy" role="status"></p>
+      <div id="fwStatHome"><div class="libBar" id="fwBar" hidden><i></i></div>
+        <p class="hint" id="fwWhy" role="status"></p></div>
+      <details class="linkbox howto" id="howTo">
+        <summary>Finding your way around the badge <span class="hint">Buttons and menu</span></summary>
+        <p>If the badge starts with a battery screen, any button skips it. Then it plays what it played last, your messages the first time. <b>Press the top button for the menu.</b></p>
+        <table>
+          <tr><th></th><th>Top button<br><span class="hint">away from USB</span></th><th>Bottom button<br><span class="hint">next to USB</span></th></tr>
+          <tr><th colspan="3">In the menu</th></tr>
+          <tr><td>Press</td><td>Up</td><td>Down</td></tr>
+          <tr><td>Hold</td><td><b>Open</b> what &gt; points at</td><td>Back to the main menu</td></tr>
+          <tr><th colspan="3">While something plays</th></tr>
+          <tr><td>Press</td><td><b>Menu</b></td><td>Next message; in demos, clips and clocks: overlay on or off</td></tr>
+          <tr><td>Hold</td><td>Brightness, 4 levels</td><td>Switch off</td></tr>
+        </table>
+        <p class="hint">Hold means half a second. The top button switches the badge on again. Holding both buttons for a second switches it off from anywhere, games too.</p>
+        <p><b>What's in the menu</b></p>
+        <ul>
+          <li><b>Classic</b>: your messages, as the original firmware shows them</li>
+          <li><b>Fancy Text</b>: the same messages in nine animated styles</li>
+          <li><b>My Clips</b> and <b>My Clocks</b>: what you upload from the tabs here, and a clock that's built in</li>
+          <li><b>Demos</b> and <b>Games</b>: fire, starfield, Snake, Pong and more</li>
+          <li><b>BT Pairing</b> and <b>Security</b>: connect a phone, and choose if it needs a PIN</li>
+          <li><b>Off</b></li>
+        </ul>
+      </details>
+      <details class="linkbox guide" id="fwGuide">
+        <summary>A badge with its original firmware? <span class="hint">First install, experimental</span></summary>
+        <ol>
+          <li><b>Is it the right badge?</b>
+            <p>It needs 44 columns of LEDs, 2 buttons, and a chip marked <b>CH582M</b>, which you see in step 4. Many badges look the same but aren't. If it's another one, stop.</p></li>
+          <li><b>There is no way back.</b>
+            <p>The original firmware is erased. It can't be saved first, and nobody has a copy to put back. Messages may be lost too.</p>
+            <label><input type="checkbox" id="fwStockOk"> <span>I understand. Replace the original firmware for good.</span></label></li>
+          <li><b>Which badge is it?</b> Look at its USB connector.
+            <p><span class="seg" id="fwBoard2"><button data-v="1">USB-C</button><button data-v="2">micro-USB</button></span></p></li>
+          <li><b>Open it up, and connect it over USB.</b>
+            <p id="fwPicWhy" class="hint">Choose the badge in step 3 to see where things are.</p>
+            <div class="pics" id="fwPics1" hidden>
+              <figure><img src="__PIC_usbc-button__" alt="The board next to the USB-C connector, with the button nearest to it circled"><figcaption>The button nearest USB</figcaption></figure>
+              <figure><img src="__PIC_usbc-c3__" alt="The other end of the board: C3 circled, between IC1 and RESET"><figcaption>C3, at the other end, between IC1 and RESET</figcaption></figure></div>
+            <div class="pics" id="fwPics2" hidden>
+              <figure><img src="__PIC_microusb__" alt="The micro-USB end of the board, with the button nearest USB and C3 circled"><figcaption>Left: the button nearest USB. Right: C3, by the edge</figcaption></figure></div>
+            <p class="hint">Boards differ a little: go by the C3 printed next to it.</p></li>
+          <li><b>Click Install.</b> The browser opens a list, still empty. Leave it open.
+            <p><button id="btnFwStock" class="primary" disabled>Install</button></p>
+            <div id="fwStat2"></div></li>
+          <li><b>Start the badge's bootloader.</b>
+            <p class="warn">Touch only C3: shorting the parts around it can damage the board. <b>Never short the battery</b>: it can catch fire.</p>
+            <p>Hold the button nearest USB. Keep holding it, and touch both ends of C3 with metal tweezers for a moment. Then let go. A single pixel lights up, and the badge turns up in the list: pick it within 10 seconds. If it doesn't, try again.</p>
+            <p class="hint">If you can solder, there's a cleaner way: take off one battery lead, hold the button and plug in USB. When it's done, unplug USB and solder the lead back.</p></li>
+        </ol>
+        <p class="hint">After this, updates need neither tweezers nor the button. Photos: <a href="https://github.com/fossasia/badgemagic-firmware" target="_blank" rel="noopener">fossasia</a> and <a href="https://github.com/Timon-sys/badgemagic-toolkit" target="_blank" rel="noopener">Timon-sys</a>, Apache-2.0.</p>
+      </details>
       <h2 class="later">Power</h2>
       <div class="row">
         <button id="btnReboot" data-need="custom">Reboot</button>
@@ -456,6 +520,8 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
     <div id="trafLog"></div>
   </section>
   </div>
+
+  <footer><a href="https://github.com/johsoderi/badgemagic-firmware/tree/4bit-fw" target="_blank" rel="noopener">Firmware, tools and guide on GitHub</a></footer>
 </main>
 
 <script>
@@ -1572,8 +1638,11 @@ function fwShow() {
   $("fwNow").textContent = (link ? `On this badge: ${status.firmware || "not the 4bit-fw firmware, or it didn't answer"}` : fw.seen ? `Last seen: ${fw.seen}` : "No badge connected")
     + (b ? ` (${FW_BOARD_TEXT[b]})` : "") + (fw.list ? `. Newest: v${fw.list.version}` : "") + (fw.file ? `. Your file: ${fw.file.version}` : "");
   $("fwBoardRow").hidden = !!(link && status.board);
-  setSeg("fwBoard", fw.board);
-  document.querySelectorAll("#fwBoard button").forEach(x => x.disabled = !!fw.busy);
+  setSeg("fwBoard", b); setSeg("fwBoard2", b);
+  $("fwPics1").hidden = b !== 1; $("fwPics2").hidden = b !== 2; $("fwPicWhy").hidden = !!b;
+  const guide = $("fwGuide").open, stock = usb && !custom;
+  $(guide ? "fwStat2" : "fwStatHome").append($("fwBar"), $("fwWhy"));   // next to the button that's in use
+  document.querySelectorAll("#fwBoard button, #fwBoard2 button").forEach(x => x.disabled = !!fw.busy);
   const btn = $("btnFw"), v = fw.file ? fwNo(fw.file.version) : fw.list && fw.list.version;
   btn.textContent = fw.file ? "Flash your file" : !fw.list ? "Update" : has && has === v ? `Install v${v} again` : has > v ? `Go back to v${v}` : has ? `Update to v${v}` : `Install v${v}`;
   btn.classList.toggle("primary", !!fw.file || (!!fw.list && v > has));
@@ -1584,14 +1653,19 @@ function fwShow() {
     : !fw.file && !fw.list ? (fw.asked ? "The newest version couldn't be looked up. You can choose a file instead." : "Looking up the newest version…")
     : !b ? "Choose which badge it is first: the wrong one's firmware shows two dark columns and a flickering row."
     : fw.file && fw.file.board && fw.file.board !== b ? `That file is for the ${FW_BOARD_TEXT[fw.file.board]} badge.` : "";
-  btn.disabled = !!fw.busy || !!no; $("btnFwFile").disabled = !!fw.busy;
+  btn.disabled = !!fw.busy || !!no; btn.hidden = guide;
+  const no2 = no || (link && custom ? "The badge that's connected already has this firmware: it doesn't need this." : !$("fwStockOk").checked ? "Tick the box in step 2 first." : "");
+  $("btnFwStock").disabled = !!fw.busy || !!no2; $("fwStockOk").disabled = !!fw.busy;
+  $("btnFwStock").textContent = fw.file ? "Install your file" : v ? `Install v${v}` : "Install";
+  $("btnFwFile").disabled = !!fw.busy;
   $("fwBar").hidden = !fw.busy; $("fwBar").firstElementChild.style.width = fw.part * 100 + "%";
-  $("fwWhy").textContent = fw.busy || [fw.msg, no || (fw.msg ? "" : (self ? "Pick the badge in the list that opens, and keep it plugged in."
-    : `First ${FW_BUTTON}. Then click this within 10 seconds, and pick the badge in the list.`) + " It takes about 10 seconds. Clips, clocks, messages and settings stay."
+  const micro = b === 2 && !no ? " This version hasn't been tried on a real micro-USB badge yet." : "";
+  $("fwWhy").textContent = fw.busy || (guide && [fw.msg, no2 || (fw.msg ? "" : "Now you can click Install, and go on with step 6." + micro)].filter(Boolean).join(" ")) || [fw.msg, no || (fw.msg ? "" : (self ? "Pick the badge in the list that opens, and keep it plugged in."
+    : `First ${FW_BUTTON}. Then click this within 10 seconds, and pick the badge in the list.`) + " It takes about 10 seconds. Clips, clocks, messages and settings stay." + micro + (stock ? " If this badge still has its original firmware, see below instead." : "")
     + (/Win/.test(navigator.platform) ? " Windows needs the WinUSB driver for the badge's bootloader first, installed with Zadig." : ""))].filter(Boolean).join(" ");
 }
 
-const BL = { IDENTIFY: 0xa1, END: 0xa2, KEY: 0xa3, ERASE: 0xa4, PROGRAM: 0xa5, VERIFY: 0xa6, READ_CONFIG: 0xa7 };
+const BL = { IDENTIFY: 0xa1, END: 0xa2, KEY: 0xa3, ERASE: 0xa4, PROGRAM: 0xa5, VERIFY: 0xa6, READ_CONFIG: 0xa7, WRITE_CONFIG: 0xa8 };
 const u32le = v => [v & 255, v >> 8 & 255, v >> 16 & 255, v >>> 24], hexOf = b => Array.from(b, v => v.toString(16).padStart(2, "0")).join(" ");
 async function blAsk(dev, what, cmd, payload, ms = 2000) {
   const out = await withTimeout(dev.transferOut(2, Uint8Array.from([cmd, payload.length & 255, payload.length >> 8, ...payload])), ms, what);
@@ -1611,12 +1685,21 @@ async function blMeet(dev) {
   if (id[0] !== 0x82 || id[1] !== 0x16) throw new Error(`that's another chip (${hexOf(id)}), not the badge's CH582`);
   const c = await blAsk(dev, "reading its settings", BL.READ_CONFIG, [0x1f, 0]), uid = c.slice(18, 26), w = i => uid[i] | uid[i + 1] << 8;
   if (uid.length !== 8 || (w(0) + w(2) + w(4) & 0xffff) !== w(6)) throw new Error("its chip id doesn't add up: try again");
-  // 'wchisp config reset', part of the first install, leaves 4f here; factory badges have 45
-  if (c[10] !== 0x4f) throw new Error("this badge still has its factory settings. The first install needs wchisp or badgetool: see the guide");
+  // the chip's settings: 45 0f ff 4f on a badge from the factory, 4f 3f 0f 45 after the first install
+  const factory = c[10] === 0x45;
+  if (!factory && c[10] !== 0x4f) throw new Error(`the chip has settings this page doesn't know (${hexOf(c.slice(2, 14))})`);
   // data goes over scrambled with a key made from the chip id
   const sum = uid.reduce((a, b) => a + b & 255, 0), key = new Uint8Array(8).fill(sum);
   key[7] = sum + id[0] & 255;
-  return key;
+  return { key, factory };
+}
+// The first install: the chip maker's default settings, as 'wchisp config reset' writes
+// them. The bootloader erases the start of the old firmware along with it.
+async function blReset(dev) {
+  const r = await blAsk(dev, "changing its settings", BL.WRITE_CONFIG, [7, 0, 255, 255, 255, 255, 255, 255, 255, 255, 0x4f, 0xff, 0x0f, 0xd5], 5000);
+  if (r[0] !== 0) throw new Error(`changing its settings: refused (${hexOf(r)})`);
+  const c = await blAsk(dev, "reading its settings", BL.READ_CONFIG, [7, 0]);
+  if (hexOf(c.slice(2, 14)) !== "ff ff ff ff ff ff ff ff 4f 3f 0f 45") throw new Error(`its settings didn't change as they should (${hexOf(c.slice(2, 14))})`);
 }
 async function blKey(dev, key) {
   const r = await blAsk(dev, "agreeing on the key", BL.KEY, new Array(30).fill(0));
@@ -1629,13 +1712,15 @@ async function blEach(dev, cmd, what, key, data, progress) {
     progress(Math.min(at + 56, data.length) / data.length);
   }
 }
-async function blFlash(dev, f) {
+async function blFlash(dev, f, stockOk) {
   const say = (t, part) => { if (t !== fw.busy) { fw.busy = t; fw.part = part; fwShow(); } };
   const show = (what, from, to) => p => say(`${what} ${Math.floor(p * 100)} %. Keep it plugged in.`, from + (to - from) * p);
   const kb = Math.ceil(f.data.length / 4096) * 4;   // the flash is erased 4 KB at a time
   if (kb * 1024 > FW_ROOM) throw new Error("it would reach the badge's messages");
-  const key = await blMeet(dev);
+  const { key, factory } = await blMeet(dev);
+  if (factory && !stockOk) { $("fwGuide").open = true; throw new Error("it still has its original firmware. Follow the steps for that, and tick the box in step 2"); }
   await blKey(dev, key);
+  if (factory) { say("Unlocking the chip. Keep it plugged in.", .02); fw.hurt = true; await blReset(dev); await blKey(dev, key); }
   say("Erasing the old firmware. Keep it plugged in.", .03); fw.hurt = true;
   await blAsk(dev, "erasing", BL.ERASE, u32le(kb), 10000);
   await sleep(1000);
@@ -1652,6 +1737,7 @@ async function blFlash(dev, f) {
 
 async function fwGo() {
   if (fw.busy) return;
+  $("howTo").open = false;
   fw.msg = ""; fw.part = 0; fw.busy = "Getting the firmware ready…"; fwShow();
   let asked = false, dev = null;
   try {
@@ -1665,14 +1751,15 @@ async function fwGo() {
       await run(null, k => { if (k === l) return k.ng([CMD_MISC, 18, 71, 79]); }).catch(() => {});   // 'G' 'O'; it's gone before it answers
       link = null; custom = false; status = {}; l.close();
     }
-    fw.busy = "Pick the badge in the browser's list. It can take a few seconds to turn up."; refreshUi();
+    fw.busy = $("fwGuide").open ? "Leave the browser's list open and go on with step 6. Then pick the badge in it." : "Pick the badge in the browser's list. It can take a few seconds to turn up."; refreshUi();
     dev = (await navigator.usb.getDevices()).find(d => BOOT_IDS.some(i => i.vendorId === d.vendorId && i.productId === d.productId)) || await navigator.usb.requestDevice({ filters: BOOT_IDS });
     fw.busy = "Connecting…"; fwShow();
     await withTimeout(dev.open(), 3000, "opening it");
     if (!dev.configuration) await dev.selectConfiguration(1);
     await dev.claimInterface(0);
     log(`flashing ${f.version}`, "badge");
-    await blFlash(dev, f);
+    await blFlash(dev, f, $("fwGuide").open && $("fwStockOk").checked);
+    $("fwStockOk").checked = $("fwGuide").open = false; $("howTo").open = true;
     fw.seen = f.version; fw.file = null; rebootPending = !!lastDev && lastDev.kind !== "ble";
     if (rebootPending) setTimeout(() => { if (rebootPending && !link) { rebootPending = false; isLost = true; refreshUi(); } }, 40000);
     fw.msg = `Done: ${f.version} is on the badge, every byte checked, and it's restarting. If it stays dark, short C3 briefly without holding a button.`;
@@ -1687,6 +1774,7 @@ async function fwGo() {
   } finally {
     if (dev) await withTimeout(dev.close(), 1000, "closing").catch(() => {});
     fw.busy = ""; refreshUi();
+    if (fw.msg.startsWith("Done")) $("fwStatHome").scrollIntoView({ block: "start", behavior: "smooth" });   // the result, and the buttons under it
   }
 }
 $("btnFw").onclick = fwGo;
@@ -1699,7 +1787,10 @@ $("fwFile").onchange = async e => {
   catch (err) { fw.file = null; fw.msg = `${f.name}: ${err.message}.`; }
   fwShow();
 };
-document.querySelectorAll("#fwBoard button").forEach(b => b.onclick = () => { fw.board = +b.dataset.v; fwShow(); });
+$("fwGuide").ontoggle = fwShow;
+$("fwStockOk").onchange = () => { if (!fw.hurt) fw.msg = ""; fwShow(); };
+$("btnFwStock").onclick = fwGo;
+document.querySelectorAll("#fwBoard button, #fwBoard2 button").forEach(b => b.onclick = () => { fw.board = +b.dataset.v; fwShow(); });
 addEventListener("beforeunload", e => { if (fw.busy && (fw.part || fw.hurt)) e.preventDefault(); });
 
 // ---------------------------------------------------------------- UI: status + settings
@@ -3853,12 +3944,16 @@ $("btnLibRead").onclick = $("btnClockRead").onclick = () => run("clips", l => li
 // ---------------------------------------------------------------- content repo
 // A text file with links to clip files. Everything in them comes from strangers:
 // it's checked (clipFileParse) and shown as text only.
-const REPO_MAX = 200, REPO_BYTES = 2e6, REPO_AT_ONCE = 4;
+const REPO_MAX = 200, REPO_BYTES = 2e6;
+// Sites turn away whoever asks too fast (Pastebin after a few at once), and the browser
+// doesn't tell that from a wrong address: one at a time per site, with a pause between
+// them, and what failed once more, slower.
+const REPO_PAUSE = 500, REPO_AGAIN = 3000, REPO_PAUSE_AGAIN = 1500;
 let repo = [], repoRun = 0;   // repo: { c, el, cv, btn, why, at, play }
 async function repoGet(url) {
   let r;
   try { r = await fetch(url, { signal: AbortSignal.timeout(20000), credentials: "omit", referrerPolicy: "no-referrer" }); }
-  catch (e) { throw new Error(e.name === "TimeoutError" ? "no answer" : "can't be read: a wrong address, or a site that doesn't let web pages read its files"); }
+  catch (e) { throw new Error(e.name === "TimeoutError" ? "no answer" : "can't be read: a wrong address, a site that doesn't let web pages read its files, or one that was asked too often"); }
   if (!r.ok) throw new Error(r.status === 404 ? "there is nothing at that address (404)" : `the site answered ${r.status}`);
   const text = await r.text();
   if (text.length > REPO_BYTES) throw new Error("too big for a clip");
@@ -3881,15 +3976,26 @@ async function repoLoad() {
     if (!links.length) { hint("There are no links in that file."); return; }
     const over = links.length - REPO_MAX;
     if (over > 0) links = links.slice(0, REPO_MAX);
-    const next = links.map((u, i) => [u, i]);
-    await Promise.all(Array.from({ length: REPO_AT_ONCE }, async () => {
-      for (let job; (job = next.shift());) {
-        const [u, i] = job;
-        try { found[i] = repoItem(clipFileParse(u === url ? list : await repoGet(u)), u); }
-        catch (e) { skipped[i] = `${u}: ${e.message}`; }
-        done++; hint(`reading the files: ${done} of ${links.length}`);
-        repo = found.filter(Boolean); repoShow();
-      }
+    const sites = new Map();
+    links.forEach((u, i) => { let h = ""; try { h = new URL(u).host; } catch {} sites.set(h, [...(sites.get(h) || []), [u, i]]); });
+    await Promise.all([...sites].map(async ([host, jobs]) => {
+      let asked = new URL(url).host === host;   // the list may be from the same site
+      const read = async (jobs, pause, last) => {
+        const failed = [];
+        for (const [u, i] of jobs) {
+          if (asked && u !== url) await sleep(pause);
+          asked = true;
+          let text;
+          try { text = u === url ? list : await repoGet(u); }
+          catch (e) { skipped[i] = `${u}: ${e.message}`; if (!last && !/404|too big/.test(e.message)) { failed.push([u, i]); continue; } }
+          if (text != null) try { found[i] = repoItem(clipFileParse(text), u); skipped[i] = null; } catch (e) { skipped[i] = `${u}: ${e.message}`; }
+          done++; hint(`reading the files: ${done} of ${links.length}`);
+          repo = found.filter(Boolean); repoShow();
+        }
+        return failed;
+      };
+      const failed = await read(jobs, REPO_PAUSE, false);
+      if (failed.length) { await sleep(REPO_AGAIN); await read(failed, REPO_PAUSE_AGAIN, true); }
     }));
     const bad = skipped.filter(Boolean), n = k => repo.filter(r => r.c.kind === k).length, many = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
     hint(`${many(n(KIND_CLIP), "clip")} and ${many(n(KIND_CLOCK), "clock")}` + (over > 0 ? `; only the first ${REPO_MAX} links were read` : ""));
