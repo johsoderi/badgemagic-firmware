@@ -116,7 +116,7 @@ button.busy:disabled { opacity: 1; }
 #pad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px;
   touch-action: none; cursor: crosshair; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; } .stats[hidden] { display: none; }
-.stat { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; text-align: center; }
 .stat b { display: block; font-size: 16px; font-weight: 600; }
 .stat span { font-size: 12px; color: var(--dim); }
 .slot { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center;
@@ -168,12 +168,12 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
 
   <div class="hint" id="lastLog" role="status"></div>
   <nav id="tabs" role="tablist">
+    <button role="tab" id="tabBtn-badge" aria-controls="tab-badge" data-tab="badge">Badge</button>
     <button role="tab" id="tabBtn-messages" aria-controls="tab-messages" data-tab="messages">Messages</button>
     <button role="tab" id="tabBtn-overlay" aria-controls="tab-overlay" data-tab="overlay">Overlay</button>
     <button role="tab" id="tabBtn-clips" aria-controls="tab-clips" data-tab="clips">My Clips</button>
     <button role="tab" id="tabBtn-clocks" aria-controls="tab-clocks" data-tab="clocks">My Clocks</button>
     <button role="tab" id="tabBtn-repo" aria-controls="tab-repo" data-tab="repo">Content repo</button>
-    <button role="tab" id="tabBtn-badge" aria-controls="tab-badge" data-tab="badge">Badge</button>
   </nav>
 
   <div class="tab" id="tab-messages" role="tabpanel" aria-labelledby="tabBtn-messages" hidden>
@@ -4045,17 +4045,16 @@ setInterval(() => {   // the ones in view play
   }
 }, 15);
 $("repoForm").onsubmit = e => { e.preventDefault(); if (!$("btnRepo").disabled) repoLoad(); };
-$("repoUrl").value = store.get("repoUrl", "");
+$("repoUrl").value = store.get("repoUrl", "https://pastebin.com/raw/xEwmSp0z");
 
 // ---------------------------------------------------------------- tabs
 const TABS = [...document.querySelectorAll("#tabs button")];
 function showTab(name) {
-  if (!TABS.some(b => b.dataset.tab === name)) name = "messages";
+  if (!TABS.some(b => b.dataset.tab === name)) name = "badge";
   for (const b of TABS) {
     const on = b.dataset.tab === name;
     b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; $("tab-" + b.dataset.tab).hidden = !on;
   }
-  store.set("tab", name);
   if (curTab !== name) delete notes[curTab];
   curTab = name; noteShow();
   if (name === "badge") fwLook();
@@ -4068,7 +4067,7 @@ TABS.forEach((b, i) => {
     if (to) { showTab(to.dataset.tab); to.focus(); }
   };
 });
-showTab(store.get("tab", "messages"));
+showTab("badge");
 
 // ---------------------------------------------------------------- LED preview
 
