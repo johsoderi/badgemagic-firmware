@@ -29,9 +29,9 @@ N = W * H
 
 # ------------------------------------------------------------------ levels
 
-def to_levels(px, led_gamma=2.2):
-    """px: N perceived-brightness floats 0..1 -> N LED levels 0..15.
-    The badge's levels are linear on-time; the eye is not."""
+def to_levels(px, led_gamma=1.0):
+    """px: N perceived-brightness floats 0..1 -> N levels 0..15.
+    From v52 the badge's levels are even steps for the eye."""
     return [max(0, min(15, int(round(15 * max(0.0, min(1.0, v)) ** led_gamma))))
             for v in px]
 
@@ -234,7 +234,7 @@ def write_preview(path, frames, frame_ms):
     from PIL import Image, ImageDraw
     S, R = 10, 3.6
     col = (255, 60, 200)
-    perc = [0] + [(l / 15) ** (1 / 2.2) for l in range(1, 16)]
+    perc = [l / 15 for l in range(16)]
     imgs = []
     for f in frames:
         im = Image.new("RGB", (W * S, H * S), (10, 8, 12))
@@ -259,7 +259,7 @@ def main():
     ap.add_argument("--seconds", type=float, help="length to take from the source")
     ap.add_argument("--invert", action="store_true")
     ap.add_argument("--gamma", type=float, default=1.0, help="applied before LED gamma")
-    ap.add_argument("--led-gamma", type=float, default=2.2)
+    ap.add_argument("--led-gamma", type=float, default=1.0, help="2.2 for firmware before v52")
     ap.add_argument("--title", default=None)
     ap.add_argument("--name", help="menu name, up to 10 characters (A-Z, 0-9, space)")
     ap.add_argument("--preview", help="also write a simulated LED preview GIF")

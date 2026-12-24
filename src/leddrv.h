@@ -20,4 +20,10 @@ void leds_resume();
 void led_write2dcol(int dcol, uint16_t col1_val, uint16_t col2_val);
 void led_write2row_raw(int row, int which_half, uint32_t val);
 
+/* 16 levels, see leddrv.c: the same light however many LEDs are lit, or thin
+ * shapes brighter and the light only half evened out */
+#define GREY_BETTER	0
+#define GREY_BRIGHTER	1
+void grey_step(volatile uint16_t (*pic)[LED_COLS], int level, int brightness, int brighter, int start, int jitter);
+
 #endif /* __LEDDRV_H__ */

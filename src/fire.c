@@ -44,12 +44,11 @@ static inline uint32_t rnd(void)
 	return rng;
 }
 
-/* heat -> grey level, steep at the bottom: LEDs look bright from about
- * half on-time up, so most heat values map to the dim levels */
+/* heat -> grey level (even steps for the eye); the coolest is dark */
 static uint8_t level_of(int h)
 {
 	static const uint8_t lut[17] = {
-		0, 0, 0, 1, 1, 1, 2, 2, 3, 4, 5, 6, 7, 9, 11, 13, 15
+		0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
 	};
 	if (h <= 0)
 		return 0;

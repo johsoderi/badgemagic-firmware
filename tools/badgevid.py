@@ -19,7 +19,7 @@ Frame format (toolkit "ng" protocol over USB HID):
   payload 0x03 + 44*uint16le -> 1-bit frame, one word per column, bit 0 = top row
   payload 0x09 + 4*44*uint16le
                              -> 16-level frame as 4 bit planes, plane 0 (weight 1)
-                                first; the badge lights plane p for 2^p time units
+                                first; from v52 the 16 levels are even steps for the eye
 """
 import argparse
 import os
@@ -264,9 +264,9 @@ def main():
                     help="turn off per-frame contrast stretching")
     ap.add_argument("--gamma", type=float, default=1.0,
                     help=">1 darkens mid-tones, <1 brightens them (default 1.0)")
-    ap.add_argument("--led-gamma", type=float, default=2.2,
-                    help="grey mode: maps picture brightness to LED on-time so mid-greys "
-                         "look right; lower it if shadows vanish (default 2.2)")
+    ap.add_argument("--led-gamma", type=float, default=1.0,
+                    help="grey mode: 2.2 for firmware before v52, whose levels weren't "
+                         "even steps for the eye (default 1.0)")
     ap.add_argument("--invert", action="store_true")
     ap.add_argument("--start", help="start at this time, e.g. 1:23 or 83")
     ap.add_argument("--loop", action="store_true", help="repeat until Ctrl-C")

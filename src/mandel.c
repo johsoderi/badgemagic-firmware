@@ -46,12 +46,11 @@ static const struct spot spots[] = {
 };
 #define SPOT_COUNT (sizeof(spots) / sizeof(spots[0]))
 
-/* One palette cycle. LEDs look bright from about half on-time up, so the
- * cycle spends most of its steps in the low levels. 0 is kept for the set.
+/* One palette cycle, in even steps for the eye. 0 is kept for the set.
  * Each frame stretches the iteration counts it actually contains over one
  * cycle, so the bands stay wide at any depth instead of turning to noise. */
 static const uint8_t palette[] = {
-	1, 1, 2, 2, 3, 4, 5, 7, 9, 12, 15, 12, 9, 7, 5, 4, 3, 2,
+	2, 3, 4, 5, 7, 8, 10, 11, 13, 14, 15, 14, 12, 10, 8, 6, 5, 3,
 };
 #define PAL_LEN (sizeof(palette))
 

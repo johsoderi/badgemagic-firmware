@@ -33,9 +33,6 @@ extern uint32_t vis_mem[VIS_MEM_SIZE / 4];
  * LED driver's bit planes; whole columns at a time, so a refresh can at most
  * mix old and new columns, never show a half-built one */
 extern volatile uint16_t fb_grey[4][44];
-/* brightness: every level goes through grey_lut[] (see main.c) */
-extern uint8_t grey_lut[16];
-void grey_lut_update(void);
 /* The overlay (badgetool 'overlay', stored by main.c): pixels drawn at full
  * brightness over the demos and clips, where the app put it; KEY2 shows and
  * hides it */
@@ -80,8 +77,7 @@ static inline void vis_put_column(int x, const uint8_t *levels, int rows)
 		}
 	}
 	for (int y = 0; y < rows; y++) {
-		uint8_t l = grey_lut[(ov >> y) & 1 ? 15
-				     : (dark >> y) & 1 ? 0 : levels[y] & 15];
+		uint8_t l = (ov >> y) & 1 ? 15 : (dark >> y) & 1 ? 0 : levels[y] & 15;
 		if (l & 1) p0 |= 1 << y;
 		if (l & 2) p1 |= 1 << y;
 		if (l & 4) p2 |= 1 << y;

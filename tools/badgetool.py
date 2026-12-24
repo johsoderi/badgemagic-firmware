@@ -9,6 +9,7 @@ Run without arguments for an interactive menu, or use a command:
   python badgetool.py battery [-w 5]            voltage / raw ADC / charging / chip temperature
   python badgetool.py time                      set the clock to the PC time
   python badgetool.py brightness 0-3            3 = brightest
+  python badgetool.py grayscale better|brighter truest greys, or thin shapes brighter (v53)
   python badgetool.py ble on|off                always-on Bluetooth (reboots)
   python badgetool.py name "My Badge"           Bluetooth name, max 20 chars (reboots)
   python badgetool.py splash on|off             startup animation
@@ -86,6 +87,7 @@ MISC_SECURITY, MISC_PIN, MISC_FORGET_BONDS = 6, 7, 8  # firmware 1.4.0, USB only
 MISC_SLOT = 9  # firmware 1.5.0: show slot N / which slots are filled
 MISC_LINK = 10  # firmware 1.7.0: Bluetooth link settings
 MISC_BOOTLOADER = 18  # v46: restart into the bootloader, USB only
+MISC_GREY = 19  # v53: better or brighter greys
 MISC_OVERLAY = 12  # demos firmware: text/clock drawn over the demos and clips
 # Bluetooth units: intervals 1.25 ms, timeout 10 ms, advertising 0.625 ms
 LINK_FIELDS = ("conn_min", "conn_max", "latency", "timeout", "adv_min", "adv_max", "tx_dbm")
@@ -443,6 +445,12 @@ def link_text(v, granted=None):
     return "\n".join(lines)
 
 
+def fw_no(firmware):
+    """'4bit-fw v53' -> 53; 0 = some other firmware"""
+    v = re.match(r"4bit-fw v(\d+)", firmware)
+    return int(v[1]) if v else 0
+
+
 def parse_status(r):
     """The 64-byte 'STA' reply (layout documented above cfg_status() in ngctrl.c)."""
     y = struct.unpack_from("<H", r, 30)[0]
@@ -466,6 +474,7 @@ def parse_status(r):
         "mode": (r[42] == 4 and SHOWS[r[43] >> 2 & 7 if (r[43] >> 2 & 7) < len(SHOWS) else 0]) or MODES[r[42]] if r[42] < len(MODES) else str(r[42]),
         "streaming": bool(r[43] & 1),
         "charging_screen": bool(r[43] & 2),
+        "grayscale": ("better", "brighter")[r[43] >> 5 & 1],  # v53
     }
 
 
@@ -1532,6 +1541,7 @@ mode           {'charging screen - press a button to finish booting (Bluetooth i
 clock          {s['time']}{'   <- not set' if s['time'].startswith('2020') else ''}
 battery        {s['batt_mv']/1000:.3f} V  raw {s['batt_raw']}  {'charging' if s['charging'] else 'on battery'}
 brightness     {s['brightness']} / 3
+grayscale      {s['grayscale'] if fw_no(s['firmware']) >= 53 else '(needs firmware v53)'}
 bluetooth      name "{s['ble_name']}", always-on {'yes' if s['ble_always_on'] else 'no'}, {sec}
 startup anim   {'off' if s['splash_ms'] == 0 else 'on'}
 charging scr   {'(needs firmware 1.3.0)' if s['charging_screen_s'] is None else charging_text(s['charging_screen_s'])}""")
@@ -1959,11 +1969,10 @@ CLIP_MAX_V40 = 0x10000 - 32
 CLIP_KIND_CLIP, CLIP_KIND_CLOCK = 0, 1      # My Clips, My Clocks
 
 
-def clip_levels(px, led_gamma=2.2):
-    """CLIP_N perceived-brightness floats 0..1 -> LED levels 0..15 (the LEDs'
-    levels are linear on-time, the eye isn't)."""
-    return [max(0, min(15, int(round(15 * max(0.0, min(1.0, v)) ** led_gamma))))
-            for v in px]
+def clip_levels(px):
+    """CLIP_N perceived-brightness floats 0..1 -> levels 0..15 (even steps for
+    the eye, from v52)."""
+    return [int(15 * max(0.0, min(1.0, v)) + 0.5) for v in px]
 
 
 def clip_encode(frames):
@@ -2009,7 +2018,7 @@ def clip_preview(path, frames, frame_ms):
     from PIL import Image, ImageDraw
     S, R = 10, 3.6
     col = (255, 60, 200)
-    perc = [0] + [(l / 15) ** (1 / 2.2) for l in range(1, 16)]
+    perc = [l / 15 for l in range(16)]
     imgs = []
     for f in frames:
         im = Image.new("RGB", (CLIP_W * S, CLIP_H * S), (10, 8, 12))
@@ -3255,6 +3264,18 @@ def cmd_brightness(a):
     print(f"brightness {a.level} saved")
 
 
+def cmd_grayscale(a):
+    b = open_one(a)
+    if fw_no(b.status()["firmware"]) < 53:
+        b.close()
+        sys.exit("grayscale: needs firmware v53")
+    b.ng(bytes([CMD_MISC, MISC_GREY, a.look == "brighter"]))
+    time.sleep(0.2)
+    b.save()
+    b.close()
+    print(f"grayscale {a.look} saved")
+
+
 def cmd_ble(a):
     b = open_one(a)
     b.ng(bytes([CMD_BLE, 0, 1 if a.state == "on" else 0]))
@@ -3363,8 +3384,7 @@ def cmd_pin(a):
 def cmd_bootloader(a):
     """Restart into the chip's own bootloader, for flashing (firmware v46, USB only)."""
     b = open_one(a)
-    v = re.match(r"4bit-fw v(\d+)", b.status()["firmware"])
-    if isinstance(b, BleBadge) or not v or int(v[1]) < 46:
+    if isinstance(b, BleBadge) or fw_no(b.status()["firmware"]) < 46:
         sys.exit("this needs a USB connection and firmware v46: hold the button nearest USB "
                  "for 2-3 s instead, until a single pixel is lit")
     try:
@@ -4348,6 +4368,8 @@ def main():
     sub.add_parser("time").set_defaults(f=cmd_time)
     s = sub.add_parser("slot", help="show slot N (1-8) now; no number = list the filled slots")
     s.add_argument("n", nargs="?", type=int, choices=range(1, 9), metavar="N"); s.set_defaults(f=cmd_slot)
+    s = sub.add_parser("grayscale", help="better: a grey looks the same everywhere; brighter: thin shapes get more light (v53)")
+    s.add_argument("look", choices=["better", "brighter"]); s.set_defaults(f=cmd_grayscale)
     s = sub.add_parser("brightness"); s.add_argument("level", type=int, choices=range(4)); s.set_defaults(f=cmd_brightness)
     s = sub.add_parser("clip", help="upload a video or GIF to My Clips, list and remove them")
     s.add_argument("video", nargs="?", help="a video or GIF, or a clip file (.h) from --export or "

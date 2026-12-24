@@ -32,7 +32,10 @@ typedef struct {
 	char ble_devname[20];
 
 	uint8_t led_brightness;
-	uint16_t led_scan_freq; // Scan frequency
+	/* These two bytes were a scan frequency nothing used, saved as 2000: so
+	 * only 1 counts, and older settings stay valid. */
+	uint8_t grey_brighter; // 1 = GREY_BRIGHTER, anything else = GREY_BETTER
+	uint8_t unused;
 
 	uint8_t splash_bm_bits[SPLASH_MAX_SIZE]; // Up to 48x44 (Width x Height)
 	uint8_t splash_bm_w;

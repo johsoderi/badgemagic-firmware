@@ -3,6 +3,6 @@
 
 #include <stdint.h>
 
-extern uint8_t font3x5[][4];
+extern const uint8_t font3x5[][4];
 
 #endif

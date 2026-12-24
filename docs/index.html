@@ -456,6 +456,8 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <h2>Settings</h2>
       <div class="set"><span>Brightness</span><span class="seg" id="bright">
         <button data-v="0">0</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></span></div>
+      <div class="set"><span>Grayscale</span><span class="seg" id="grey">
+        <button data-v="0">better</button><button data-v="1">brighter</button></span></div>
       <div class="set"><span>Clock</span><button id="btnTime" data-need="custom">Set to this device</button></div>
       <div class="set"><span>Startup animation</span><span class="seg" id="splash">
         <button data-v="1">on</button><button data-v="0">off</button></span></div>
@@ -536,6 +538,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
           <li><b>Fancy Text</b>: the same messages in nine animated styles</li>
           <li><b>My Clips</b> and <b>My Clocks</b>: what you upload from the tabs here, and a clock that's built in</li>
           <li><b>Demos</b> and <b>Games</b>: fire, starfield, Snake, Pong and more</li>
+          <li><b>Grayscale</b>: <b>Better</b> shows the greys truest, <b>Brighter</b> gives thin shapes more light</li>
           <li><b>BT Pairing</b> and <b>Security</b>: connect a phone, and choose if it needs a PIN</li>
           <li><b>Off</b></li>
         </ul>
@@ -599,7 +602,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
 const COLS = 44, ROWS = 11;
 const VID = 0x0416, PID = 0x5020;
 const CMD_POWER = 1, CMD_STREAM_SET = 2, CMD_STREAM_BM = 3, CMD_BLE = 4, CMD_SAVE = 6, CMD_MISC = 8;
-const MISC_SPLASH = 0, MISC_BRIGHTNESS = 1, MISC_TIME = 2, MISC_BATTERY = 3, MISC_STATUS = 4;
+const MISC_SPLASH = 0, MISC_BRIGHTNESS = 1, MISC_TIME = 2, MISC_BATTERY = 3, MISC_STATUS = 4, MISC_GREY = 19, GREY_FW = 53;
 const MISC_CHARGING = 5;  // firmware 1.3.0: charging screen seconds, 0 = off, 255 = until a button
 const MISC_SLOT = 9;  // firmware 1.5.0: show slot N now / which slots are filled
 // firmware 1.7.0: Bluetooth link settings, in Bluetooth units (intervals 1.25 ms,
@@ -1074,7 +1077,7 @@ const NG_NAMES = { 1: p => ["power off", "power ?", "reboot"][p[1]] || "power", 
   8: p => ["splash", "brightness", "set time", "battery?", "status?", "charging scr",
            "security", p.length > 2 ? "set pin" : "pin?", "forget bonds",
            p.length > 2 ? "show slot " + (p[2] + 1) : "slots?",
-           p.length > 2 ? "set link" : "link?"][p[1]] || "misc" };
+           p.length > 2 ? "set link" : "link?"][p[1]] || (p[1] === MISC_GREY ? "grayscale" : "misc") };
 const ngName = p => (NG_NAMES[p[0]] || (() => "cmd " + p[0]))(p);
 
 const traffic = {
@@ -1122,7 +1125,7 @@ function parseStatus(r) {
   return {
     firmware: str(44, r[3] >= 3 ? 62 : r[3] >= 2 ? 63 : 64), board: r[3] >= 3 ? r[62] : null, bleAlwaysOn: !!r[4], brightness: r[5], splashMs: v.getUint16(6, true),
     bleName: str(10, 30), time: `${y}-${p2(r[32])}-${p2(r[33])} ${p2(r[34])}:${p2(r[35])}:${p2(r[36])}`,
-    mv: v.getUint16(39, true), charging: !!r[41], mode: (r[42] === 4 && SHOWS[r[43] >> 2 & 7]) || (r[42] === 4 && fwNo(str(44, 62)) >= 40 ? "Demo, clip or game" : MODES[r[42]] ?? String(r[42])), streaming: !!(r[43] & 1),
+    mv: v.getUint16(39, true), charging: !!r[41], grey: fwNo(str(44, 62)) >= GREY_FW ? r[43] >> 5 & 1 : null, mode: (r[42] === 4 && SHOWS[r[43] >> 2 & 7]) || (r[42] === 4 && fwNo(str(44, 62)) >= 40 ? "Demo, clip or game" : MODES[r[42]] ?? String(r[42])), streaming: !!(r[43] & 1),
     bleSecurity: !!r[9], chargingScreen: !!(r[43] & 2),
     chargingScreenS: r[3] >= 2 ? r[63] : null,   // layout 2 = firmware 1.3.0 and later
   };
@@ -1442,7 +1445,7 @@ function run(label, fn) {
   const tab = curTab;   // where it was asked for: an error shows there
   const p = busy.then(async () => {
     if (!link) throw new Error("not connected");
-    if (lv.on && label && !label.startsWith("brightness")) throw new Error(LV_BUSY);
+    if (lv.on && label && !/^(brightness|grayscale)/.test(label)) throw new Error(LV_BUSY);
     inFlight++;
     try { return await fn(link); } finally { inFlight--; }
   });
@@ -1931,6 +1934,12 @@ function refreshUi() {
     b.title = b.disabled ? "empty" : "show slot " + (+b.dataset.v + 1);
   });
   setSeg("bright", s.brightness);
+  setSeg("grey", s.grey);
+  $("grey").querySelectorAll("button").forEach(b => {
+    b.disabled = !link || !custom || s.grey == null;
+    b.title = link && custom && s.grey == null ? `needs firmware v${GREY_FW}` : +b.dataset.v ? "thin shapes get more light, so the same grey can look different in two places"
+      : "a grey looks the same wherever it is";
+  });
   setSeg("splash", s.splashMs == null ? null : s.splashMs ? 1 : 0);
   setSeg("bleOn", s.bleAlwaysOn == null ? null : s.bleAlwaysOn ? 1 : 0);
   const cs = $("chgScr");
@@ -2059,6 +2068,7 @@ async function saveSetting(label, payload, reboot) {
   }).catch(() => {});  // run() already logged it
 }
 
+$("grey").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) { status.grey = +b.dataset.v; refreshUi(); saveSetting("grayscale " + b.textContent, [CMD_MISC, MISC_GREY, status.grey]); } };
 $("bright").onclick = e => { const v = e.target.dataset.v; if (v != null) { status.brightness = +v; refreshUi(); saveSetting("brightness " + v, [CMD_MISC, MISC_BRIGHTNESS, +v]); } };
 $("splash").onclick = e => { const v = e.target.dataset.v; if (v != null) saveSetting("startup animation", [CMD_MISC, MISC_SPLASH, +v ? 50 : 0, 0]); };
 $("chgScr").onchange = e => {
@@ -2745,8 +2755,8 @@ ovRenderList();
 const MISC_UCLIP = 13, CLIP_N = COLS * ROWS, CLIP_HDR = 36, CLIP_BLOCK = 4096, CLIP_MAX = 48 * CLIP_BLOCK - CLIP_HDR,
   CLIP_MAX_V40 = 0x10000 - 32, KIND_CLIP = 0, KIND_CLOCK = 1;
 
-// perceived brightness 0..1 -> LED level (the LEDs are linear on-time, the eye isn't)
-const clipLevel = v => Math.max(0, Math.min(15, Math.round(15 * Math.max(0, Math.min(1, v)) ** 2.2)));
+// perceived brightness 0..1 -> level (even steps for the eye, from v52)
+const clipLevel = v => Math.round(15 * Math.max(0, Math.min(1, v)));
 
 // as badgetool.py clip_encode(): 0x00-0x7F skip n+1 pixels, 0x80-0xFF (n&0x7F)+1
 // new levels follow, two a byte
@@ -4379,7 +4389,7 @@ $("btnSprSend").onclick = () => run("sprite", async l => {
 });
 // a new clock starts as Cheezy, the built-in one, to swap sprites and script in; one that
 // wasn't uploaded yet is still there
-const CHEEZY = Uint8Array.from(atob("VUNMMtQLAAB38ulYAQAUAENoZWV6eQAAAAAAADYEmgcAMUphf39/YwIPAAYHAwsDAQYAAQIBCgYCCgIDEwYEEwIFAgAHAAUABQAFAAUAAgACAAYABgACAAIAAgAHAAIABwAFAAEAAgAEAAcABgAHAAEAAgABAAEABgABAAMABQAHAAEAAQABAAcABwAEAAYAAQAFAAIAAwAHAAQABgAFAAUAAgAHAAcAAQABAAIAAgACAAIABwAFAAIABQAFAAYAAgAHAAUABQADAAEAAgAAAAAAAAAHAAAAAAAAAAQAAQYMAAYHQQILDo4CCw7bAgsOKAMLDXADCw69AwsI6QMLDgEAAABjAQAAAAAAAAAAAQwAAAAAAAAGZAAAAAECAwBkAQGvAGDqAAAAAAAASPT//6QGAABI9P//pAYAAA2UAEj0//8ABjwAAAABAkj0//8BBgAA9AAgA2j3//8BBgAAGAAAADD4//8BBgAA9AAgA1D7//8ABGQAAAUAAAAAAARkAAADAAAAAAEGAAMAHYQDhAMAAAAEZAAABYQDAAABBgEA/wAyALYDAAABBgEAAgBkABoEAAABBgEA/wAyALAEAAAABGQAAAOwBAAAAQYAAwAJ9AEAZAEATwAQJwAAAAAAADz2//+EAwAAPPb//4QDAAAFNAA89v//AARkAAAGMPj//wAEZAAABBj8//8ABGQAAAUAAAAAAARkAAADAAAAAAEGAAMAHYQDAWQBAjsAAFwmBQAAAAAAAAAA6AMAAAAAAADoAwAAAyAAAAAAAAAEZAAAAwAAAAABBgADAAxYAlgCAAAABGQAAAQBEAAAAAEzEQAAABMzMRAAATMzMxEAE0Q0QzEBNBNBMzETQTQTMRETMzMzEREzETMzESIhEiIhAREREREAARAAEQABEAAAEQAQAAAAEQEQAAAAATMRAAAAEzMxEAABMzMzEQATRDRDMQE0E0EzMRNBNBMxERMzMzMRETMRMzMRIiESIiEBEREREQAAEQEQAAABAAEQAAARAAAAARAAAAABMxEAAAATMzEQAAEzMzMRABNENEMxATQTQTMxE0E0EzEREzMzMxERMxEzMxEiIRIiIQERERERAAABEQAAAAARAAAAAAERAAABEAAAAAEzEQAAABMzMRAAATMzMxEAE0Q0QzEBNBNBMzETQTQTMRETMzMzEREzETMzESIhEiIhAREREREAEQAAARARAAAAARABEAAAAAEzEQAAABMzMRAAATMzMxEAE0Q0QzEBNBNBMzETQTQTMRETMzMzEREzETMzESIhEiIhAREREREAABAAEAAAAQABAAAAEQARAAERAAAAATMxEQAAE0Q0QRABNBNBMxARMzMzMxESIRIiIQERERERABEAAAEQARAAAAABMxEAAAATMzEQAAEzMzMRABNENEMxATQTQTMxE0E0EzEREzETMxERMTMTMxEiIiIRIQERERERAAARAAEQAAARAAEQAAARABECBwAEAFqq/wcBAAIAAwAEAAUABgAHAIEHeyJzY3JpcHQiOiIjIENoZWV6eSwgYSB3ZWRnZSBvZiBjaGVlc2UuIFRoZSBudW1iZXJzIGFyZSBzcHJpdGVzLlxuI1xuIyBXSEVOOiBhbHdheXMgaXMgd2hhdCBnb2VzIG9uIHRoZSByZXN0IG9mIHRoZSB0aW1lLiBldmVyeSwgYXRcbiMgYW5kIG9uIHByZXNzICh0aGUgYm90dG9tIGJ1dHRvbikgdGFrZSBvdmVyIHVudGlsIHRoZWlyIGVuZC5cbiMgVGhlaXIgbGluZXMgc3RhcnQgd2l0aCBhIHRpbWUgaW4gc2Vjb25kczogMC4wMCBpcyBvbiB0aGUgZG90LFxuIyAtMS4wMCBhIHNlY29uZCBiZWZvcmUgaXQuXG4jXG4jIFdIQVQ6IDUgc2hvd3Mgc3ByaXRlIDUuIHJ1biAxMDBtcyBzaG93cyB0aGUgb25lcyBpbiBydW4gKGFcbiMgbmFtZSBvZiB5b3VyIG93biwgc2VlIGJlbG93KSBpbiB0dXJuLCAxMDAgbXMgZWFjaC5cbiNcbiMgV09SRFMgdGhhdCBhcmUgYnVpbHQgaW4sIGFsbCBvZiB0aGVtIGFib3V0IG1vdmluZzpcbiMgIGhvcCA1cHggMC42cyAgICB1cCBpbiBhbiBhcmMgYW5kIGJhY2sgZG93biwgMC42IHMgaW4gYWxsXG4jICB1cCA1cHggMC4zcyAgICAgcmlzZXMsIHNsb3dlciBhbmQgc2xvd2VyLCBhbmQgc3RheXMgdGhlcmVcbiMgIGRvd24gNXB4IDAuM3MgICBmYWxscywgZmFzdGVyIGFuZCBmYXN0ZXJcbiMgIGxlZnQsIHJpZ2h0ICAgICBzbGlkZSBzaWRld2F5cywgYXQgYW4gZXZlbiBzcGVlZFxuIyAgbW92ZSAzcHggMnB4IDFzIHJpZ2h0IGFuZCB1cCBhdCBvbmNlLCBhdCBhbiBldmVuIHNwZWVkXG4jICBmbGlwICAgICAgICAgICAgbWlycm9yZWQsIHVudGlsIGZsaXAgb2ZmXG4jICBoaWRlLCBzaG93ICAgICAgb3V0IG9mIHNpZ2h0LCBhbmQgYmFja1xuIyAgY2xvY2sgLi4uICAgICAgIGhpZGUsIHNob3cgb3IgbW92ZSB0aGUgZGlnaXRzIGluc3RlYWRcbiMgIGVuZCAgICAgICAgICAgICBiYWNrIHRvIGFsd2F5c1xuIyBNb3ZlcyBvbmx5IG1vdmU6IHRoZSBzcHJpdGUgaXMgYSBsaW5lIG9mIGl0cyBvd24uXG5cbnJ1biAgID0gMSAyIDNcbnNoYWtlID0gbGVmdCAxcHggMC4wNXMsIHJpZ2h0IDJweCAwLjFzLCBsZWZ0IDFweCAwLjA1c1xuXG5hbHdheXNcbiAgcnVuIDEwMG1zXG5cbmV2ZXJ5IDEwc1xuICAtMi41MCAgNyAgICAgICAgICAgICAgICAgIyBza2lkc1xuICAtMi4wMCAgNSAgICAgICAgICAgICAgICAgIyBzdGFuZHNcbiAgLTEuMDAgIDYgICAgICAgICAgICAgICAgICMgZHVja3NcbiAgIDAuMDAgIDRcbiAgIDAuMDAgIGhvcCAyOXB4IDAuOXMgICAgICMgdGFrZXMgb2ZmIG9uIHRoZSB0ZW5cbiAgKzAuOTAgIGVuZFxuXG5ldmVyeSA2MHMgICAgICAgICAgICAgICAgICAjIGluc3RlYWQgb2YgdGhlIG9uZSBhYm92ZVxuICAtMy4wMCAgcnVuIDYwbXNcbiAgLTMuMDAgIGxlZnQgMTJweCAwLjhzICAgICMgb3V0IG9uIHRoZSBsZWZ0XG4gIC0yLjIwICByaWdodCAyNHB4ICAgICAgICAjIHJvdW5kIHRoZSBiYWNrLCB1bnNlZW5cbiAgLTIuMDAgIGxlZnQgMTJweCAwLjhzICAgICMgYW5kIGluIGZyb20gdGhlIHJpZ2h0XG4gIC0xLjIwICA2XG4gICAwLjAwICA0XG4gICAwLjAwICBob3AgMjlweCAwLjlzXG4gICswLjkwICA2XG4gICswLjkwICBjbG9jayBzaGFrZSAgICAgICAjIHdoYXQgYSB0aHVkXG4gICsxLjIwICA0XG4gICsxLjIwICBob3AgOXB4IDAuNXNcbiAgKzEuNzAgIGVuZFxuXG5vbiBwcmVzc1xuICAgMC4wMCAgNFxuICAgMC4wMCAgaG9wIDEycHggMC42c1xuICArMC42MCAgNVxuICArMS4wMCAgZW5kIiwicm90YXRlIjoyNzAsImdyb3VuZCI6MCwiaW52ZXJ0Ijp0cnVlLCJuZWdhdGl2ZSI6dHJ1ZSwic2hhZGVzIjoiZXZlbiIsImdhcCI6Mywic2NhbGUiOjAsInNwbGl0IjoiIiwiY2xvY2siOnRydWUsImNsb2NrX3NlY29uZHMiOnRydWUsImNsb2NrX2ZvbnQiOiJkYW5keSIsImNsb2NrX3RvcCI6MSwiY2xvY2tfZ2FwIjoyLCJjbG9ja194IjowfQ=="), c => c.charCodeAt(0));   // src/jumpy_default.h: a clip's header and data
+const CHEEZY = Uint8Array.from(atob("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ZSBzaWRld2F5cywgYXQgYW4gZXZlbiBzcGVlZFxuIyAgbW92ZSAzcHggMnB4IDFzIHJpZ2h0IGFuZCB1cCBhdCBvbmNlLCBhdCBhbiBldmVuIHNwZWVkXG4jICBmbGlwICAgICAgICAgICAgbWlycm9yZWQsIHVudGlsIGZsaXAgb2ZmXG4jICBoaWRlLCBzaG93ICAgICAgb3V0IG9mIHNpZ2h0LCBhbmQgYmFja1xuIyAgY2xvY2sgLi4uICAgICAgIGhpZGUsIHNob3cgb3IgbW92ZSB0aGUgZGlnaXRzIGluc3RlYWRcbiMgIGVuZCAgICAgICAgICAgICBiYWNrIHRvIGFsd2F5c1xuIyBNb3ZlcyBvbmx5IG1vdmU6IHRoZSBzcHJpdGUgaXMgYSBsaW5lIG9mIGl0cyBvd24uXG5cbnJ1biAgID0gMSAyIDNcbnNoYWtlID0gbGVmdCAxcHggMC4wNXMsIHJpZ2h0IDJweCAwLjFzLCBsZWZ0IDFweCAwLjA1c1xuXG5hbHdheXNcbiAgcnVuIDEwMG1zXG5cbmV2ZXJ5IDEwc1xuICAtMi41MCAgNyAgICAgICAgICAgICAgICAgIyBza2lkc1xuICAtMi4wMCAgNSAgICAgICAgICAgICAgICAgIyBzdGFuZHNcbiAgLTEuMDAgIDYgICAgICAgICAgICAgICAgICMgZHVja3NcbiAgIDAuMDAgIDRcbiAgIDAuMDAgIGhvcCAyOXB4IDAuOXMgICAgICMgdGFrZXMgb2ZmIG9uIHRoZSB0ZW5cbiAgKzAuOTAgIGVuZFxuXG5ldmVyeSA2MHMgICAgICAgICAgICAgICAgICAjIGluc3RlYWQgb2YgdGhlIG9uZSBhYm92ZVxuICAtMy4wMCAgcnVuIDYwbXNcbiAgLTMuMDAgIGxlZnQgMTJweCAwLjhzICAgICMgb3V0IG9uIHRoZSBsZWZ0XG4gIC0yLjIwICByaWdodCAyNHB4ICAgICAgICAjIHJvdW5kIHRoZSBiYWNrLCB1bnNlZW5cbiAgLTIuMDAgIGxlZnQgMTJweCAwLjhzICAgICMgYW5kIGluIGZyb20gdGhlIHJpZ2h0XG4gIC0xLjIwICA2XG4gICAwLjAwICA0XG4gICAwLjAwICBob3AgMjlweCAwLjlzXG4gICswLjkwICA2XG4gICswLjkwICBjbG9jayBzaGFrZSAgICAgICAjIHdoYXQgYSB0aHVkXG4gICsxLjIwICA0XG4gICsxLjIwICBob3AgOXB4IDAuNXNcbiAgKzEuNzAgIGVuZFxuXG5vbiBwcmVzc1xuICAgMC4wMCAgNFxuICAgMC4wMCAgaG9wIDEycHggMC42c1xuICArMC42MCAgNVxuICArMS4wMCAgZW5kIiwicm90YXRlIjoyNzAsImdyb3VuZCI6MCwiaW52ZXJ0Ijp0cnVlLCJuZWdhdGl2ZSI6dHJ1ZSwic2hhZGVzIjoiZXZlbiIsImdhcCI6Mywic2NhbGUiOjAsInNwbGl0IjoiIiwiY2xvY2siOnRydWUsImNsb2NrX3NlY29uZHMiOnRydWUsImNsb2NrX2ZvbnQiOiJkYW5keSIsImNsb2NrX3RvcCI6MSwiY2xvY2tfZ2FwIjoyLCJjbG9ja194IjowfQ=="), c => c.charCodeAt(0));   // src/jumpy_default.h: a clip's header and data
 function sprFresh() {
   const extra = rd16(CHEEZY, 28), src = rd16(CHEEZY, 30), end = CHEEZY.length;
   sprLoad(CHEEZY.subarray(end - src - extra, end - src), CHEEZY.subarray(end - src), "");
@@ -4507,7 +4517,7 @@ $("repoUrl").value = store.get("repoUrl", "https://pastebin.com/raw/xEwmSp0z");
 // ---------------------------------------------------------------- Live: video, camera, screen and sound, streamed
 // 16-level frames over USB while the page is open. The sources only make pictures;
 // lvTick() turns the newest one into LED levels, shows it and sends it.
-const LV_FPS = 30, LV_FW = 50, LV_QUIET = 6;   // quiet: the badge gives up after so many half seconds without a frame
+const LV_FPS = 30, LV_FW = 52, LV_QUIET = 6;   // quiet: the badge gives up after so many half seconds without a frame
 const LV_CLOSE = { file: "Close", cam: "Turn off the camera", screen: "Stop sharing", mic: "Turn off the microphone" };
 Object.assign(lv, { view: { cx: .5, cy: .5, z: 1, rot: 0 }, sending: false, f: null, sentF: null, sentAt: 0, asked: 0, misses: 0, n: 0, fps: 0, fpsAt: 0, drawn: 0, range: null, opening: 0, msg: "" });
 {

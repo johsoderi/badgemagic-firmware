@@ -57,6 +57,7 @@ static const char *menu_labels[] = {
 	"My Clocks",
 	"Demos",
 	"Games",
+	"Grayscale",
 	"BT Pairing",
 	"Security",
 	"Off"
@@ -68,6 +69,7 @@ enum {
 	MENU_IDX_CLOCKS,
 	MENU_IDX_DEMOS,
 	MENU_IDX_GAMES,
+	MENU_IDX_GREY,
 	MENU_IDX_BLE,
 	MENU_IDX_SECURITY,
 	MENU_IDX_OFF,
@@ -121,7 +123,7 @@ enum {
 
 static tmosTaskID common_taskid = INVALID_TASK_ID ;
 
-volatile uint16_t fb[LED_COLS] = {0};
+volatile uint16_t fb[LED_COLS] __attribute__((aligned(4))) = {0};
 /* The LED ISR shows fb_show, a copy of fb taken at the start of each frame.
  * Redraws clear fb and then draw into it; if the ISR caught a column pair in
  * between, the 1-2 pixels drawn so far got the whole column's current and
@@ -130,39 +132,11 @@ volatile uint16_t fb[LED_COLS] = {0};
 static volatile uint16_t fb_show[LED_COLS];
 volatile int fb_lock;
 
-/* Greyscale streaming (16 levels).
- * Each double column already owns 4 timer ticks per frame. In grey mode those
- * 4 ticks get binary-weighted lengths 1:2:4:8 (same total, so the panel still
- * refreshes at ~91 Hz) and tick p shows bit plane p of the picture:
- * fb_grey[p][col] holds bit p of every pixel in that column (bit 0 = top row).
- * A pixel of level L (0..15) is therefore lit for L/15 of its slot. */
-#define GREY_UNIT	((4 * LED_TICK) / 15)
-/* Writing R32_TMR0_CNT_END inside the ISR sets the length of the period that
- * has just started, not the next one: measured on a B1144C_240525 badge, where
- * the "next period" assumption turned a 16-step gradient into two 8-step
- * ramps (planes 0-2 got weights 2,4,8 and plane 3 got 1). */
-#ifndef GREY_CNT_END_IMMEDIATE
-#define GREY_CNT_END_IMMEDIATE 1
-#endif
-volatile uint16_t fb_grey[4][LED_COLS];
+/* The 16-level picture, as 4 bit planes: fb_grey[p][col] holds bit p of the
+ * level of every pixel in that column (bit 0 = top row). How it is lit:
+ * grey_step() in leddrv.c. */
+volatile uint16_t fb_grey[4][LED_COLS] __attribute__((aligned(4)));
 
-/* Grey mode uses all 4 ticks of a column for the 16 levels, so it can't dim
- * by shortening ticks like normal mode. Instead every stored level is mapped
- * through grey_lut[]: brightness 3 keeps 0..15, lower settings squeeze the
- * levels into 0..11, 0..7 or 0..4. A lit pixel never drops to 0. */
-uint8_t grey_lut[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
-
-void grey_lut_update(void)
-{
-	static const uint8_t top[BRIGHTNESS_LEVELS] = { 4, 7, 11, 15 };
-	int m = top[badge_cfg.led_brightness & (BRIGHTNESS_LEVELS - 1)];
-	grey_lut[0] = 0;
-	for (int l = 1; l < 16; l++) {
-		int v = (l * m + 7) / 15;
-		grey_lut[l] = v < 1 ? 1 : v;
-	}
-}
-static volatile uint16_t fb_grey_show[4][LED_COLS];
 volatile int grey_active;
 
 static inline void fb_clear(void)
@@ -172,6 +146,10 @@ static inline void fb_clear(void)
 }
 /* 0 = hold the current bank; KEY2 (bm_transition) steps/toggles. */
 volatile int mode, is_play_sequentially = 0;
+/* The menu is lit like the greys, at this level: about a sixth of the light its
+ * thin letters get from the code below, which hurt the eyes. */
+#define MENU_LEVEL	11
+static volatile uint8_t menu_ready;	/* mode is MENU while it boots, too */
 volatile int in_charging_screen;	/* boot not finished yet, BLE not started */
 volatile int streaming_enabled;
 /* see stream_sync() */
@@ -199,6 +177,7 @@ static void enter_demos_submenu(void);
 static void enter_clips_submenu(int kind);
 static void enter_text_submenu(void);
 static void enter_security_submenu();
+static void enter_grey_submenu(void);
 static void bt_pairing_bypass();
 
 __HIGH_CODE
@@ -540,26 +519,11 @@ uint8_t stream_grey(uint8_t *params, uint16_t len)
 		return -1;
 	if (len < sizeof(fb_grey))
 		return -1;
-	/* planes -> levels -> brightness-scaled levels -> planes, a column at a
-	 * time straight from the payload (no 352-byte copy on the USB ISR stack) */
-	grey_lut_update();
-	for (int c = 0; c < LED_COLS; c++) {
-		uint16_t in[4], out[4] = { 0, 0, 0, 0 };
+	for (int c = 0; c < LED_COLS; c++)
 		for (int p = 0; p < 4; p++) {
 			int i = (p * LED_COLS + c) * 2;
-			in[p] = params[i] | (params[i + 1] << 8);
+			fb_grey[p][c] = params[i] | (params[i + 1] << 8);
 		}
-		for (int y = 0; y < LED_ROWS; y++) {
-			int l = 0;
-			for (int p = 0; p < 4; p++)
-				l |= ((in[p] >> y) & 1) << p;
-			l = grey_lut[l];
-			for (int p = 0; p < 4; p++)
-				out[p] |= ((l >> p) & 1) << y;
-		}
-		for (int p = 0; p < 4; p++)
-			fb_grey[p][c] = out[p];
-	}
 	stream_grey_on = stream_seen = 1;
 	stream_quiet = 0;
 	if (stream_on)	/* else stream_sync() shows it, once the demo is off */
@@ -748,6 +712,9 @@ static void menu_select(){
         case MENU_IDX_DEMOS:
             enter_demos_submenu();
             break;
+        case MENU_IDX_GREY:
+            enter_grey_submenu();
+            break;
         case MENU_IDX_SECURITY:
             enter_security_submenu();
             break;
@@ -812,6 +779,47 @@ static void enter_security_submenu()
     btn_onLongPress(KEY2, return_to_menu);              // cancel
 #endif
     disp_security_submenu();
+}
+
+/* Grayscale submenu: how the greys are lit, see leddrv.h */
+static int grey_submenu_sel;
+
+static void disp_grey_submenu(void)
+{
+	fb_clear();
+	fb_putchar_small('>', 0, grey_submenu_sel == GREY_BETTER ? 0 : 6);
+	fb_puts_small("Better", 6, 4, 0);
+	fb_puts_small("Brighter", 8, 4, 6);
+}
+
+static void grey_submenu_nav(void)
+{
+	grey_submenu_sel ^= 1;
+	disp_grey_submenu();
+}
+
+static void grey_submenu_select(void)
+{
+	badge_cfg.grey_brighter = grey_submenu_sel;
+	cfg_writeflash_def(&badge_cfg);
+	return_to_menu();
+}
+
+static void enter_grey_submenu(void)
+{
+	stop_all_animation();
+	/* the cursor starts on the current one */
+	grey_submenu_sel = badge_cfg.grey_brighter == GREY_BRIGHTER;
+	btn_onOnePress(KEY1, grey_submenu_nav);
+	btn_onOnePress(KEY2, grey_submenu_nav);
+#if HW_KEY_COUNT == 4
+	auxbtn_onOnePress(KEY3, grey_submenu_select);
+	auxbtn_onOnePress(KEY4, return_to_menu);
+#else
+	btn_onLongPress(KEY1, grey_submenu_select);
+	btn_onLongPress(KEY2, return_to_menu);
+#endif
+	disp_grey_submenu();
 }
 
 // Games submenu: 0 = Snake, 1 = Flappy, 2 = Pong
@@ -1116,6 +1124,7 @@ void return_to_menu()
     stop_all_animation();
 
     mode = MENU;
+    menu_ready = 1;
     tmos_set_event(common_taskid, BLE_ADV_UPDATE);
     btn_onOnePress(KEY1, menu_up);
     btn_onOnePress(KEY2, menu_down);
@@ -1635,44 +1644,31 @@ void TMR0_IRQHandler(void)
 			TMR0_ClearITFlag(TMR0_3_IT_CYC_END);
 			return;
 		}
+		static uint8_t stepping;
+		int menu = mode == MENU && menu_ready && !stream_on && !grey_active;
+		if (grey_active || menu) {
+			/* first, so a step that takes too long only comes late */
+			TMR0_ClearITFlag(TMR0_3_IT_CYC_END);
+			/* xorshift16: the radio-friendly jitter, on the dark step */
+			lfsr ^= lfsr << 7;
+			lfsr ^= lfsr >> 9;
+			lfsr ^= lfsr << 8;
+			grey_step(menu ? &fb : fb_grey, menu ? MENU_LEVEL : 0,
+					badge_cfg.led_brightness,
+					!menu && badge_cfg.grey_brighter == GREY_BRIGHTER, !stepping,
+					(int)(lfsr & 255) - 128);
+			stepping = 1;
+			return;
+		}
+		if (stepping) {
+			leds_releaseall();
+			stepping = 0;
+			i = -1;
+		}
 		i++;
 		if ((i >> 1) >= LED_COLS)	/* 22 double columns x 4 ticks */
 			i = 0;
 		state = i&3;
-
-		if (grey_active) {
-			int dcol = i >> 2;
-			int next;
-			uint32_t period;
-
-			led_write2dcol(dcol, fb_grey_show[state][dcol * 2],
-					fb_grey_show[state][dcol * 2 + 1]);
-
-			/* Take the next frame during the longest tick of the last
-			 * column, so the copy never eats into a short tick. */
-			if (state == 3 && dcol == LED_COLS / 2 - 1)
-				for (int p = 0; p < 4; p++)
-					for (int c = 0; c < LED_COLS; c++)
-						fb_grey_show[p][c] = fb_grey[p][c];
-
-#if GREY_CNT_END_IMMEDIATE
-			next = state;
-#else
-			next = (state + 1) & 3;
-#endif
-			period = GREY_UNIT << next;
-			if (next == 3) {
-				/* keep the radio-friendly jitter, on the long tick only */
-				lfsr ^= lfsr << 7;
-				lfsr ^= lfsr >> 9;
-				lfsr ^= lfsr << 8;
-				period += lfsr % (2 * LED_TICK_DITHER + 1);
-				period -= LED_TICK_DITHER;
-			}
-			R32_TMR0_CNT_END = period;
-			TMR0_ClearITFlag(TMR0_3_IT_CYC_END);
-			return;
-		}
 
 		if (state == 0) {
 			if (i == 0) {

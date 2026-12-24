@@ -3,6 +3,6 @@
 
 #include <stdint.h>
 
-extern uint8_t font5x7[][6]; // Font 5x7
+extern const uint8_t font5x7[][6]; // Font 5x7
 
 #endif /* __FONT_H__ */

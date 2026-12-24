@@ -47,7 +47,8 @@ void cfg_fallback()
 	// memcpy(badge_cfg.ble_devname, "LSLED\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 20);
 
 	badge_cfg.led_brightness = 0;
-	badge_cfg.led_scan_freq = 2000;
+	badge_cfg.grey_brighter = GREY_BETTER;
+	badge_cfg.unused = 0;
 
 	badge_cfg.splash_speedT = 0; // ms, 0 = no startup animation
 

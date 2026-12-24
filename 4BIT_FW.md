@@ -8,7 +8,10 @@ patches. On top of that:
 - **USB works on macOS.** Descriptor replies were longer than the host asked
   for, which macOS rejects (babble error, enumeration fails).
 - **16 grey levels** per pixel, for streaming and on the badge, at the same
-  ~91 Hz refresh. The brightness setting scales grey levels too.
+  ~91 Hz refresh, in even steps for the eye, from 1 % of full light and up. A
+  grey looks the same however many LEDs are lit (or, with Grayscale on
+  Brighter, thin shapes get more light), and every brightness setting
+  keeps all 16.
 - **Text styles**: the stored messages shown in nine animated styles.
 - **Demos**: visuals that run on the badge.
 - **My Clips**: 192 KB for clips you upload yourself, made from a video, a GIF
@@ -33,7 +36,8 @@ a browser.
 
 ## Menu
 
-The menu uses a 3x5 font, proportional, in title case.
+The menu uses a 3x5 font, proportional, in title case. It is dimmer than what
+you pick from it (`MENU_LEVEL` in `src/main.c`), and follows the brightness.
 
 | Entry | What's in it |
 |---|---|
@@ -43,6 +47,7 @@ The menu uses a 3x5 font, proportional, in title case.
 | My Clocks | clocks with a character in front: the built-in Cheezy, then yours |
 | Demos | Mandel, Fire, Starfield, Lissajous, Life, Matrix, Lava Lamp |
 | Games | as before |
+| Grayscale | Better: a grey looks the same however many LEDs are lit. Brighter: thin shapes get up to 1.7 times the light, so greys are less even. For everything with greys, and kept |
 | BT Pairing | as before |
 | Security | as before |
 | Off | switches the badge off |
@@ -542,9 +547,10 @@ render the same pixels.
 | `03` + 44 x uint16le | 1-bit frame, one word per column, bit 0 = top row |
 | `09` + 4 x 44 x uint16le | 16-level frame as 4 bit planes, plane 0 (weight 1) first |
 
-A pixel of level L is lit for L/15 of its time slot. That's linear in light,
-not in perceived brightness, so map pictures through a gamma of about 2.2:
-the visible steps are mostly at the bottom (0, 1, 2, 4, 8, 15).
+From v52, the levels are even steps for the eye: level L gives about
+(L/15)^2.2 of full light, so a picture's ordinary (sRGB) grey, 0-255, is just
+divided by 17. Before, level L gave L/15 of full light, so clips and clocks made
+for older firmware look too dark: make them again.
 
 Misc commands added on this branch:
 
@@ -557,6 +563,7 @@ Misc commands added on this branch:
 | 15 | the texts: step 0 begin (len), 1 data (up to 128 bytes), 2 end (CRC-32), 3 read (off, n), 4 info, 5 clear; the content is badgetool's format (`texts_blob` in `tools/badgetool.py`) |
 | 16 | read the overlay back: `off u8, n u8`, replies `OVL`, status, length, then the blob's bytes from 8 |
 | 17 | the overlay's texts: the same steps as 15 (`ovtexts_blob` in `tools/badgetool.py`) |
+| 19 | the greys: 0 better, 1 brighter (v53) |
 
 Clip format, per frame, pixels row-major (y * 44 + x), relative to the
 previous frame (the first relative to black): `0x00-0x7F` = byte + 1 pixels

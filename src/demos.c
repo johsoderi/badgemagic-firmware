@@ -1,8 +1,8 @@
 /* Grey-level demos for the 11x44 badge.
  *
  * One runner, many effects. Each effect draws perceived brightness (0..255)
- * into acc[][]; the runner turns that into the badge's 16 linear on-time
- * levels with the perc[] table and hands the bit planes to the LED driver.
+ * into acc[][]; the runner turns that into the badge's 16 levels, which are
+ * even steps for the eye, and hands the bit planes to the LED driver.
  * Every demo loops until any button is pressed.
  */
 #include "demos.h"
@@ -343,7 +343,7 @@ static int msg_tempo(bm_t *bm)
 #define cov	((uint8_t (*)[W])((uint8_t *)vis_mem + H * W))
 #define TFX_STATE ((uint8_t *)vis_mem + 2 * H * W)
 
-/* linear coverage -> perceived brightness (gamma 2: close to the LEDs' 2.2) */
+/* linear coverage -> perceived brightness (gamma 2: close to the levels' 2.2) */
 static uint8_t cov_to_perc(int c)
 {
 	uint32_t v = (uint32_t)c * 255, r = 0;
@@ -1357,7 +1357,7 @@ static void render(void)
 	uint8_t col[H];
 	for (int x = 0; x < W; x++) {
 		for (int y = 0; y < H; y++)
-			col[y] = perc[acc[y][x]];
+			col[y] = (acc[y][x] * 15 + 127) / 255;
 		vis_put_column(x, col, H);
 	}
 	grey_active = 1;
@@ -1368,7 +1368,6 @@ static void demos_exit(void);
 static uint16_t demos_task(tmosTaskID id, uint16_t events)
 {
 	if (events & EVT_FRAME) {
-		grey_lut_update();	/* follow the brightness setting */
 		overlay_tick();
 		demos[cur].frame();
 		if (cur == DEMO_VIDEO && vid_gone) {
@@ -1691,7 +1690,6 @@ void demos_start(int which)
 	auxbtn_onOnePress(KEY4, demos_exit);
 #endif
 
-	grey_lut_update();
 	demos[cur].frame();
 	if (!demos[cur].own_output)
 		render();

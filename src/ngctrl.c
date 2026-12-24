@@ -242,7 +242,8 @@ extern volatile int in_charging_screen;
  * 30 year u16  32 mon  33 day  34 hour  35 min  36 sec
  * 37 batt raw u16  39 batt mV u16  41 charging  42 mode
  * 43 flags: bit0 streaming, bit1 still on the boot charging screen,
- *    bits 2-4 what mode 4 is showing: SHOWS_* in demos.h (0 = before v48)
+ *    bits 2-4 what mode 4 is showing: SHOWS_* in demos.h (0 = before v48),
+ *    bit 5 the greys: 0 better, 1 brighter (v53)
  * 44 VERSION, NUL padded (truncated to 18 chars)
  * 62 the board, see bootloader.h (new in v3)
  * 63 charging screen seconds (new in v2; v1 allowed 20 version chars, but
@@ -269,7 +270,8 @@ static uint8_t cfg_status(uint8_t *val, uint16_t len)
 	r[41] = charging_status();
 	r[42] = mode;
 	r[43] = (streaming_enabled ? 1 : 0) | (in_charging_screen ? 2 : 0)
-	        | (mode == 4 ? (demos_shows ? demos_shows : SHOWS_GAME) << 2 : 0);
+	        | (mode == 4 ? (demos_shows ? demos_shows : SHOWS_GAME) << 2 : 0)
+	        | (badge_cfg.grey_brighter == GREY_BRIGHTER ? 32 : 0);
 	const char *v = VERSION;
 	for (int i = 0; i < 18 && v[i]; i++)
 		r[44 + i] = v[i];
@@ -408,6 +410,14 @@ static uint8_t bootloader_cmd(uint8_t *val, uint16_t len)
 	return 0;
 }
 
+/* 19 n: the greys, GREY_BETTER or GREY_BRIGHTER. Save to keep. No reply. */
+static uint8_t cfg_grey(uint8_t *val, uint16_t len)
+{
+	if (len < 1 || val[0] > GREY_BRIGHTER) return -2;
+	badge_cfg.grey_brighter = val[0];
+	return 0;
+}
+
 uint8_t misc(uint8_t *val, uint16_t len)
 {
 	PRINT(__func__);
@@ -434,6 +444,7 @@ uint8_t misc(uint8_t *val, uint16_t len)
 		overlay_read_cmd,	/* 16: read the overlay back (main.c) */
 		ovtexts_cmd,	/* 17: the texts it was made from */
 		bootloader_cmd,	/* 18: into the chip's bootloader, for an update */
+		cfg_grey,	/* 19 */
 	};
 
 	uint8_t fn = val[0];
