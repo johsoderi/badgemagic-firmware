@@ -258,8 +258,12 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
     <div id="clipsView">
     <div class="row" style="margin-bottom:8px">
       <h2 class="grow" style="margin:0">My Clips <span class="hint" style="text-transform:none;letter-spacing:0">videos and GIFs</span></h2>
+      <span class="why" id="clipImpWhy"></span>
+      <button id="btnClipImp" title="clip files (.h), as Export and badgetool make them">Import from file</button>
+      <input type="file" id="clipImpFile" accept=".h" multiple hidden>
       <button id="btnClipNew" class="primary">New clip</button>
     </div>
+    <div class="why" id="clipImpMsg" style="margin-bottom:8px" hidden></div>
     <canvas id="clipShow" class="ledShow" hidden></canvas>
     <div class="hint" id="clipShowHint"></div>
     <div class="cliprow"><span class="hint grow" id="libState" style="margin:0"></span><button id="btnLibRead" title="read the list of clips from the badge again">Read</button></div>
@@ -307,8 +311,12 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
     <div id="clocksView">
     <div class="row" style="margin-bottom:8px">
       <h2 class="grow" style="margin:0">My Clocks <span class="hint" style="text-transform:none;letter-spacing:0">a character in front of the time</span></h2>
+      <span class="why" id="clockImpWhy"></span>
+      <button id="btnClockImp" title="clock files (.h), as Export and badgetool make them">Import from file</button>
+      <input type="file" id="clockImpFile" accept=".h" multiple hidden>
       <button id="btnClockNew" class="primary">New clock</button>
     </div>
+    <div class="why" id="clockImpMsg" style="margin-bottom:8px" hidden></div>
     <canvas id="clockShow" class="ledShow" hidden></canvas>
     <div class="hint" id="clockShowHint"></div>
     <div class="cliprow"><span class="hint grow" id="clockState" style="margin:0"></span><button id="btnClockRead" title="read the list of clocks from the badge again">Read</button></div>
@@ -3620,6 +3628,12 @@ function refreshUploads() {
       why.textContent = w || replaces(spr ? sprNameNow() : clipNameNow(), kind);
     }
   }
+  for (const kind of [KIND_CLIP, KIND_CLOCK]) {
+    const id = impBtn(kind), b = $(id), mine = uploading?.btn === id, off = impWhy(kind), text = mine ? `Uploading ${uploading.pct} %` : "Import from file";
+    b.disabled = !!off || mine; b.classList.toggle("busy", mine);
+    if (b.textContent !== text) b.textContent = text;
+    $(kind === KIND_CLOCK ? "clockImpWhy" : "clipImpWhy").textContent = off;
+  }
   repoButtons();
 }
 setInterval(refreshUploads, 250);   // whatever changed, the buttons catch up within a moment
@@ -3659,6 +3673,37 @@ $("btnClipNew").onclick = () => {
   }
   editOpen(KIND_CLIP, "New clip"); refreshUploads();
 };
+// clip and clock files, straight to the badge as they are
+const impBtn = kind => kind === KIND_CLOCK ? "btnClockImp" : "btnClipImp";
+function impWhy(kind) {
+  if (uploading) return uploading.btn === impBtn(kind) ? "" : "another upload is running";
+  if (!link || !custom || lv.on) return uploadWhy(impBtn(kind));
+  return kind === KIND_CLOCK && lib && !lib.space ? "clocks need firmware v41" : "";
+}
+async function clipImport(l, file, kind) {
+  if (uploading) throw new Error("another upload is running");
+  if (file.size > REPO_BYTES) throw new Error(`too big to be a ${CLIP_TYPES[kind]} file`);
+  const c = clipFileParse(await file.text());
+  if (c.kind !== kind) throw new Error(kind === KIND_CLOCK ? "it's a clip, not a clock" : "it's a clock, not a clip");
+  if (c.script && !scriptsOk()) throw new Error(NO_SCRIPTS);
+  if (kind === KIND_CLOCK && lib && lib.clocks.some(k => !k.id && k.name === c.name)) throw new Error(`"${c.name}" is the built-in one's name: change the menu name in the file`);
+  const why = noRoom(c.data.length, c.name, kind), old = libOld(c.name, kind);
+  if (why) throw new Error(why);
+  if (old && !confirm(`Replace "${old.name}" on the badge with the one in ${file.name}?`)) return;
+  const n = await uploadClip(impBtn(kind), l, c);
+  log(`${CLIP_TYPES[kind]} "${c.name}" uploaded (${n} bytes): ${clipWhere(kind)}`, kind === KIND_CLOCK ? "clocks" : "clips");
+}
+for (const [kind, a] of [[KIND_CLIP, "clip"], [KIND_CLOCK, "clock"]]) {
+  $(impBtn(kind)).onclick = () => $(a + "ImpFile").click();
+  $(a + "ImpFile").onchange = async e => {
+    const files = [...e.target.files], bad = [], msg = $(a + "ImpMsg"); e.target.value = "";
+    msg.hidden = true;
+    for (const f of files) {
+      try { await run("import", l => clipImport(l, f, kind)); } catch (x) { bad.push(`${f.name}: ${x.message}`); }
+    }
+    msg.textContent = bad.length ? `Not imported: ${bad.join("; ")}.` : ""; msg.style.color = "var(--accent)"; msg.hidden = !bad.length;
+  };
+}
 $("btnClipBack").onclick = () => editClose(KIND_CLIP);
 clipDraw(null);
 

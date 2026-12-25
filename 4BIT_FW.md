@@ -573,11 +573,12 @@ toolkit's web panel (`web/panel.src.html`), extended for this branch:
   click on a sprite puts its number in, a mistake is told with its line. The
   preview runs like the badge, and jumps to any time or event, slower if you like
 - My Clips: what's on the badge, playing as it does there (the first one, or
-  the one you click), with sizes and free space, **New clip**, export, remove,
+  the one you click), with sizes and free space, **New clip**, **Import from
+  file** (one or more `.h` clip files, as Export and badgetool make them), export, remove,
   change the name (the badge needs room for a second copy while it does), and
   edit the script of clips made from sprites
 - clips and clocks from a [content repo](#content-repos)
-- My Clocks: the same for the clocks. **New clock** opens the script editor with
+- My Clocks: the same for the clocks, **Import from file** too. **New clock** opens the script editor with
   the built-in one to start from
 - **Live** (firmware v50, over USB): a video or GIF, the camera, a screen or window, or
   bars that follow the microphone, on the badge as it happens. Framed like a clip,
