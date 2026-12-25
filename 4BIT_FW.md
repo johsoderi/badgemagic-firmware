@@ -142,8 +142,8 @@ read it back as text. One sent before firmware v40 comes back as pictures.
 Shown first at boot, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off; 5 s before v62). Since v61 also
 on battery and with a full battery, where it used to go after half a second.
-It shows the battery, its voltage and the firmware's version (`FW:4b065` is
-v65). The battery pulses while charging, and shows full from 4.17 V. A button skips it, but not the
+It shows the battery, its voltage and the firmware's version (`FW:4b066` is
+v66). The battery pulses while charging, and shows full from 4.17 V. A button skips it, but not the
 press that switched the badge on.
 
 ## The first messages
