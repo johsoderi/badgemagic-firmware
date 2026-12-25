@@ -54,6 +54,8 @@ typedef struct {
 	uint8_t crc;
 } __attribute__((packed)) badge_cfg_t;
 
+#define CHARGING_SCREEN_DEFAULT  (2)    // seconds
+
 /* 15-30 ms, no latency, 4 s timeout: what the fastble builds used */
 #define BLE_CONN_MIN_DEFAULT     (12)
 #define BLE_CONN_MAX_DEFAULT     (24)

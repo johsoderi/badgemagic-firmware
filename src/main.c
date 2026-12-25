@@ -1256,19 +1256,92 @@ static int wait_or_key(int ms, int *up)
 	return 0;
 }
 
-/* Battery voltage on top, raw ADC below, right of the battery icon:
- * two lines of the 3x5 font fill the 11 rows exactly. */
-static void disp_batt_numbers(int raw)
+/* The characters the charging screen needs in the 4x6 font (X11 misc-fixed,
+ * FONT_4X6 in badgetool.py): width, then columns, bit y = row y. None goes
+ * below the line, so two lines and a gap are just the 11 rows. */
+static const struct { char c; uint8_t w, col[3]; } batt_font[] = {
+	{ '0', 3, { 0x0e, 0x15, 0x0e } },
+	{ '1', 3, { 0x12, 0x1f, 0x10 } },
+	{ '2', 3, { 0x12, 0x19, 0x16 } },
+	{ '3', 3, { 0x11, 0x15, 0x0b } },
+	{ '4', 3, { 0x07, 0x04, 0x1f } },
+	{ '5', 3, { 0x17, 0x15, 0x09 } },
+	{ '6', 3, { 0x0e, 0x15, 0x09 } },
+	{ '7', 3, { 0x19, 0x05, 0x03 } },
+	{ '8', 3, { 0x1a, 0x15, 0x0b } },
+	{ '9', 3, { 0x12, 0x15, 0x0e } },
+	{ '.', 1, { 0x10, 0x00, 0x00 } },
+	{ ':', 1, { 0x12, 0x00, 0x00 } },
+	{ 'F', 3, { 0x1f, 0x05, 0x01 } },
+	{ 'V', 3, { 0x0f, 0x18, 0x0f } },
+	{ 'W', 3, { 0x1f, 0x0c, 0x1f } },
+	{ 'b', 3, { 0x1f, 0x12, 0x0c } },
+};
+
+static void batt_puts(const char *s, int col, int row)
+{
+	for (; *s; s++) {
+		for (unsigned k = 0; k < sizeof(batt_font) / sizeof(batt_font[0]); k++) {
+			if (batt_font[k].c != *s)
+				continue;
+			for (int i = 0; i < batt_font[k].w && col < LED_COLS; i++)
+				fb[col++] |= batt_font[k].col[i] << row;
+			col++;
+			break;
+		}
+	}
+}
+
+/* Right of the battery icon: its voltage on top, the firmware's version
+ * below: 29 columns, just what's left with an empty one after the icon. */
+static void disp_batt_text(int raw)
 {
 	int mv = batt_raw2mv(raw);
 	char v[6] = { '0' + (mv / 1000) % 10, '.', '0' + (mv / 100) % 10,
 	              '0' + (mv / 10) % 10, 'V', 0 };
-	char r[5] = { '0' + (raw / 1000) % 10, '0' + (raw / 100) % 10,
-	              '0' + (raw / 10) % 10, '0' + raw % 10, 0 };
-	for (int c = 17; c < LED_COLS; c++)
+	char f[] = { 'F', 'W', ':', '4', 'b', '0' + FW_BUILD / 100 % 10,
+	             '0' + FW_BUILD / 10 % 10, '0' + FW_BUILD % 10, 0 };
+	for (int c = 14; c < LED_COLS; c++)
 		fb[c] = 0;
-	fb_puts_small(v, 5, 18, 0);
-	fb_puts_small(r, 4, 18, 6);
+	batt_puts(v, 15, 0);
+	batt_puts(f, 15, 6);
+}
+
+/* What's in fb in grey levels, all lit but the inside of the battery (the
+ * icon is at column 1, row 2) */
+#define BATT_PULSE_MS 2000
+static void batt_show(int inside)
+{
+	for (int x = 0; x < LED_COLS; x++) {
+		uint8_t lv[LED_ROWS];
+		for (int y = 0; y < LED_ROWS; y++)
+			lv[y] = !(fb[x] >> y & 1) ? 0
+				: x >= 2 && x <= 11 && y >= 3 && y <= 7 ? inside : 15;
+		vis_put_column(x, lv, LED_ROWS);
+	}
+	grey_active = 1;
+}
+
+/* What the battery symbol shows. A full battery reads 4.18 to 4.20 V, so
+ * full starts just below that, and readings within BATT_WOBBLE_MV of the one
+ * shown don't count: the bars don't jump back and forth. */
+#define BATT_FULL_MV 4170
+#define BATT_WOBBLE_MV 30
+static int batt_symbol_percent(int raw, int *shown)
+{
+	int d = batt_raw2mv(raw) - batt_raw2mv(*shown);
+	if (*shown < 0 || d >= BATT_WOBBLE_MV || d <= -BATT_WOBBLE_MV)
+		*shown = raw;
+	return batt_raw2mv(*shown) >= BATT_FULL_MV ? 100 : batt_raw2percent(*shown);
+}
+
+/* 15 down to 1 and back, slower at both ends */
+static int batt_pulse(uint32_t ms)
+{
+	int t = (int)(ms % BATT_PULSE_MS) * 512 / BATT_PULSE_MS - 256;
+	if (t < 0)
+		t = -t;
+	return 1 + ((t * t * (768 - 2 * t) >> 16) * 14 + 128) / 256;
 }
 
 /* The boot charging screen holds up everything after it, BLE included, so
@@ -1278,26 +1351,33 @@ static void disp_batt_numbers(int raw)
 #define CHARGING_SCREEN_UNTIL_KEY 255
 static void disp_charging()
 {
-	int blink = 0, up = 0;
-	int ms = badge_cfg.charging_screen_s * 1000, left;
-	uint32_t t0 = uptime_ms();
+	int up = 0, charging = 0, shown = -1;
+	int ms = badge_cfg.charging_screen_s * 1000;
+	uint32_t t0 = uptime_ms(), t, read = 0;
 	int forever = badge_cfg.charging_screen_s == CHARGING_SCREEN_UNTIL_KEY;
 	if (ms == 0)
 		return;
 	/* As long on battery, or with a full one, as while charging: only the
-	 * icon blinks or not. (It used to leave after 0.5 s then.) */
-	while ((left = forever ? 500 : ms - (int)(uptime_ms() - t0)) > 0) {
-		int raw = batt_raw();
-		int percent = batt_raw2percent(raw);
-
-		blink = charging_status() ? !blink : 0;
-		disp_bat_stt(blink ? 0 : percent, 2, 2);
-		/* replaces the FOSSASIA animation + version string */
-		disp_batt_numbers(raw);
-		fb_lock = 0;	/* not in the main loop yet */
-		if (wait_or_key(left < 500 ? left : 500, &up))
-			return;
+	 * battery pulses or not. (It used to leave after 0.5 s then.) */
+	while ((t = uptime_ms() - t0) < (uint32_t)ms || forever) {
+		if (!read || t - read >= 500) {
+			int raw = batt_raw();
+			int percent = batt_symbol_percent(raw, &shown);
+			read = t ? t : 1;
+			charging = charging_status();
+			if (charging && percent >= 0 && percent < 10)
+				percent = 10;	/* one bar, to have one to pulse */
+			disp_bat_stt(percent, 1, 2);
+			/* replaces the FOSSASIA animation + version string */
+			disp_batt_text(raw);
+		}
+		batt_show(charging ? batt_pulse(t) : 15);
+		if (wait_or_key(20, &up))
+			break;
 	}
+	fb_clear();
+	fb_lock = 0;	/* not in the main loop yet */
+	grey_active = 0;
 }
 
 static void low_batt_off()

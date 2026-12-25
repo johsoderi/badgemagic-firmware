@@ -60,7 +60,7 @@ void cfg_fallback()
 
 	badge_cfg.reset_rx = FALSE;
 	badge_cfg.ble_security = 0;  // insecure by default
-	badge_cfg.charging_screen_s = 5;
+	badge_cfg.charging_screen_s = CHARGING_SCREEN_DEFAULT;
 	badge_cfg.ble_passkey = BLE_PASSKEY_DEFAULT;
 	cfg_ble_link_defaults(&badge_cfg.ble_link);
 }
@@ -175,7 +175,7 @@ static int cfg_read_old(badge_cfg_t *cfg, int size)
 	int have = size - 1;	/* without its CRC */
 	memcpy(cfg, cfg_buf, have);
 	if (have <= offsetof(badge_cfg_t, charging_screen_s))
-		cfg->charging_screen_s = 5;
+		cfg->charging_screen_s = CHARGING_SCREEN_DEFAULT;
 	if (have <= offsetof(badge_cfg_t, ble_passkey))
 		cfg->ble_passkey = BLE_PASSKEY_DEFAULT;
 	if (have <= offsetof(badge_cfg_t, ble_link))

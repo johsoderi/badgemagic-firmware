@@ -140,10 +140,11 @@ read it back as text. One sent before firmware v40 comes back as pictures.
 ## The charging screen
 
 Shown first at boot, for as long as it's set to in the web app or with
-`badgetool.py charging-screen` (5 s unless changed, 0 = off). Since v61 also
+`badgetool.py charging-screen` (2 s unless changed, 0 = off; 5 s before v62). Since v61 also
 on battery and with a full battery, where it used to go after half a second.
-The battery icon blinks while charging. A button skips it, but not the press
-that switched the badge on.
+It shows the battery, its voltage and the firmware's version (`FW:4b065` is
+v65). The battery pulses while charging, and shows full from 4.17 V. A button skips it, but not the
+press that switched the badge on.
 
 ## The first messages
 
