@@ -21,7 +21,11 @@ patches. On top of that:
   with Cheezy, a wedge of cheese; add more with your own sprites and script.
 - **Live**: a video, your camera, your screen or sound, streamed from the web app
   over USB.
-- **Overlay**: your own text or a live clock drawn over the demos and clips.
+- **Playlist**: clips and clocks taking turns by themselves.
+- **Overlay**: your own text or a live clock drawn over the demos, clips and
+  clocks.
+- **Backup**: everything on the badge in one file, and back.
+- **Updates from the browser**, without opening the badge.
 - **A clock that keeps time**: crystal-accurate while the badge is on, and
   corrected for the time it was off.
 - **The same buttons everywhere**, and the badge boots into the mode it was
@@ -47,11 +51,11 @@ you pick from it (`MENU_LEVEL` in `src/main.c`), and follows the brightness.
 | My Clocks | clocks with a character in front: the built-in Cheezy, then yours |
 | Playlist | clips and clocks taking turns by themselves, see [below](#playlist) |
 | Demos | Mandel, Fire, Starfield, Lissajous, Life, Matrix, Lava Lamp |
-| Games | as before |
+| Games | Snake, Flappy, Pong |
 | Grayscale | Better: a grey looks the same however many LEDs are lit. Brighter: thin shapes get up to 1.7 times the light, so greys are less even. For everything with greys, and kept |
-| BT Pairing | as before |
+| BT Pairing | makes the badge visible over Bluetooth. With Security on it shows the PIN, and holding the top button lets the next device in without it |
 | USB-Send | sends a clip or your own clock to another badge over a USB cable; the other one needs v42 or newer for clips, v49 for clocks (experimental: tested on two emulated badges, not yet on two real ones) |
-| Security | as before |
+| Security | on: Bluetooth devices have to pair with a 6-digit PIN, see [src/BLEsecurity.md](src/BLEsecurity.md) |
 | Off | switches the badge off |
 
 The toolkit's Clock Mode, with its stopwatch, is left out.
@@ -80,15 +84,26 @@ The toolkit's Clock Mode, with its stopwatch, is left out.
 
 ### Buttons
 
-The same in Classic, every text style, every demo and every clip:
+The same in Classic, every text style, demo, clip and clock, and the playlist
+(the games have their own):
 
 | | short press | hold |
 |---|---|---|
 | top button (away from USB) | back to the menu | brightness (4 levels) |
-| bottom button (next to USB) | next message; in demos and clips: overlay on/off; in a clock with an `on press`: that | switch off |
+| bottom button (next to USB) | next message; in the playlist: the next one; in demos, clips and clocks: overlay on/off; in a clock with an `on press`: that | switch off |
+
+In the menu:
+
+| | short press | hold |
+|---|---|---|
+| top button | up | open the line with the square |
+| bottom button | down | back to the main menu |
+
+Holding both for a second switches the badge off from anywhere, games too. The
+top button switches it on again.
 
 Presses made during boot are dropped. The badge remembers the mode it was in
-(a text style, a demo, a clip) and boots straight back into it.
+(a text style, a demo, a clip, a clock, the playlist) and boots straight back into it.
 
 ## Clock
 
@@ -416,7 +431,9 @@ any badge:
     python badgetool.py clip waves.h              # a clock goes to My Clocks
 
 In the web app, **Export** saves the file and **Copy** copies its text, to paste
-into Pastebin, say.
+into Pastebin, say. **Import from file** in My Clips and My Clocks puts such
+files on the badge, several at once if you like, and asks before replacing one
+with the same name.
 
 `tools/mkclip.py` makes one from a video:
 
@@ -490,7 +507,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v46`: the web app shows it on
+The badge reports its version as `4bit-fw v67`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge. Builds before v44 all say
 `v0.1-toolkit-1.7.1`, the upstream version and the toolkit release this
@@ -546,8 +563,10 @@ button.
 `tools/badgetool.py` comes from
 [Timon-sys/badgemagic-toolkit](https://github.com/Timon-sys/badgemagic-toolkit)
 (Apache-2.0), extended for this branch: the text fonts, `overlay`, `clip`,
-`sprite`, `clock`, `read`, setting the time to the millisecond, and the clock sync on
-every command (`--no-clock-sync` skips it).
+`sprite`, `clock`, `playlist`, `read`, `backup`, `restore`, `grayscale`,
+`bootloader`, setting the time to the millisecond, and the clock sync on every
+command (`--no-clock-sync` skips it). `--help` lists every command, and
+`COMMAND --help` its options.
 
     pip install hidapi pillow          # and ffmpeg on PATH for clip
     python tools/badgetool.py text "Hello" --font dandy --speed 6
@@ -574,12 +593,12 @@ toolkit's web panel (`web/panel.src.html`), extended for this branch:
   preview runs like the badge, and jumps to any time or event, slower if you like
 - My Clips: what's on the badge, playing as it does there (the first one, or
   the one you click), with sizes and free space, **New clip**, **Import from
-  file** (one or more `.h` clip files, as Export and badgetool make them), export, remove,
-  change the name (the badge needs room for a second copy while it does), and
+  file** (one or more [`.h` clip files](#clip-files)), export, remove, change the
+  name (the badge needs room for a second copy while it does), and
   edit the script of clips made from sprites
 - clips and clocks from a [content repo](#content-repos)
-- My Clocks: the same for the clocks, **Import from file** too. **New clock** opens the script editor with
-  the built-in one to start from
+- My Clocks: the same for the clocks, **Import from file** too. **New clock**
+  opens the script editor with the built-in one to start from
 - **Live** (firmware v50, over USB): a video or GIF, the camera, a screen or window, or
   bars that follow the microphone, on the badge as it happens. Framed like a clip,
   and everything can be changed while it's on. It goes on when another tab or window is in front.
@@ -619,13 +638,19 @@ Misc commands added on this branch:
 |---|---|
 | time | as before, plus optional milliseconds (uint16le at payload byte 7) |
 | 12 | overlay: `every_s n_items`, then per item `x y flags w h n_segs` (x, y int8; flags bit 0 = outline) and its segments (`type x y`; type 0: pixel columns, type 1: the live clock) |
-| 13 | the clips: step 0 begin (len, frames, ms, name, extra length, settings length, kind), 1 data (up to 128 bytes), 2 end (CRC-32), 3 delete (id), 4 info (nth), 5 space, 6 tidy up, 7 read (id, offset, n); details in `src/userclip.c` |
+| 13 | the clips: step 0 begin (len, frames, ms, name, extra length, settings length, kind), 1 data (offset, up to 128 bytes, a multiple of 4), 2 end (CRC-32), 3 delete (id), 4 info (nth; 0x80 + nth for the clocks), 5 space, 6 tidy up, 7 read (id, offset, n); details in `src/userclip.c` |
 | 14 | read the messages: `off u16, n u8` (up to 56), replies the stored bytes (the legacy `wang` header, then the bitmaps) |
 | 15 | the texts: step 0 begin (len), 1 data (up to 128 bytes), 2 end (CRC-32), 3 read (off, n), 4 info, 5 clear; the content is badgetool's format (`texts_blob` in `tools/badgetool.py`) |
 | 16 | read the overlay back: `off u8, n u8`, replies `OVL`, status, length, then the blob's bytes from 8 |
 | 17 | the overlay's texts: the same steps as 15 (`ovtexts_blob` in `tools/badgetool.py`) |
+| 18 | `GO`: restart into the chip's bootloader, for an update; USB only, no reply (v46) |
 | 19 | the greys: 0 better, 1 brighter (v53) |
 | 20 | the playlist: step 0 read, 1 set (seconds u16, n, n clip ids), 2 play; details in `src/playlist.c` (v67) |
+
+A command longer than 60 bytes takes several USB packets, and one from another
+tab or program in between ruins it. So the web app and badgetool send clips and
+texts over USB in pieces of 52 bytes, which fit in one packet with their
+command. What the status reply (misc 4) holds is listed in `src/ngctrl.c`.
 
 Clip format, per frame, pixels row-major (y * 44 + x), relative to the
 previous frame (the first relative to black): `0x00-0x7F` = byte + 1 pixels

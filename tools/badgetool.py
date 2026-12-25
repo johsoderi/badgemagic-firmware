@@ -1,5 +1,6 @@
 # badgetool.py: from https://github.com/Timon-sys/badgemagic-toolkit (Apache-2.0),
-# changed for the 4bit-fw branch: fonts, overlay, clip, sprite, clock, read, clock sync.
+# changed for the 4bit-fw branch: fonts, overlay, clip, sprite, clock, playlist,
+# read, backup, restore, grayscale, bootloader, clock sync.
 """badgetool - one tool for CH582 / LS32 LED name badges.
 
 Run without arguments for an interactive menu, or use a command:
@@ -13,7 +14,7 @@ Run without arguments for an interactive menu, or use a command:
   python badgetool.py ble on|off                always-on Bluetooth (reboots)
   python badgetool.py name "My Badge"           Bluetooth name, max 20 chars (reboots)
   python badgetool.py splash on|off             startup animation
-  python badgetool.py charging-screen 0-60      seconds it shows at boot, 0 = boot straight to the slots
+  python badgetool.py charging-screen 0-60      seconds it shows at boot, 0 = none; 'button' = until a press
   python badgetool.py security on|off           on = Bluetooth devices must pair with the PIN (USB only)
   python badgetool.py pin [123456|random]       show / set the pairing PIN (USB only)
   python badgetool.py bootloader                restart into the bootloader (v46, USB only)
@@ -21,6 +22,12 @@ Run without arguments for an interactive menu, or use a command:
   python badgetool.py pair --ble                pair this PC with a badge (Windows); unpair undoes it
   python badgetool.py link [fast|default|saver]  show / set the Bluetooth link; --interval --adv --tx ...
   python badgetool.py text "Hi" "Second slot"   one message per slot (USB or BLE)
+  python badgetool.py read [--toml FILE]        what the message slots hold (v38)
+  python badgetool.py slot [1-8]                show a slot now; no number: which are filled
+  python badgetool.py clip VIDEO|GIF|FILE.h     upload to My Clips; --list --remove --export
+  python badgetool.py sprite SHEET --script F   a clip from sprites
+  python badgetool.py clock [SHEET|FILE.h]      My Clocks: list, make, change; --show --remove --export
+  python badgetool.py overlay "{time}"          text or a clock over demos, clips and clocks; --show --off
   python badgetool.py upload config.toml        full badgemagic config file
   python badgetool.py image pic.png [--invert]  static image into slot 1 (dark = lit)
   python badgetool.py stream white|off|pic.png  live picture (custom firmware)
@@ -4778,7 +4785,7 @@ def main():
     s.add_argument("--out", metavar="FOLDER", default=".", help="with --export: where to (default: here)")
     sprite_options(s, True)
     s.set_defaults(f=cmd_clock)
-    s = sub.add_parser("overlay", help="text or a clock drawn over the demos and clips (bottom "
+    s = sub.add_parser("overlay", help="text or a clock drawn over the demos, clips and clocks (bottom "
                        "button: on/off); kept apart from the messages")
     s.add_argument("text", nargs="*", help="one or more texts, taking turns; {time} = a live "
                    "HH:MM:SS clock (mini font)")
@@ -4842,7 +4849,7 @@ def main():
                        "web app sent it, otherwise the pixels (firmware v38+)")
     s.add_argument("--toml", metavar="FILE", help="also write them as a config.toml for 'upload'")
     s.set_defaults(f=cmd_read)
-    s = sub.add_parser("backup", help="clips, clocks, messages, overlay and settings in one file (firmware v44+)")
+    s = sub.add_parser("backup", help="clips, clocks, playlist, messages, overlay and settings in one file (firmware v44+)")
     s.add_argument("file", nargs="?", help="default: badge-backup-DATE.json"); s.set_defaults(f=cmd_backup)
     s = sub.add_parser("restore", help="put a backup back on the badge")
     s.add_argument("file")

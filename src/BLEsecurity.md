@@ -1,72 +1,38 @@
-### BLE Security (Optional PIN Authentication)
+# Bluetooth security (optional PIN)
 
-This firmware includes an optional PIN-based authentication mechanism for the
-legacy profile. When enabled, the badge displays a 4-digit PIN on the LED matrix
-upon entering BT-PAIRING mode. A client must send this PIN before any bitmap
-transfer will be accepted.
+On branch `4bit-fw`, as in the badgemagic-toolkit it builds on, Bluetooth
+security is ordinary Bluetooth pairing with a 6-digit PIN. It replaces the
+original project's 4-digit code, which was sent to `0xFEE1` in clear text and
+only guarded message uploads.
 
-Security is **disabled by default**, preserving full backward compatibility with
-existing apps, libraries, and tools. It can be enabled via the badge's
-**SECURITY** menu.
+Security is **off by default**: any app or tool can then connect as before, with
+no PIN and no pairing.
 
-#### Authentication flow
+## Switching it on
 
-When security is enabled:
+- on the badge: **Security** in the menu
+- in the web app: **Bluetooth PIN** on the Badge tab (over USB)
+- `python badgetool.py security on` (over USB)
 
-1. Put the badge in BT-PAIRING mode — a 4-digit PIN is shown on the display.
-2. Connect to the badge over BLE.
-3. Send the PIN as a single write to characteristic `0xFEE1` before any `wang`
-   packet:
+`python badgetool.py pin 123456` sets the PIN, `pin random` makes one up and
+`pin` shows it, all over USB only. A badge whose PIN was never set has 123456, so
+choose your own.
 
-| Byte  | Content                                                                |
-|-------|------------------------------------------------------------------------|
-| 0–3   | PIN digits as ASCII characters (e.g. `6512` → `0x36 0x35 0x31 0x32`)   |
-| 4–15  | Zero padding                                                           |
+## What happens then
 
-4. If the PIN matches, all subsequent  transfers are accepted normally
-   for the duration of the connection.
-5. If the PIN does not match, the write is rejected and the transfer is blocked.
-6. If a `wang` packet is sent before a correct PIN, it is rejected.
+1. Choose **BT Pairing** in the badge's menu. It shows the PIN.
+2. Connect. The badge asks the phone or computer to pair, and that asks you for
+   the PIN.
+3. The pairing is kept on both sides, so each device needs the PIN only once.
 
-#### Backward compatibility
+The badge ignores what comes from a device that hasn't paired, messages and
+settings alike. An app needs no code of its own for this: the phone or computer
+handles the pairing.
 
-When security is **disabled** (default), the badge behaves identically to the
-original OEM firmware — `wang` transfers are accepted directly without any
-PIN. No changes are required in existing clients.
+**Letting one in without the PIN:** in **BT Pairing**, hold the top button (KEY4
+on a badge with four). It lasts until you leave BT Pairing or an upload is done.
 
-When security is **enabled**, clients that do not implement the PIN flow will
-have their transfers rejected. The badge owner can also temporarily bypass the
-PIN for a single session by pressing **KEY4** while in BT-PAIRING mode — this
-allows legacy clients to connect without a PIN for that session only, reverting
-to secure mode on the next disconnect.
+**Changing the PIN** removes every pairing. So does
+`python badgetool.py forget-bonds` (USB only), for a lost phone, say.
 
-#### Auth state lifecycle
-
-- A new PIN is generated each time BT-PAIRING mode is entered.
-- Auth state resets on every BLE disconnect — the PIN must be sent again on
-  reconnect.
-- The security setting (enabled/disabled) persists across reboots and is stored
-  in flash.
-
-#### Return codes
-
-A PIN write to `0xFEE1` returns:
-
-| Result                                         | ATT response                |
-|------------------------------------------------|-----------------------------|
-| PIN matched                                    | `SUCCESS` (`0x00`)          |
-| PIN wrong                                      | `ATT_ERR_UNLIKELY` (`0x0E`) |
-| Not a valid PIN attempt                        | `ATT_ERR_UNLIKELY` (`0x0E`) |
-| `wang` sent before PIN when security enabled   | `ATT_ERR_UNLIKELY` (`0x0E`) |
-
-#### Impact on third-party clients
-
-Third-party libraries and tools (e.g. Python, Rust, Go) are unaffected as long
-as the badge owner keeps security disabled (default). If security is enabled,
-clients need to:
-
-1. Detect the PIN prompt — the badge will reject the first `"wang"` write with
-   an error if security is on.
-2. Prompt the user to enter the PIN shown on the badge.
-3. Send the PIN packet to `0xFEE1` as described above.
-4. Retry the `wang` transfer.
+The code is in `src/ble/peripheral.c` (`ble_apply_security()`).

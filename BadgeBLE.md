@@ -71,6 +71,10 @@ The "mode" bytes are a combination of two 4 bit values. The high nibble describe
 
 ### Next-Gen profile
 
+> Branch `4bit-fw` has more commands (16-level frames, clips, texts, overlay,
+> playlist and others), over USB too: see
+> [Streaming protocol](4BIT_FW.md#streaming-protocol-usb-hid-toolkit-ng-frames).
+
  16-bit Service/characteristic:
 
 - Service-UUID: 0xF055 (128-bit equivalent:
@@ -112,11 +116,11 @@ Function/Command code: `0x01`.
 Parameters:
 
 - Power off: `0x00`.
-- Enable resetting after uploading is done: `[0x01, 0x00]`. Note: call
+- Enable resetting after uploading is done: `[0x01, 0x01]`. Note: call
   the [save_cfg](#save_cfg) command to save this config.
-- Disable resetting after uploading is done: `[0x01, 0x01]`. Note: call
+- Disable resetting after uploading is done: `[0x01, 0x00]`. Note: call
   the [save_cfg](#save_cfg) command to save this config.
-- Power off: `0x02`.
+- Restart: `0x02`.
 
 Returns:
 
@@ -228,8 +232,8 @@ Parameters:
 
 Returns:
 
-- Parameters out of range: `0xff`.
-- `speed_ms` or `brightness_level` is out of allowed range: `0x02`.
+- Unknown setting, or `speed_ms` out of the allowed range: `0xff`.
+- `brightness_level` out of the allowed range: `0xfe`.
 - Success: `0x00`.
 
 #### Example

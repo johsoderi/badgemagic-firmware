@@ -1,9 +1,14 @@
 # badgemagic-firmware
 
-> **Branch `4bit-fw`:** greyscale, text styles, demos and clips, an overlay
-> and a clock that keeps time, plus `tools/badgetool.py`. Its menu is different,
-> without the clock mode and stopwatch described below. See
-> [4BIT_FW.md](4BIT_FW.md).
+> **Branch `4bit-fw`:** greyscale, text styles, demos, your own clips and
+> clocks, a playlist, an overlay and a clock that keeps time, plus
+> `tools/badgetool.py` and a [web app](https://johsoderi.github.io/badgemagic-firmware/)
+> that also installs and updates the firmware. **See [4BIT_FW.md](4BIT_FW.md).**
+>
+> What's below is the original project's, and differs from this branch in
+> places: the downloads, the build options for the two boards, the buttons and
+> the menu (no clock mode or stopwatch here), Bluetooth security, and how to
+> read the version (the web app, `badgetool.py status` or the charging screen).
 
 Hardware details and information to build an open firmware for Bluetooth LED badges, compatible with [Badge Magic app](https://github.com/fossasia/badgemagic-app)
 
@@ -101,7 +106,7 @@ See [BadgeBLE.md](BadgeBLE.md).
 #### over USB HID
 
 From the device perspective, the data format is just the same as [the BLE Data
-Format](BadgeBLE.md#data-format). The only difference is the data width. It's 64 bytes, while BLE, is only 16.
+Format](BadgeBLE.md#data-format-legacy). The only difference is the data width. It's 64 bytes, while BLE, is only 16.
 
 Located at Interface 0x00 and Endpoint 0x01. Interface Number and Enpoint Address might not be always fixed, any app using this should check them before using. 
 
@@ -110,7 +115,7 @@ Definition](https://www.usb.org/hid).
 
 #### over USB CDC ACM
 
-Similar to USB HID, but more convenient. From the host's perspective, it appears as a serial device, which can be interacted directly without the additional library. e.g. A `bitmap.bin` file with a format just like [the BLE Data Format](BadgeBLE.md#data-format) can be transferred to the badge by:
+Similar to USB HID, but more convenient. From the host's perspective, it appears as a serial device, which can be interacted directly without the additional library. e.g. A `bitmap.bin` file with a format just like [the BLE Data Format](BadgeBLE.md#data-format-legacy) can be transferred to the badge by:
 
 ```sh
 stty -F /dev/ttyACM0 raw && cat bitmap.bin > /dev/ttyACM0
