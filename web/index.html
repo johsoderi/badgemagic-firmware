@@ -517,6 +517,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
         <button id="btnFw" disabled>Update</button>
         <button id="btnFwFile">From a file…</button><input type="file" id="fwFile" accept=".bin" hidden>
       </div>
+      <label id="fwCleanRow" title="like a factory reset at the same time"><input type="checkbox" id="fwClean"> <span>Clean install: erase everything on the badge too</span></label>
       <div id="fwStatHome"><div class="libBar" id="fwBar" hidden><i></i></div>
         <p class="hint" id="fwWhy" role="status"></p></div>
       <details class="linkbox howto" id="howTo">
@@ -1670,9 +1671,10 @@ setInterval(() => {
 const FW_ROOM = 248 * 1024;            // then come the messages', the overlay's and the clips' flash (src/badge.ld)
 const FW_BOARDS = { 1: "usb-c", 2: "micro-usb" }, FW_BOARD_TEXT = { 1: "USB-C", 2: "micro-USB" };
 const FW_HOME = "https://johsoderi.github.io/badgemagic-firmware/firmware/";
+const FLASH_KB = 448;                   // all of it: the firmware, texts, overlay, clips and clocks. The bootloader is after it
 const BOOT_IDS = [{ vendorId: 0x4348, productId: 0x55e0 }, { vendorId: 0x1a86, productId: 0x55e0 }];
 const FW_BUTTON = "hold the button nearest USB for 2-3 s, until a single pixel is lit";
-const fw = { list: null, asked: false, file: null, board: null, seen: null, busy: "", part: 0, hurt: false, msg: "" };
+const fw = { list: null, asked: false, file: null, board: null, seen: null, busy: "", part: 0, hurt: false, wiped: false, msg: "" };
 const fwNo = v => +(/4bit-fw v(\d+)/.exec(v || "") || [])[1] || 0;
 
 function fwCheck(b, name) {
@@ -1734,6 +1736,10 @@ function fwShow() {
   const btn = $("btnFw"), v = fw.file ? fwNo(fw.file.version) : fw.list && fw.list.version;
   btn.textContent = fw.file ? "Flash your file" : !fw.list ? "Update" : has && has === v ? `Install v${v} again` : has > v ? `Go back to v${v}` : has ? `Update to v${v}` : `Install v${v}`;
   btn.classList.toggle("primary", !!fw.file || (!!fw.list && v > has));
+  const clean = $("fwClean").checked;
+  if (clean) btn.textContent = "Erase all, " + (fw.file ? "flash your file" : v ? `install v${v}` : "install");
+  if (clean) btn.classList.remove("primary");   // red text instead
+  btn.classList.toggle("danger", clean); $("fwClean").disabled = !!fw.busy; $("fwCleanRow").hidden = guide;
   const no = fw.busy ? "" : !navigator.usb ? "This browser can't flash the badge: use Chrome, Edge or Brave on a computer."
     : lv.on ? "Stop Live first."
     : uploading ? "An upload is running."
@@ -1750,11 +1756,11 @@ function fwShow() {
   $("fwBar").hidden = !fw.busy; $("fwBar").firstElementChild.style.width = fw.part * 100 + "%";
   const micro = b === 2 && !no ? " This version hasn't been tried on a real micro-USB badge yet." : "";
   $("fwWhy").textContent = fw.busy || (guide && [fw.msg, no2 || (fw.msg ? "" : "Now you can click Install, and go on with step 6." + micro)].filter(Boolean).join(" ")) || [fw.msg, no || (fw.msg ? "" : (self ? "Pick the badge in the list that opens, and keep it plugged in."
-    : `First ${FW_BUTTON}. Then click this within 10 seconds, and pick the badge in the list.`) + " It takes about 10 seconds. Clips, clocks, messages and settings stay." + micro + (stock ? " If this badge still has its original firmware, see below instead." : "")
+    : `First ${FW_BUTTON}. Then click this within 10 seconds, and pick the badge in the list.`) + (clean ? " It takes 10 to 20 seconds. Clips, clocks, messages, overlay, settings, highscore and Bluetooth pairings are erased for good." : " It takes about 10 seconds. Clips, clocks, messages and settings stay.") + micro + (stock ? " If this badge still has its original firmware, see below instead." : "")
     + (/Win/.test(navigator.platform) ? " Windows needs the WinUSB driver for the badge's bootloader first, installed with Zadig." : ""))].filter(Boolean).join(" ");
 }
 
-const BL = { IDENTIFY: 0xa1, END: 0xa2, KEY: 0xa3, ERASE: 0xa4, PROGRAM: 0xa5, VERIFY: 0xa6, READ_CONFIG: 0xa7, WRITE_CONFIG: 0xa8 };
+const BL = { IDENTIFY: 0xa1, END: 0xa2, KEY: 0xa3, ERASE: 0xa4, PROGRAM: 0xa5, VERIFY: 0xa6, READ_CONFIG: 0xa7, WRITE_CONFIG: 0xa8, ERASE_DATA: 0xa9, READ_DATA: 0xab };
 const u32le = v => [v & 255, v >> 8 & 255, v >> 16 & 255, v >>> 24], hexOf = b => Array.from(b, v => v.toString(16).padStart(2, "0")).join(" ");
 async function blAsk(dev, what, cmd, payload, ms = 2000) {
   const out = await withTimeout(dev.transferOut(2, Uint8Array.from([cmd, payload.length & 255, payload.length >> 8, ...payload])), ms, what);
@@ -1794,6 +1800,17 @@ async function blKey(dev, key) {
   const r = await blAsk(dev, "agreeing on the key", BL.KEY, new Array(30).fill(0));
   if (r[0] !== key.reduce((a, b) => a + b & 255, 0)) throw new Error("the key doesn't match: try again");
 }
+// A clean install: the chip's data memory (messages, settings, highscore, Bluetooth
+// pairings) goes first, while the old firmware still works, and is read back.
+async function blWipe(dev) {
+  const size = 32 * 1024;
+  const r = await blAsk(dev, "erasing the settings", BL.ERASE_DATA, [...u32le(0), ...u32le(size / 1024)], 10000);
+  if (r[0] !== 0) throw new Error(`erasing the settings: refused (${hexOf(r)})`);
+  for (let at = 0; at < size; at += 56) {
+    const n = Math.min(56, size - at), d = await blAsk(dev, "checking that the settings are erased", BL.READ_DATA, [...u32le(at), n, 0]);
+    if (d.length !== n + 2 || d[0] !== 0 || d.subarray(2).some(v => v !== 255)) throw new Error(`the settings weren't erased (at ${at})`);
+  }
+}
 async function blEach(dev, cmd, what, key, data, progress) {
   for (let at = 0; at < data.length; at += 56) {
     const part = data.subarray(at, at + 56), r = await blAsk(dev, `${what} at ${at}`, cmd, [...u32le(at), 0, ...part.map((v, i) => v ^ key[i & 7])]);
@@ -1801,7 +1818,7 @@ async function blEach(dev, cmd, what, key, data, progress) {
     progress(Math.min(at + 56, data.length) / data.length);
   }
 }
-async function blFlash(dev, f, stockOk) {
+async function blFlash(dev, f, stockOk, clean) {
   const say = (t, part) => { if (t !== fw.busy) { fw.busy = t; fw.part = part; fwShow(); } };
   const show = (what, from, to) => p => say(`${what} ${Math.floor(p * 100)} %. Keep it plugged in.`, from + (to - from) * p);
   const kb = Math.ceil(f.data.length / 4096) * 4;   // the flash is erased 4 KB at a time
@@ -1810,8 +1827,10 @@ async function blFlash(dev, f, stockOk) {
   if (factory && !stockOk) { $("fwGuide").open = true; throw new Error("it still has its original firmware. Follow the steps for that, and tick the box in step 2"); }
   await blKey(dev, key);
   if (factory) { say("Unlocking the chip. Keep it plugged in.", .02); fw.hurt = true; await blReset(dev); await blKey(dev, key); }
-  say("Erasing the old firmware. Keep it plugged in.", .03); fw.hurt = true;
-  await blAsk(dev, "erasing", BL.ERASE, u32le(kb), 10000);
+  if (clean) { say("Erasing messages and settings. Keep it plugged in.", .02); fw.wiped = true; await blWipe(dev); }
+  say(`Erasing ${clean ? "the old firmware, clips and clocks" : "the old firmware"}. Keep it plugged in.`, .03); fw.hurt = true;
+  const gone = await blAsk(dev, "erasing", BL.ERASE, u32le(clean ? FLASH_KB : kb), 15000);
+  if (gone[0] !== 0) throw new Error(`erasing: refused (${hexOf(gone)})`);
   await sleep(1000);
   await blKey(dev, key);
   await blEach(dev, BL.PROGRAM, "writing", key, f.data, show("Writing", .05, .7));
@@ -1820,7 +1839,7 @@ async function blFlash(dev, f, stockOk) {
   await sleep(500);
   await blKey(dev, key);
   await blEach(dev, BL.VERIFY, "checking", key, f.data, show("Checking", .7, 1));
-  fw.hurt = false;
+  fw.hurt = fw.wiped = false;
   await blAsk(dev, "restarting", BL.END, [1]).catch(() => {});   // it may be gone before it answers
 }
 
@@ -1829,6 +1848,7 @@ async function fwGo() {
   $("howTo").open = false;
   fw.msg = ""; fw.part = 0; fw.busy = "Getting the firmware ready…"; fwShow();
   let asked = false, dev = null;
+  const clean = $("fwClean").checked && !$("fwGuide").open;
   try {
     const f = fw.file || await fwGet(fwBoardNow());
     // From v46 it goes into the bootloader by itself. The list is opened right after,
@@ -1847,17 +1867,18 @@ async function fwGo() {
     if (!dev.configuration) await dev.selectConfiguration(1);
     await dev.claimInterface(0);
     log(`flashing ${f.version}`, "badge");
-    await blFlash(dev, f, $("fwGuide").open && $("fwStockOk").checked);
-    $("fwStockOk").checked = $("fwGuide").open = false; $("howTo").open = true;
+    await blFlash(dev, f, $("fwGuide").open && $("fwStockOk").checked, clean);
+    $("fwClean").checked = $("fwStockOk").checked = $("fwGuide").open = false; $("howTo").open = true;
     fw.seen = f.version; fw.file = null; rebootPending = !!lastDev && lastDev.kind !== "ble";
     if (rebootPending) setTimeout(() => { if (rebootPending && !link) { rebootPending = false; isLost = true; refreshUi(); } }, 40000);
-    fw.msg = `Done: ${f.version} is on the badge, every byte checked, and it's restarting. If it stays dark, short C3 briefly without holding a button.`;
-    log(`${f.version} flashed and checked`, "badge");
+    fw.msg = `Done: ${f.version} is on the badge, every byte checked, and it's restarting.${clean ? " Everything else on it was erased." : ""} If it stays dark, short C3 briefly without holding a button.`;
+    log(`${f.version} flashed and checked${clean ? ", everything else erased" : ""}`, "badge");
   } catch (e) {
     const why = e.message.replace(/\.$/, ""), none = !dev && e.name === "NotFoundError";
     rebootPending = false; if (asked) isLost = true;
     fw.msg = fw.hurt ? `Stopped halfway${none ? "" : ": " + why}. The badge may have no working firmware now, but its bootloader is untouched. Click the button to try again; if the badge isn't in the list, power it up with the button nearest USB held.`
-      : none ? "No badge was picked, and nothing was changed." + (asked ? " It starts again by itself in a moment; if it stays dark, short C3 briefly." : ` If the list was empty, ${FW_BUTTON}, and try again.`)
+      : none ? (fw.wiped ? "No badge was picked." : "No badge was picked, and nothing was changed.") + (asked ? " It starts again by itself in a moment; if it stays dark, short C3 briefly." : ` If the list was empty, ${FW_BUTTON}, and try again.`)
+      : fw.wiped ? `Stopped: ${why}. The badge still has its firmware, but its messages and settings may be erased. Click the button to try again; if the badge isn't in the list, power it up with the button nearest USB held.`
       : `Nothing was changed on the badge: ${why}.`;
     log("firmware: " + (none ? "no badge was picked" : why), "badge");
   } finally {
@@ -1877,6 +1898,7 @@ $("fwFile").onchange = async e => {
   fwShow();
 };
 $("fwGuide").ontoggle = fwShow;
+$("fwClean").onchange = () => { if (!fw.hurt && !fw.wiped) fw.msg = ""; fwShow(); };
 $("fwStockOk").onchange = () => { if (!fw.hurt) fw.msg = ""; fwShow(); };
 $("btnFwStock").onclick = fwGo;
 document.querySelectorAll("#fwBoard button, #fwBoard2 button").forEach(b => b.onclick = () => { fw.board = +b.dataset.v; fwShow(); });

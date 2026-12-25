@@ -457,6 +457,12 @@ before v46 can't restart into its bootloader by itself: hold the button nearest
 USB for 2-3 s first, until a single pixel is lit. **From a file…** flashes a
 build of your own.
 
+**Clean install**, a tick box under the button, erases everything else on the
+badge too: clips, clocks, messages, overlay, settings, highscore and Bluetooth
+pairings. The settings go first and are read back, while the old firmware still
+works. With wchisp the same is `wchisp erase` and `wchisp eeprom erase`, then
+`wchisp flash`.
+
 Windows needs the WinUSB driver for the bootloader (4348:55e0), which
 [Zadig](https://zadig.akeo.ie/) installs; Linux needs a udev rule that lets you
 open it.
