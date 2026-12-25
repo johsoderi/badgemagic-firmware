@@ -56,7 +56,7 @@ you pick from it (`MENU_LEVEL` in `src/main.c`), and follows the brightness.
 | Games | Snake, Flappy, Pong |
 | Grayscale | Better: a grey looks the same however many LEDs are lit. Brighter: thin shapes get up to 1.7 times the light, so greys are less even. For everything with greys, and kept |
 | BT Pairing | makes the badge visible over Bluetooth. With Security on it shows the PIN, and holding the top button lets the next device in without it |
-| USB-Send | sends a clip or your own clock to another badge over a USB cable; the other one needs v42 or newer for clips, v49 for clocks (experimental: tested on two emulated badges, not yet on two real ones) |
+| USB-Send | sends a clip or your own clock to another badge over a USB cable; the other one needs this firmware too (experimental: tested on two emulated badges, not yet on two real ones) |
 | Security | on: Bluetooth devices have to pair with a 6-digit PIN, see [src/BLEsecurity.md](src/BLEsecurity.md) |
 | Off | switches the badge off |
 
@@ -157,19 +157,18 @@ per text. `--outline` draws a dark ring round the pixels, for every text, or
 only the ones numbered (`--outline 2`). `--preview` shows them on the 44x11
 screen without sending.
 
-A badge that never had an overlay comes with `qr.ax/badge` (v59), hidden until
+A badge that never had an overlay comes with `qr.ax/badge`, hidden until
 the bottom button shows it. `--off` removes that one too.
 
 Sending an overlay shows it. The bottom button hides and shows it, and the
 badge remembers which across power-off. It's stored in EEPROM, up to 224
 bytes, as pixels; badgetool and the web app also keep the texts it was made
 from (in their own 4 KB of flash at 0x3E000), so `--show` and the web app
-read it back as text. One sent before firmware v40 comes back as pictures.
+read it back as text.
 
 ## Playlist
 
-From v67. My Clips, then My Clocks, each for 30 seconds, round and round; or a
-list of your own, 3 seconds to an hour each. **Playlist** in the badge's menu
+My Clips, then My Clocks, each for 30 seconds, round and round; or a list of your own, 3 seconds to an hour each. **Playlist** in the badge's menu
 starts it, and it's remembered over power-off like everything else. A clip
 always plays to its end before the change. The bottom button goes to the next
 one, the top button to the menu.
@@ -198,23 +197,22 @@ overlay and settings. **Backup** on the web app's Badge tab, or:
 Both write the same file. Restoring makes the badge as in the backup, so clips
 that aren't in it are removed (it asks first). The Bluetooth PIN is in the file
 when it's made over USB, so keep it to yourself. The highscore and paired
-devices aren't. Needs v44.
+devices aren't.
 
 ## The charging screen
 
 Shown first at boot, for as long as it's set to in the web app or with
-`badgetool.py charging-screen` (2 s unless changed, 0 = off; 5 s before v62). Since v61 also
-on battery and with a full battery, where it used to go after half a second.
-It shows the battery, its voltage and the firmware's version (`FW:4b067` is
-v67). The battery pulses while charging, and shows full from 4.17 V. A button skips it, but not the
-press that switched the badge on.
+`badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
+its voltage and the firmware's version (`FW:4b067` is v67). The battery pulses
+while charging, and shows full from 4.17 V. A button skips it, but not the press
+that switched the badge on.
 
 ![The charging screen, with the battery pulsing](pictures/charging.gif)
 
 ## The first messages
 
 A badge that never had messages (after a clean install, say) starts with two
-of its own, in Fancy Text's Wave (v60): "4-bit FW by johsoderi" and
+of its own, in Fancy Text's Wave: "4-bit FW by johsoderi" and
 "https://qr.ax/badge". They are stored like any others, so an app reads them
 back, changes them or removes them. They are made by `tools/default_msgs.py`.
 
@@ -448,9 +446,6 @@ comes from the clock itself, for a new one from the one named with `--from`, or
 else from Cheezy. On/off settings are switched off with `--no-...`. (`sprite`
 starts from its own defaults instead.)
 
-Scripts need firmware v49. Clocks and sprite clips from before still play, but
-can't be changed: make them again from their sprites.
-
 The script and the sprites it uses are kept on the badge. The sheet's other
 sprites aren't, and show as `?`: give the sheet again to use one of those.
 
@@ -490,11 +485,7 @@ The file is C source; the comments on top say what it is:
   clockwise it's turned from upright onto the badge; portrait without it means 270.
 - The last line is only there when there is a clock or a script. With a script,
   the one frame is a dark one, for firmware that can't play it.
-- Files without a type or an orientation (from before v42) are landscape clips.
-
-The badge remembers the orientation from firmware v42 on. A turned video
-uploaded before that is exported as landscape: upload it again, or change the
-line in the file.
+- A file without a type is a clip, and one without an orientation is landscape.
 
 ## Content repos
 
@@ -545,9 +536,7 @@ boards with line T on PB23 (like the micro-USB one) show the same fault.
 
 The badge reports its version as `4bit-fw v67`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
-for each build that goes onto a badge. Builds before v44 all say
-`v0.1-toolkit-1.7.1`, the upstream version and the toolkit release this
-branch is based on.
+for each build that goes onto a badge.
 
 ## Flash
 
@@ -556,9 +545,9 @@ branch is based on.
 Brave on a computer, connect over USB, and on the **Badge** tab click
 **Update**. Pick the badge in the list that opens and keep it plugged in for
 the 10 seconds it takes. Clips, clocks, messages and settings stay. It checks
-every byte, and can be tried again if it is interrupted. A badge with a version
-before v46 can't restart into its bootloader by itself: hold the button nearest
-USB for 2-3 s first, until a single pixel is lit. **From a file…** flashes a
+every byte, and can be tried again if it is interrupted. Should the
+badge not restart into its bootloader by itself, hold the button nearest USB for
+2-3 s, until a single pixel is lit. **From a file…** flashes a
 build of your own.
 
 **Clean install**, a tick box under the button, erases everything else on the
@@ -571,7 +560,7 @@ Windows needs the WinUSB driver for the bootloader (4348:55e0), which
 [Zadig](https://zadig.akeo.ie/) installs; Linux needs a udev rule that lets you
 open it.
 
-With wchisp instead: `badgetool.py bootloader` (from v46) or the button, then
+With wchisp instead: `badgetool.py bootloader` or the button, then
 `wchisp flash build/badgemagic-ch582.bin`.
 
 **The first time** (over factory firmware), from the web app: on the **Badge**
@@ -635,7 +624,7 @@ toolkit's web panel (`web/panel.src.html`), extended for this branch:
 - clips and clocks from a [content repo](#content-repos)
 - My Clocks: the same for the clocks, **Import from file** too. **New clock**
   opens the script editor with the built-in one to start from
-- **Live** (firmware v50, over USB): a video or GIF, the camera, a screen or window, or
+- **Live** (over USB): a video or GIF, the camera, a screen or window, or
   bars that follow the microphone, on the badge as it happens. Framed like a clip,
   and everything can be changed while it's on. It goes on when another tab or window is in front.
   Any button on the badge ends it, and so does closing the page (after 3 s);
@@ -667,7 +656,7 @@ render the same pixels.
 
 | payload | meaning |
 |---|---|
-| `02 00` / `02 01` | enter / leave streaming mode. `02 00 n` (v50): leave by itself after n half seconds without a frame, once there was one. Leaving goes back to what was showing (v50), and any button leaves |
+| `02 00` / `02 01` | enter / leave streaming mode. `02 00 n`: leave by itself after n half seconds without a frame, once there was one. Leaving goes back to what was showing, and any button leaves |
 | `03` + 44 x uint16le | 1-bit frame, one word per column, bit 0 = top row |
 | `09` + 4 x 44 x uint16le | 16-level frame as 4 bit planes, plane 0 (weight 1) first |
 
@@ -680,16 +669,16 @@ Misc commands added on this branch:
 
 | misc | meaning |
 |---|---|
-| time | as before, plus optional milliseconds (uint16le at payload byte 7) |
+| 2 | the time: year (uint16le), month, day, hour, minute, second, and optionally milliseconds (uint16le) |
 | 12 | overlay: `every_s n_items`, then per item `x y flags w h n_segs` (x, y int8; flags bit 0 = outline) and its segments (`type x y`; type 0: pixel columns, type 1: the live clock) |
 | 13 | the clips: step 0 begin (len, frames, ms, name, extra length, settings length, kind), 1 data (offset, up to 128 bytes, a multiple of 4), 2 end (CRC-32), 3 delete (id), 4 info (nth; 0x80 + nth for the clocks), 5 space, 6 tidy up, 7 read (id, offset, n); details in `src/userclip.c` |
 | 14 | read the messages: `off u16, n u8` (up to 56), replies the stored bytes (the legacy `wang` header, then the bitmaps) |
 | 15 | the texts: step 0 begin (len), 1 data (up to 128 bytes), 2 end (CRC-32), 3 read (off, n), 4 info, 5 clear; the content is badgetool's format (`texts_blob` in `tools/badgetool.py`) |
 | 16 | read the overlay back: `off u8, n u8`, replies `OVL`, status, length, then the blob's bytes from 8 |
 | 17 | the overlay's texts: the same steps as 15 (`ovtexts_blob` in `tools/badgetool.py`) |
-| 18 | `GO`: restart into the chip's bootloader, for an update; USB only, no reply (v46) |
-| 19 | the greys: 0 better, 1 brighter (v53) |
-| 20 | the playlist: step 0 read, 1 set (seconds u16, n, n clip ids), 2 play; details in `src/playlist.c` (v67) |
+| 18 | `GO`: restart into the chip's bootloader, for an update; USB only, no reply |
+| 19 | the greys: 0 better, 1 brighter |
+| 20 | the playlist: step 0 read, 1 set (seconds u16, n, n clip ids), 2 play; details in `src/playlist.c` |
 
 A command longer than 60 bytes takes several USB packets, and one from another
 tab or program in between ruins it. So the web app and badgetool send clips and
@@ -700,8 +689,7 @@ Clip format, per frame, pixels row-major (y * 44 + x), relative to the
 previous frame (the first relative to black): `0x00-0x7F` = byte + 1 pixels
 unchanged; `0x80-0xFF` = (byte & 0x7F) + 1 new 4-bit levels follow, two per
 byte, high nibble first. After the frames a clip may have a block with a script
-and its sprites (see `src/script.h`; from before v49: for the clock and sync, see
-`src/demos.c`), and one with the text and settings it was made
+and its sprites (see `src/script.h`), and one with the text and settings it was made
 from (see `SPRITE_CONF` in `tools/badgetool.py`).
 
 ## Video player
