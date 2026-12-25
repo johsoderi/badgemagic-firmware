@@ -16,4 +16,7 @@ uint8_t slots_read_cmd(uint8_t *val, uint16_t len);
 uint8_t texts_cmd(uint8_t *val, uint16_t len);
 uint8_t ovtexts_cmd(uint8_t *val, uint16_t len);
 
+/* the messages' texts from the firmware itself; 0 = stored */
+int texts_put(const uint8_t *d, int len);
+
 #endif

@@ -226,6 +226,13 @@ void load_bmlist()
 	/* Set in one go: a show-slot request (USB ISR) landing mid-reload saw a
 	 * half-built mask and called filled slots empty */
 	slots_loaded = loaded;
+	if (!loaded) {	/* only empty messages: keep the one in the list, blank;
+			 * dropping it left no list at all and a crash */
+		memset(curr_bm->buf, 0, curr_bm->width * sizeof(*curr_bm->buf));
+		curr_bm->modes = 0;
+		curr_bm->is_flash = curr_bm->is_marquee = 0;
+		return;
+	}
 	bmlist_gonext();
 
 	bmlist_drop(curr_bm);
@@ -1509,7 +1516,7 @@ _Static_assert(sizeof(ov_default) <= OVERLAY_BLOB_MAX, "overlay");
 
 /* Load both, then boot into the remembered mode; ANIMATION if there is
  * none (or it no longer exists: a clip that was removed) */
-static void boot_last_mode()
+static void boot_last_mode(int first_start)
 {
 	struct persist *p = &persist.p;	/* loaded by persist_load() */
 	if (p->ov_magic == OVERLAY_MAGIC && p->ov_len <= OVERLAY_BLOB_MAX
@@ -1540,6 +1547,11 @@ static void boot_last_mode()
 			demos_start_clip(last_id);
 			return;
 		}
+	} else if (first_start) {	/* our own messages, in Wave */
+		mode = GAME;
+		demos_start(DEMO_TXT_WAVE);
+		remember_mode(MODE_KIND_DEMO, DEMO_TXT_WAVE);
+		return;
 	}
 	mode_setup_normal();
 }
@@ -1697,6 +1709,7 @@ int main()
 		play_splash(&spl, 0, 0, badge_cfg.splash_speedT);
 
 	uint32_t usb = usb_irq_hold();
+	int first_start = data_defaults();
 	load_bmlist();
 	usb_irq_release(usb);
 
@@ -1726,7 +1739,7 @@ int main()
 	/* Boot straight into the last display mode (the text slots at first)
 	 * instead of the menu. */
 	persist_load();
-	boot_last_mode();
+	boot_last_mode(first_start);
 	if (streaming_enabled)	/* asked for during the boot */
 		tmos_set_event(common_taskid, STREAM_SYNC);
 	while (1) {

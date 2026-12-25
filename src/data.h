@@ -47,6 +47,7 @@ static inline uint16_t bswap16(uint16_t i) {
 }
 uint32_t bigendian16_sum(uint16_t *s, int len);
 
+int data_defaults(void);	/* 1 = there were no messages, so it stored ours */
 uint32_t data_flatSave(uint8_t *data, uint32_t len);
 uint16_t data_flash2newmem(uint8_t **chunk, uint32_t n);
 

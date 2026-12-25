@@ -6,6 +6,8 @@
 
 #include "data.h"
 #include "leddrv.h"
+#include "textstore.h"
+#include "default_msgs.h"
 
 uint32_t bigendian16_sum(uint16_t *s, int len)
 {
@@ -24,6 +26,36 @@ uint32_t data_flatSave(uint8_t *data, uint32_t len)
 		r = EEPROM_WRITE(0, data, len);
 	leds_resume();
 	return r;
+}
+
+/* A badge that never had messages gets the ones in default_msgs.h, stored as
+ * if an app had sent them, so everything treats them like any others. "No
+ * messages" sent by an app has a header, so that stays empty. The header goes
+ * last: if the power goes before it, the next start does it again. */
+int data_defaults(void)
+{
+	data_legacy_t header;
+	data_get_header(&header);
+	if (!memcmp(header.header, "wang", 5))
+		return 0;
+
+	int len = sizeof(default_msgs), r;
+	uint32_t *ram = malloc((len + 3) & ~3);	/* not written straight from flash */
+	if (!ram)
+		return 0;
+	memset(ram, 0, (len + 3) & ~3);
+	memcpy(ram, default_msgs, len);
+	texts_put(default_texts, sizeof(default_texts));
+	leds_pause();
+	r = EEPROM_ERASE(0, (len + EEPROM_PAGE_SIZE - 1) / EEPROM_PAGE_SIZE * EEPROM_PAGE_SIZE);
+	if (!r)
+		r = EEPROM_WRITE(LEGACY_HEADER_SIZE, ram + LEGACY_HEADER_SIZE / 4,
+				 ((len + 3) & ~3) - LEGACY_HEADER_SIZE);
+	if (!r)
+		r = EEPROM_WRITE(0, ram, LEGACY_HEADER_SIZE);
+	leds_resume();
+	free(ram);
+	return !r;
 }
 
 void data_get_header(data_legacy_t *buf)

@@ -196,6 +196,21 @@ static uint8_t texts_at(uint32_t base, const char *tag, uint8_t *val, uint16_t l
 	return st;
 }
 
+int texts_put(const uint8_t *d, int len)
+{
+	struct txt_hdr h = { MAGIC, len, crc32(d, len), 0 };
+	if (erase(TXT_ADDR))
+		return -1;
+	for (int i = 0; i < len; i += sizeof(wbuf)) {
+		uint32_t part[sizeof(wbuf) / 4] = { 0 };
+		int n = len - i > (int)sizeof(part) ? (int)sizeof(part) : len - i;
+		memcpy(part, d + i, n);
+		if (write(TXT_ADDR + HDR + i, part, (n + 3) & ~3))
+			return -1;
+	}
+	return write(TXT_ADDR, &h, sizeof(h)) ? -1 : 0;
+}
+
 uint8_t texts_cmd(uint8_t *val, uint16_t len)
 {
 	return texts_at(TXT_ADDR, "TXT", val, len);

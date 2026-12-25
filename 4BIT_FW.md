@@ -137,6 +137,13 @@ bytes, as pixels; badgetool and the web app also keep the texts it was made
 from (in their own 4 KB of flash at 0x3E000), so `--show` and the web app
 read it back as text. One sent before firmware v40 comes back as pictures.
 
+## The first messages
+
+A badge that never had messages (after a clean install, say) starts with two
+of its own, in Fancy Text's Wave (v60): "4-bit FW by johsoderi" and
+"https://qr.ax/badge". They are stored like any others, so an app reads them
+back, changes them or removes them. They are made by `tools/default_msgs.py`.
+
 ## Reading the messages back
 
 The badge stores the 8 messages as pixels, so reading them back gives
