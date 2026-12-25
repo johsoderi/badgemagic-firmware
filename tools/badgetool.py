@@ -2221,7 +2221,7 @@ def clip_file_parse(text):
     size = field(r"(\d+) frames, (\d+) ms each, (\d+) bytes")
     body = re.search(r"clip_\w+\[\]\s*=\s*\{(.*?)\};", text, re.S)
     if not (name and size and body):
-        raise ValueError("not a clip file")
+        raise ValueError("not a clip or clock file")
     kind, turn = field(r"type:\s*(.*?)"), field(r"orientation:\s*(\w+)(?:,\s*turned\s+(\d+))?")
     kind = kind.group(1).lower() if kind else "clip"
     if kind not in CLIP_TYPES:
@@ -4732,7 +4732,7 @@ def main():
     s.add_argument("look", choices=["better", "brighter"]); s.set_defaults(f=cmd_grayscale)
     s = sub.add_parser("brightness"); s.add_argument("level", type=int, choices=range(4)); s.set_defaults(f=cmd_brightness)
     s = sub.add_parser("clip", help="upload a video or GIF to My Clips, list and remove them")
-    s.add_argument("video", nargs="?", help="a video or GIF, or a clip file (.h) from --export or "
+    s.add_argument("video", nargs="?", help="a video or GIF, or a clip or clock file (.h) from --export or "
                    "mkclip.py (a clock goes to My Clocks)")
     s.add_argument("--name", help="menu name, up to 11 characters")
     s.add_argument("--fps", type=float, default=15)
@@ -4773,7 +4773,7 @@ def main():
                        "them. A new one starts from one on the badge: only what you give changes",
                        argument_default=argparse.SUPPRESS)
     s.add_argument("sheet", nargs="*", default=None, help="your own sprite sheet or sheets (without: the "
-                   "sprites on the badge), or a clip file (.h) to upload")
+                   "sprites on the badge), or a clock file (.h) to upload")
     s.add_argument("--name", default=None, help="the clock to change, or a new one's name (up to 11 characters)")
     s.add_argument("--from", dest="base", default=None, metavar="NAME", help="start from this clock's settings "
                    "and sprites (default: its own, for a new one the built-in one's)")

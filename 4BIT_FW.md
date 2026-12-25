@@ -43,6 +43,8 @@ a browser.
 The menu uses a 3x5 font, proportional, in title case. It is dimmer than what
 you pick from it (`MENU_LEVEL` in `src/main.c`), and follows the brightness.
 
+![Going down the menu, two lines at a time](pictures/menu.gif)
+
 | Entry | What's in it |
 |---|---|
 | Classic | the stored messages with their own animation (as stock) |
@@ -50,7 +52,7 @@ you pick from it (`MENU_LEVEL` in `src/main.c`), and follows the brightness.
 | My Clips | the clips you uploaded |
 | My Clocks | clocks with a character in front: the built-in Cheezy, then yours |
 | Playlist | clips and clocks taking turns by themselves, see [below](#playlist) |
-| Demos | Mandel, Fire, Starfield, Lissajous, Life, Matrix, Lava Lamp |
+| Demos | Mandel, Fire, Starfield, Lissajous, Life, Matrix, Lava Lamp, see [below](#demos) |
 | Games | Snake, Flappy, Pong |
 | Grayscale | Better: a grey looks the same however many LEDs are lit. Brighter: thin shapes get up to 1.7 times the light, so greys are less even. For everything with greys, and kept |
 | BT Pairing | makes the badge visible over Bluetooth. With Security on it shows the PIN, and holding the top button lets the next device in without it |
@@ -62,17 +64,17 @@ The toolkit's Clock Mode, with its stopwatch, is left out.
 
 ### Text styles
 
-| Style | |
-|---|---|
-| Glide | smooth sub-pixel scrolling |
-| Wave | scrolls along a sine wave |
-| Shine | a light sweeps across the letters |
-| Glitch | scrolls with glitches and flicker |
-| Burn | the text burns: flames rise off the letters |
-| Decode | random characters settle into the text |
-| Type | typed out letter by letter, with a cursor |
-| Pulse | the text breathes in brightness |
-| Fade | the text fades in and out |
+| Style | | |
+|---|---|---|
+| Glide | smooth sub-pixel scrolling | ![Glide](pictures/style-glide.gif) |
+| Wave | scrolls along a sine wave | ![Wave](pictures/style-wave.gif) |
+| Shine | a light sweeps across the letters | ![Shine](pictures/style-shine.gif) |
+| Glitch | scrolls with glitches and flicker | ![Glitch](pictures/style-glitch.gif) |
+| Burn | the text burns: flames rise off the letters | ![Burn](pictures/style-burn.gif) |
+| Decode | random characters settle into the text | ![Decode](pictures/style-decode.gif) |
+| Type | typed out letter by letter, with a cursor | ![Type](pictures/style-type.gif) |
+| Pulse | the text breathes in brightness | ![Pulse](pictures/style-pulse.gif) |
+| Fade | each page melts into the next | ![Fade](pictures/style-fade.gif) |
 
 - Scrolling styles run continuously, with a 24 px gap between messages, at the
   stock animation's speed for the message's speed setting
@@ -81,6 +83,15 @@ The toolkit's Clock Mode, with its stopwatch, is left out.
   screen, and scroll when it doesn't.
 - Decode, Type, Pulse and Fade never scroll: a long message is shown a page at
   a time, broken between words. The speed setting sets their tempo.
+
+### Demos
+
+| | |
+|---|---|
+| Mandel<br>![Mandel](pictures/demo-mandel.gif) | Fire<br>![Fire](pictures/demo-fire.gif) |
+| Starfield<br>![Starfield](pictures/demo-starfield.gif) | Lissajous<br>![Lissajous](pictures/demo-lissajous.gif) |
+| Life<br>![Life](pictures/demo-life.gif) | Matrix<br>![Matrix](pictures/demo-matrix.gif) |
+| Lava Lamp<br>![Lava Lamp](pictures/demo-lava.gif) |  |
 
 ### Buttons
 
@@ -130,6 +141,8 @@ to 15 % off. This branch keeps the time differently:
 Text or a live clock on top of the demos, clips and clocks (not in Classic and
 Fancy Text, where the bottom button goes to the next message):
 
+![A live clock with an outline, over the Lava Lamp](pictures/overlay.gif)
+
     python badgetool.py overlay "{time}"
     python badgetool.py overlay "{time}" --x 17 --y 7 --outline
     python badgetool.py overlay "Johannes" "{time}" --x 0 17 --y 0 7 --outline 2 --every 5
@@ -161,7 +174,11 @@ starts it, and it's remembered over power-off like everything else. A clip
 always plays to its end before the change. The bottom button goes to the next
 one, the top button to the menu.
 
-Set it up on the Playlist tab in the web app, or:
+Set it up on the Playlist tab in the web app:
+
+![The Playlist tab](pictures/web-playlist.png)
+
+or with badgetool:
 
     python badgetool.py playlist                             # show it
     python badgetool.py playlist Parrot Cheezy --every 20    # these two, in this order
@@ -191,6 +208,8 @@ on battery and with a full battery, where it used to go after half a second.
 It shows the battery, its voltage and the firmware's version (`FW:4b067` is
 v67). The battery pulses while charging, and shows full from 4.17 V. A button skips it, but not the
 press that switched the badge on.
+
+![The charging screen, with the battery pulsing](pictures/charging.gif)
 
 ## The first messages
 
@@ -254,6 +273,11 @@ From sprites (a sheet, single pictures, or the frames of an animated GIF), with 
   brought down to 15.
 
 The web app has the same, with a preview that can jump to any time of the day.
+
+In the web app, drag the frame to what should show; below it is how that looks
+on the badge:
+
+![Making a clip in the web app](pictures/web-clip-editor.png)
 
 ### The clock behind the sprites
 
@@ -339,7 +363,16 @@ built-in clock's, `tools/cheezy.txt`, without the explanation at its top:
       +0.60  5
       +1.00  end
 
+And this is what it does, from 12:59:45: jumps on the ten, and leaves and comes
+back for the minute. The badge is held on its side here:
+
+![Cheezy running, jumping on 12:59:50, and landing with a thud at 13:00:00](pictures/cheezy.gif)
+
 The numbers are sprites. Anything after `#` is a note to yourself.
+
+The web app has an editor for them, with a preview that jumps to any event:
+
+![The script editor in the web app](pictures/web-clock-editor.png)
 
 **When.** `always` is what goes on the rest of the time. The others take over
 until their `end`:
@@ -421,7 +454,7 @@ can't be changed: make them again from their sprites.
 The script and the sprites it uses are kept on the badge. The sheet's other
 sprites aren't, and show as `?`: give the sheet again to use one of those.
 
-## Clip files
+## Clip and clock files
 
 A clip or a clock can be saved from the badge as a file, and uploaded again to
 any badge:
@@ -467,12 +500,13 @@ line in the file.
 
 The web app's **Content repo** tab lists clips and clocks from the web, each
 playing the right way up, ready to upload. A repo is a text file with links to
-clip files, one per line; lines starting with `#` are skipped:
+[clip and clock files](#clip-and-clock-files), one per line; lines starting with
+`#` are skipped:
 
-    # my clips
+    # my clips and clocks
     https://pastebin.com/raw/3mgJrCxC
 
-Files that aren't clips, or are damaged, are left out, with the reason. Raw
+Files that are neither a clip nor a clock, or are damaged, are left out, with the reason. Raw
 links from Pastebin, GitHub and Gist work; many other sites don't let web pages
 read their files.
 
@@ -490,6 +524,8 @@ badgetool's `text`, `overlay` and `sprite --clock` take `--font`:
 | dandy | Dandy from Aleksi Eeben's Vortex Font Book (shared for use in other projects); 4 and 7 redrawn 3 px wide |
 | mini | 3x5 minifont, also the menu font |
 | fit | thin if the message fits on the screen, else 4x6 |
+
+![Each font, in the same order](pictures/fonts.png)
 
 ## Build
 
@@ -593,7 +629,7 @@ toolkit's web panel (`web/panel.src.html`), extended for this branch:
   preview runs like the badge, and jumps to any time or event, slower if you like
 - My Clips: what's on the badge, playing as it does there (the first one, or
   the one you click), with sizes and free space, **New clip**, **Import from
-  file** (one or more [`.h` clip files](#clip-files)), export, remove, change the
+  file** (one or more [`.h` files](#clip-and-clock-files)), export, remove, change the
   name (the badge needs room for a second copy while it does), and
   edit the script of clips made from sprites
 - clips and clocks from a [content repo](#content-repos)
@@ -609,6 +645,14 @@ toolkit's web panel (`web/panel.src.html`), extended for this branch:
 - Backup on the Badge tab: everything on the badge in one file, and back
 - sending keeps the texts on the badge, in the same format badgetool uses
 - **Update** on the Badge tab: [flashes the newest firmware](#flash), or a file
+
+My Clips:
+
+![The My Clips tab, playing one of three clips](pictures/web-clips.png)
+
+Live, playing a GIF on the badge:
+
+![The Live tab](pictures/web-live.png)
 
 `python web/firmware.py usbc.bin microusb.bin` puts a new build in
 `docs/firmware`, where that button gets it.
@@ -627,10 +671,10 @@ render the same pixels.
 | `03` + 44 x uint16le | 1-bit frame, one word per column, bit 0 = top row |
 | `09` + 4 x 44 x uint16le | 16-level frame as 4 bit planes, plane 0 (weight 1) first |
 
-From v52, the levels are even steps for the eye: level L gives about
-(L/15)^2.2 of full light, so a picture's ordinary (sRGB) grey, 0-255, is just
-divided by 17. Before, level L gave L/15 of full light, so clips and clocks made
-for older firmware look too dark: make them again.
+The levels are even steps for the eye: level L gives about (L/15)^2.2 of full
+light, so a picture's ordinary (sRGB) grey, 0-255, is just divided by 17.
+
+![The 16 levels, from 0 to 15](pictures/greys.png)
 
 Misc commands added on this branch:
 

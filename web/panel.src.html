@@ -476,7 +476,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <input type="text" id="repoUrl" class="grow" style="width:auto" spellcheck="false" autocomplete="off" aria-label="address of the list" placeholder="https://pastebin.com/raw/…">
       <button id="btnRepo" class="primary">Load repo</button>
     </form>
-    <p class="hint" id="repoHint">The address of a text file that lists clip files, one link per line. Raw links from Pastebin, GitHub and Gist work.</p>
+    <p class="hint" id="repoHint">The address of a text file with links to clip and clock files, one per line. Raw links from Pastebin, GitHub and Gist work.</p>
     <div class="hint" id="repoSkipped"></div>
   </section>
   <section class="card" id="repoClipsBox" hidden><h2>Clips</h2><div class="repoList" id="repoClips"></div></section>
@@ -3085,7 +3085,7 @@ function clipFileParse(text) {
   const field = pat => text.match(new RegExp("/\\*\\s*" + pat + "\\s*\\*/", "i"));
   const name = field("menu name:[ \\t]*(.*?)"), size = field("(\\d+) frames, (\\d+) ms each, (\\d+) bytes");
   const body = text.match(/clip_\w+\[\]\s*=\s*\{([^]*?)\};/);
-  if (!name || !size || !body) throw new Error("not a clip file");
+  if (!name || !size || !body) throw new Error("not a clip or clock file");
   const type = (field("type:\\s*(.*?)")?.[1] ?? "clip").toLowerCase(), kind = CLIP_TYPES.indexOf(type);
   if (kind < 0) throw new Error(`its type, '${type}', is not one this version knows`);
   const [frames, ms, len] = size.slice(1).map(Number);
@@ -3158,7 +3158,7 @@ async function clipExport(btn, h, copy) {
   try {
     if (copy) {   // asked for right on the click: by the time it's read, the browser would refuse
       await navigator.clipboard.write([new ClipboardItem({ "text/plain": text.then(t => new Blob([t], { type: "text/plain" })) })]);
-      log(`"${h.name}" copied as clip file text`, kindTab(h.kind));
+      log(`"${h.name}" copied as ${CLIP_TYPES[h.kind]} file text`, kindTab(h.kind));
       return;
     }
     const a = document.createElement("a");
@@ -3212,7 +3212,7 @@ function libRow(c) {
   if (sp) row.onclick = e => { if (e.target === nm || !e.target.closest("button")) libSelect(c.kind, c.id); };
   const btn = (label, title, fn) => { const b = document.createElement("button"); b.textContent = label; b.title = title; b.onclick = fn; row.append(b); return b; }, old = c.src && c.frames > 1;
   const exp = (label, title, copy) => { btn(label, title, e => clipExport(e.target, c, copy)); };
-  if (sp) { exp("Export", `save "${c.name}" as a clip file (.h)`, false); exp("Copy", `copy "${c.name}" as clip file text, to paste into Pastebin, say`, true); }
+  if (sp) { exp("Export", `save "${c.name}" as a file (.h)`, false); exp("Copy", `copy the text of "${c.name}"'s file, to paste into Pastebin, say`, true); }
   if (sp && c.kind === KIND_CLIP) btn("Edit", `change the name of "${c.name}"`, () => libRename(row, c));
   if (c.src) btn(c.kind === KIND_CLIP ? "Edit script" : "Edit", old ? "from before scripts (firmware v49): it plays, but can't be changed" : "load its script and sprites into the editor", () => {
     if (sprDirty && !confirm("The clock you were making wasn't uploaded. Drop it, and edit this one?")) return;
