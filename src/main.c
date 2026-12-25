@@ -1233,11 +1233,20 @@ void return_to_menu()
 }
 
 /* Sleep up to ms, polling the keys. Returns 1 (after the key is released)
- * if one was pressed, so the charging screen can be left. */
-static int wait_or_key(int ms)
+ * if one was pressed, so the charging screen can be left. *up counts how
+ * long the keys have been up: the press that switched the badge on may still
+ * be held, and only one after that counts. */
+#define KEYS_UP_MS 50
+static int wait_or_key(int ms, int *up)
 {
-	for (; ms > 0; ms -= 10) {
-		if (isPressed(KEY1) || isPressed(KEY2)) {
+	uint32_t t0 = uptime_ms();
+	while ((int)(uptime_ms() - t0) < ms) {
+		if (!isPressed(KEY1) && !isPressed(KEY2)) {
+			if (*up < KEYS_UP_MS)
+				*up += 10;
+		} else if (*up < KEYS_UP_MS) {
+			*up = 0;
+		} else {
 			while (isPressed(KEY1) || isPressed(KEY2))
 				DelayMs(10);
 			return 1;
@@ -1269,32 +1278,25 @@ static void disp_batt_numbers(int raw)
 #define CHARGING_SCREEN_UNTIL_KEY 255
 static void disp_charging()
 {
-	int blink = 0;
-	int ms = badge_cfg.charging_screen_s * 1000;
+	int blink = 0, up = 0;
+	int ms = badge_cfg.charging_screen_s * 1000, left;
+	uint32_t t0 = uptime_ms();
 	int forever = badge_cfg.charging_screen_s == CHARGING_SCREEN_UNTIL_KEY;
 	if (ms == 0)
 		return;
-	for (int shown = 0; forever || shown < ms; shown += 500) {
+	/* As long on battery, or with a full one, as while charging: only the
+	 * icon blinks or not. (It used to leave after 0.5 s then.) */
+	while ((left = forever ? 500 : ms - (int)(uptime_ms() - t0)) > 0) {
 		int raw = batt_raw();
 		int percent = batt_raw2percent(raw);
 
-		if (charging_status()) {
-			disp_bat_stt(blink ? percent : 0, 2, 2);
-			/* replaces the FOSSASIA animation + version string */
-			disp_batt_numbers(raw);
-			fb_lock = 0;	/* not in the main loop yet */
-			blink = !blink;
-			/* Upstream only left this screen when charging stopped, so on
-			 * USB power the badge was stuck here until replugged (and BLE
-			 * never came up). Now: key press or charging_screen_s. */
-			if (wait_or_key(500))
-				return;
-		} else {
-			disp_bat_stt(percent, 7, 2);
-			fb_lock = 0;
-			DelayMs(500);
+		blink = charging_status() ? !blink : 0;
+		disp_bat_stt(blink ? 0 : percent, 2, 2);
+		/* replaces the FOSSASIA animation + version string */
+		disp_batt_numbers(raw);
+		fb_lock = 0;	/* not in the main loop yet */
+		if (wait_or_key(left < 500 ? left : 500, &up))
 			return;
-		}
 	}
 }
 

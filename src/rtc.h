@@ -45,6 +45,10 @@ void rtc_get_time(uint16_t *py, uint16_t *pmon, uint16_t *pd,
 /* milliseconds since midnight, by the crystal */
 uint32_t rtc_ms_of_day(void);
 
+/* milliseconds by the crystal, from the first use on; from boot, before
+ * rtc_boot() too. DelayMs() runs long: the LED interrupt takes its share */
+uint32_t uptime_ms(void);
+
 /* every 30 s from task context: now and then puts the RTC back on time */
 void rtc_discipline(void);
 

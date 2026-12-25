@@ -137,6 +137,14 @@ bytes, as pixels; badgetool and the web app also keep the texts it was made
 from (in their own 4 KB of flash at 0x3E000), so `--show` and the web app
 read it back as text. One sent before firmware v40 comes back as pictures.
 
+## The charging screen
+
+Shown first at boot, for as long as it's set to in the web app or with
+`badgetool.py charging-screen` (5 s unless changed, 0 = off). Since v61 also
+on battery and with a full battery, where it used to go after half a second.
+The battery icon blinks while charging. A button skips it, but not the press
+that switched the badge on.
+
 ## The first messages
 
 A badge that never had messages (after a clean install, say) starts with two

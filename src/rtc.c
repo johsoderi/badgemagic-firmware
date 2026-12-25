@@ -109,6 +109,12 @@ static uint64_t systick_now(void)
 	return (uint64_t)hi << 32 | lo;
 }
 
+uint32_t uptime_ms(void)
+{
+	systick_start();
+	return systick_now() / (FREQ_SYS / 1000);
+}
+
 /* the RTC as one count of 32K ticks since its start */
 static uint64_t rtc_ticks(void)
 {
