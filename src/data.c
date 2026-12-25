@@ -149,8 +149,16 @@ void data_write_highscore(uint16_t score)
     uint16_t buf[2];
     buf[0] = HIGHSCORE_MAGIC;
     buf[1] = score;
-    leds_pause();
-    EEPROM_ERASE(HIGHSCORE_EEPROM_OFFSET, sizeof(buf));
-    EEPROM_WRITE(HIGHSCORE_EEPROM_OFFSET, buf, sizeof(buf));
-    leds_resume();
+    data_last_page_write(HIGHSCORE_EEPROM_OFFSET, buf, sizeof(buf));
+}
+
+void data_last_page_write(uint16_t offs, const void *src, int len)
+{
+	uint32_t page[EEPROM_PAGE_SIZE / 4];
+	EEPROM_READ(LAST_PAGE_OFFSET, page, sizeof(page));
+	memcpy((uint8_t *)page + (offs - LAST_PAGE_OFFSET), src, len);
+	leds_pause();
+	if (!EEPROM_ERASE(LAST_PAGE_OFFSET, EEPROM_PAGE_SIZE))
+		EEPROM_WRITE(LAST_PAGE_OFFSET, page, sizeof(page));
+	leds_resume();
 }

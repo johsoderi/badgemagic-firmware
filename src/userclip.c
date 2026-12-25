@@ -32,6 +32,7 @@
  * interrupts off.
  */
 #include "userclip.h"
+#include "playlist.h"
 #include "leddrv.h"
 #include "ngctrl.h"
 #include "CH58x_common.h"
@@ -386,8 +387,10 @@ static int8_t begin(const uint8_t *v, uint16_t len)
 		memcpy(keep_name, h.name, sizeof(keep_name));
 		return -7;
 	}
-	if (!h.id)
+	if (!h.id) {
 		h.id = new_id();
+		playlist_forget(h.id);	/* not what was meant with it */
+	}
 	memset(erased, 0, sizeof(erased));
 	if (flash_erase_block(blk))
 		return -3;
@@ -462,6 +465,8 @@ uint8_t uclip_cmd(uint8_t *val, uint16_t len)
 			e = v[0] ? entry_by_id(v[0]) : NULL;
 		else if (uclips_count(CLIP_KIND_CLIP))
 			e = entry_by_id(uclip_nth(CLIP_KIND_CLIP, uclips_count(CLIP_KIND_CLIP) - 1)->id);
+		if (e)
+			playlist_forget(entry_hdr(e)->id);
 		st = e ? delete(e) : 1;
 		keep_id = 0;
 		break;

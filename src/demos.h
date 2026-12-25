@@ -94,16 +94,18 @@ void cycle_brightness(void);
 /* main.c: switch the badge off, like menu -> OFF */
 void combo_off(void);
 /* main.c: save the display mode to boot into */
-enum { MODE_KIND_ANIMATION, MODE_KIND_DEMO, MODE_KIND_CLIP };
+enum { MODE_KIND_ANIMATION, MODE_KIND_DEMO, MODE_KIND_CLIP, MODE_KIND_PLAYLIST };
 void remember_mode(int kind, int id);
 void demos_start_clip(int id);	/* userclip.h; 0 = the built-in clock */
 void demos_init(void);
 void demos_start(int which);
 void demos_stop(void);
+int demos_clip_loops(void);	/* a clip is on that has an end to wait for */
 void demos_resume(void);	/* after a demos_stop() */
 /* What's on, for the status reply (ngctrl.c); 0 = nothing of these. The apps
  * know the numbers; 1 is for the games. */
-enum { SHOWS_GAME = 1, SHOWS_DEMO, SHOWS_TEXT, SHOWS_CLIP, SHOWS_CLOCK };
+enum { SHOWS_GAME = 1, SHOWS_DEMO, SHOWS_TEXT, SHOWS_CLIP, SHOWS_CLOCK,
+	SHOWS_PLAYLIST };
 extern volatile uint8_t demos_shows;
 
 #endif /* __DEMOS_H__ */

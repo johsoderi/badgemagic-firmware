@@ -16,6 +16,7 @@
 #include "rtc.h"
 #include "script.h"
 #include "userclip.h"
+#include "playlist.h"
 #if HW_KEY_COUNT == 4
 #include "auxbtn.h"
 #endif
@@ -1282,7 +1283,7 @@ static void video_frame(void)
 	} else {
 		if (clk_sync && rtc_time_quality() >= RTC_Q_ESTIMATE)
 			video_sync();
-		else
+		else if (vid_frame < vid->frames || !playlist_loop_end())
 			video_decode();
 	}
 	uint16_t mask[W];
@@ -1370,7 +1371,9 @@ static uint16_t demos_task(tmosTaskID id, uint16_t events)
 	if (events & EVT_FRAME) {
 		overlay_tick();
 		demos[cur].frame();
-		if (cur == DEMO_VIDEO && vid_gone) {
+		if (cur == DEMO_VIDEO && vid_gone && playlist_on) {
+			playlist_clip_gone();
+		} else if (cur == DEMO_VIDEO && vid_gone) {
 			demos_exit();
 			return events ^ EVT_FRAME;
 		}
@@ -1640,11 +1643,18 @@ void demos_start_clip(int id)
 	demos_start(DEMO_VIDEO);
 }
 
+int demos_clip_loops(void)
+{
+	return cur == DEMO_VIDEO && vid && !scr && !clk && !clk_sync && vid->frames > 1;
+}
+
 /* what demos_stop() stopped, from its start; after a stream (main.c) */
 void demos_resume(void)
 {
-	if (cur == DEMO_VIDEO && !uclip_by_id(vid_id))
-		return_to_menu();	/* removed meanwhile */
+	if (cur == DEMO_VIDEO && !uclip_by_id(vid_id) && playlist_on)
+		playlist_skip();	/* removed meanwhile */
+	else if (cur == DEMO_VIDEO && !uclip_by_id(vid_id))
+		return_to_menu();
 	else
 		demos_start(cur);
 }
@@ -1675,14 +1685,15 @@ void demos_start(int which)
 
 	/* KEY1 (top): short exits, held cycles the brightness like in the
 	 * normal text animation. KEY2 (by the USB port): short goes to the next
-	 * message in the text styles and shows or hides the overlay in the
+	 * message in the text styles, to the next one in the playlist, and shows or hides the overlay in the
 	 * other demos and clips, held switches the badge off. */
 	overlay_w = 0;
 	ov_item = ov_sec = -1;
 	scr_press = -1;
 	overlay_place();
 	btn_onOnePress(KEY1, demos_exit);
-	btn_onOnePress(KEY2, is_text_style(cur) ? text_skip : overlay_toggle);
+	btn_onOnePress(KEY2, is_text_style(cur) ? text_skip
+		: playlist_on ? playlist_skip : overlay_toggle);
 	btn_onLongPress(KEY1, cycle_brightness);
 	btn_onLongPress(KEY2, combo_off);
 #if HW_KEY_COUNT == 4

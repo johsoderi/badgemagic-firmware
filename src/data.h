@@ -1,6 +1,8 @@
 #ifndef __DATA_H__
 #define __DATA_H__
 
+/* The last page: the playlist (playlist.c) at its start, the highscore at its end */
+#define LAST_PAGE_OFFSET         0x7F00
 #define HIGHSCORE_EEPROM_OFFSET  0x7FF8
 #define HIGHSCORE_MAGIC          0xA55A
 
@@ -61,5 +63,7 @@ bm_t *flash2newbm(uint32_t n);
 
 uint16_t data_read_highscore(void);
 void     data_write_highscore(uint16_t score);
+/* write into the last page and keep the rest of it; task context */
+void data_last_page_write(uint16_t offs, const void *src, int len);
 
 #endif /* __DATA_H__ */

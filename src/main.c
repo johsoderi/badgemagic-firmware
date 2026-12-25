@@ -20,6 +20,7 @@
 #include "demos.h"
 #include "userclip.h"
 #include "usbsend.h"
+#include "playlist.h"
 
 #include "power.h"
 #include "data.h"
@@ -56,6 +57,7 @@ static const char *menu_labels[] = {
 	"Fancy Text",
 	"My Clips",
 	"My Clocks",
+	"Playlist",
 	"Demos",
 	"Games",
 	"Grayscale",
@@ -69,6 +71,7 @@ enum {
 	MENU_IDX_TEXT,
 	MENU_IDX_CLIPS,
 	MENU_IDX_CLOCKS,
+	MENU_IDX_PLAYLIST,
 	MENU_IDX_DEMOS,
 	MENU_IDX_GAMES,
 	MENU_IDX_GREY,
@@ -92,6 +95,8 @@ enum {
 #define ANI_FLASH           (1 << 2)
 #define SCAN_BOOTLD_BTN     (1 << 3)
 #define BLE_NEXT_STEP       (1 << 4)
+#define PLAYLIST_TICK		(1 << 5)
+#define PLAYLIST_REQ		(1 << 6)
 #define BLE_ADV_UPDATE 		(1 << 7)
 #define SHOW_SLOT_REQ		(1 << 8)
 #define AFTER_RX		(1 << 9)
@@ -170,6 +175,8 @@ static void boot_last_mode();
 static void persist_load();
 static void low_batt_off();
 static void show_slot_now();
+static void playlist_tick(void);
+static void playlist_requests(void);
 static void after_rx();
 static void disp_menu();
 static void menu_up();
@@ -344,6 +351,16 @@ static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
 		if (!badge_cfg.ble_always_on && mode != DOWNLOAD)
 			ble_disable_advertise();
 		return events ^ BLE_ADV_UPDATE;
+	}
+
+	if (events & PLAYLIST_TICK) {
+		playlist_tick();
+		return events ^ PLAYLIST_TICK;
+	}
+
+	if (events & PLAYLIST_REQ) {
+		playlist_requests();
+		return events ^ PLAYLIST_REQ;
 	}
 
 	if (events & SHOW_SLOT_REQ) {
@@ -715,6 +732,105 @@ void bt_pairing_refresh()
 		enter_bt_pairing();
 }
 
+/* ---- the playlist (playlist.c): clips and clocks taking turns. Its time is a
+ * timer of common_tasks, as there is no room for another task. When a clip's
+ * time is up it plays on to its end; a clock has none, and changes at once. */
+static uint8_t playlist_due;	/* 1: at the end of the clip, 2: now */
+static int playlist_id = -1;	/* on show */
+static volatile uint8_t playlist_save_req, playlist_play_req;
+
+static void playlist_go(void)
+{
+	int id = playlist_next();
+	playlist_due = 0;
+	tmos_clear_event(common_taskid, PLAYLIST_TICK);
+	if (id != playlist_id || !demos_shows) {	/* the only one goes on */
+		playlist_id = id;
+		demos_start_clip(id);
+	}
+	tmos_start_task(common_taskid, PLAYLIST_TICK, playlist_secs() * 1600);
+}
+
+static void playlist_start(void)
+{
+	demos_stop();
+	stop_all_animation();
+	mode = GAME;
+	playlist_on = 1;
+	playlist_id = -1;
+	playlist_rewind();
+	playlist_go();
+}
+
+static void playlist_stop(void)
+{
+	playlist_on = playlist_due = 0;
+	tmos_stop_task(common_taskid, PLAYLIST_TICK);
+}
+
+static void playlist_tick(void)
+{
+	if (!playlist_on)
+		return;
+	if (stream_on)			/* unseen: later */
+		tmos_start_task(common_taskid, PLAYLIST_TICK, 1600);
+	else if (playlist_due != 2 && demos_clip_loops())
+		playlist_due = 1;
+	else
+		playlist_go();
+}
+
+int playlist_loop_end(void)
+{
+	if (!playlist_on || !playlist_due)
+		return 0;
+	playlist_due = 2;
+	tmos_set_event(common_taskid, PLAYLIST_TICK);
+	return 1;
+}
+
+void playlist_skip(void)
+{
+	playlist_go();
+}
+
+void playlist_clip_gone(void)
+{
+	playlist_id = -1;
+	playlist_due = 2;
+	tmos_set_event(common_taskid, PLAYLIST_TICK);
+}
+
+void playlist_save_later(void)
+{
+	playlist_save_req = 1;
+	tmos_set_event(common_taskid, PLAYLIST_REQ);
+}
+
+int playlist_play_request(void)
+{
+	if ((mode == GAME && !demos_shows) || mode == POWER_OFF || streaming_enabled)
+		return -4;
+	playlist_play_req = 1;
+	tmos_set_event(common_taskid, PLAYLIST_REQ);
+	return 0;
+}
+
+static void playlist_requests(void)
+{
+	if (playlist_save_req) {
+		playlist_save_req = 0;
+		playlist_save();
+	}
+	if (playlist_play_req) {
+		playlist_play_req = 0;
+		if ((mode == GAME && !demos_shows) || mode == POWER_OFF || streaming_enabled)
+			return;
+		playlist_start();
+		tmos_set_event(common_taskid, BLE_ADV_UPDATE);
+	}
+}
+
 static void menu_select(){
     switch (menu_cursor) {
         case MENU_IDX_ANIMATION:
@@ -730,6 +846,9 @@ static void menu_select(){
             break;
         case MENU_IDX_CLOCKS:
             enter_clips_submenu(CLIP_KIND_CLOCK);
+            break;
+        case MENU_IDX_PLAYLIST:
+            playlist_start();
             break;
         case MENU_IDX_SEND:
             enter_clips_submenu(LIST_SEND);
@@ -1212,6 +1331,7 @@ static void enter_text_submenu(void)
 
 void return_to_menu()
 {
+    playlist_stop();
     demos_stop();
     stop_all_animation();
 
@@ -1498,6 +1618,10 @@ static void persist_write()
 /* Called when a mode starts; writes only when it differs from the saved one */
 void remember_mode(int kind, int id)
 {
+	if (playlist_on && kind == MODE_KIND_CLIP) {	/* not each of them */
+		kind = MODE_KIND_PLAYLIST;
+		id = 0;
+	}
 	if (kind == last_kind && id == last_id)
 		return;
 	last_kind = kind;
@@ -1629,6 +1753,10 @@ static void boot_last_mode(int first_start)
 			demos_start_clip(last_id);
 			return;
 		}
+		if (last_kind == MODE_KIND_PLAYLIST) {
+			playlist_start();
+			return;
+		}
 	} else if (first_start) {	/* our own messages, in Wave */
 		mode = GAME;
 		demos_start(DEMO_TXT_WAVE);
@@ -1653,6 +1781,7 @@ static void mode_setup_normal()
 	/* Also reached from handle_after_rx(), which used to leave `mode` at
 	 * MENU so the badge kept drawing the menu after an upload. */
 	mode = NORMAL;
+	playlist_stop();
 	/* The same keys as the demos and text styles: KEY1 (top) short exits
 	 * to the menu, held cycles the brightness; KEY2 (by the USB port)
 	 * short goes to the next message, held switches the badge off. */
@@ -1734,8 +1863,18 @@ static void after_rx()
         /* Always go back to the normal display. Upstream showed a
          * "BLUETOOTH OFF" screen and then called return_to_menu(), which
          * left the badge sitting in the menu after every upload, and also
-         * tore down the BLE link we want kept alive for streaming. */
-        mode_setup_normal();
+         * tore down the BLE link we want kept alive for streaming.
+         * But a text style stays, with the new messages. */
+        if (demos_shows == SHOWS_TEXT) {
+            demos_stop();
+            reload_bmlist();	/* it drew from the old ones */
+            bmlist_gohead();
+            demos_resume();
+        } else {
+            if (demos_shows)
+                demos_stop();
+            mode_setup_normal();
+        }
         tmos_set_event(common_taskid, BLE_ADV_UPDATE);
     }
 }
@@ -1815,6 +1954,7 @@ int main()
 	flappy_init();
 	pong_init();
 	demos_init();
+	playlist_load();	/* before uclip_init(): from then on clips can be removed */
 	uclip_init();
 	stop_all_animation();
 

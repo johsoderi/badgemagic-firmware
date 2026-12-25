@@ -24,6 +24,9 @@ Run without arguments for an interactive menu, or use a command:
   python badgetool.py upload config.toml        full badgemagic config file
   python badgetool.py image pic.png [--invert]  static image into slot 1 (dark = lit)
   python badgetool.py stream white|off|pic.png  live picture (custom firmware)
+  python badgetool.py backup [FILE]             everything on the badge in one file (v44, best over USB)
+  python badgetool.py restore FILE              put it back; --only clips messages overlay settings
+  python badgetool.py playlist [NAME ...]       show / set the clips and clocks that take turns (v67); --every --all --start
   python badgetool.py reset | off               reboot / power off (custom firmware)
   python badgetool.py flash pb6|normal|X.bin    flash the custom firmware (ISP mode)
 
@@ -88,6 +91,7 @@ MISC_SLOT = 9  # firmware 1.5.0: show slot N / which slots are filled
 MISC_LINK = 10  # firmware 1.7.0: Bluetooth link settings
 MISC_BOOTLOADER = 18  # v46: restart into the bootloader, USB only
 MISC_GREY = 19  # v53: better or brighter greys
+MISC_PLAYLIST = 20  # v67: clips and clocks that take turns
 MISC_OVERLAY = 12  # demos firmware: text/clock drawn over the demos and clips
 # Bluetooth units: intervals 1.25 ms, timeout 10 ms, advertising 0.625 ms
 LINK_FIELDS = ("conn_min", "conn_max", "latency", "timeout", "adv_min", "adv_max", "tx_dbm")
@@ -102,7 +106,7 @@ LINK_REFUSED = {0xFF: "connection interval out of range", 0xFE: "latency out of 
                 0xF0: "payload too short"}
 CHARGING_UNTIL_KEY = 255  # charging screen setting: wait for a button (firmware 1.5.0)
 MODES = ["menu", "Classic", "BT pairing", "clock", "game", "power off"]
-SHOWS = [None, "game", "demo", "Fancy Text", "clip", "clock"]   # v48: what mode 4 is; SHOWS_* in demos.h
+SHOWS = [None, "game", "demo", "Fancy Text", "clip", "clock", "playlist"]   # v48: what mode 4 is; SHOWS_* in demos.h
 
 
 # 8x11 font of the FOSSASIA Badge Magic app (lib/others/data_to_bytearray_converter.dart):
@@ -399,7 +403,9 @@ class Badge:
 
     # --- legacy "wang" upload (works on every badge kind) ---
     def upload_slots(self, slots):
-        pkt = legacy_packet(slots)
+        self.upload_raw(legacy_packet(slots))
+
+    def upload_raw(self, pkt):
         self.write_reports(pkt + bytes(-len(pkt) % 64))
 
     def upload_bitmap(self, img, mode="center", speed=4):
@@ -1191,7 +1197,9 @@ class BleBadge:
     reset = Badge.reset
 
     def upload_slots(self, slots):
-        pkt = legacy_packet(slots, year_byte=time.localtime().tm_year & 0xFF)
+        self.upload_raw(legacy_packet(slots, year_byte=time.localtime().tm_year & 0xFF))
+
+    def upload_raw(self, pkt):
         pkt += bytes(-len(pkt) % 16)
 
         def send():
@@ -1263,12 +1271,12 @@ class SerialBadge(Badge):
                                "1.3.0 or later ('badgetool.py flash')")
         return r
 
-    def upload_slots(self, slots):
+    def upload_raw(self, pkt):
         # Unpadded, unlike HID: the firmware stores exactly what arrives. The
         # "wang" header has to start a fresh USB packet, so let anything
         # written just before go out first.
         time.sleep(0.05)
-        self.write_reports(legacy_packet(slots))
+        self.write_reports(pkt)
 
 
 def open_serial(port, idx=None):
@@ -2105,6 +2113,12 @@ def clip_tidy(b):
     sys.exit("\nclip: the tidying doesn't end; restart the badge and try again")
 
 
+def piece_of(b):
+    """bytes a step: over USB one packet with its command, as another program or
+    the web app can send something between two packets, which would ruin a piece"""
+    return 128 if isinstance(b, BleBadge) else 52
+
+
 def clip_send(b, data, nframes, frame_ms, name, extra=0, src=0, kind=CLIP_KIND_CLIP, rot=0):
     """data: the frames, then `extra` bytes of clock, then `src` of source;
     rot: how it's turned onto the badge (kept from firmware v42 on)"""
@@ -2133,11 +2147,12 @@ def clip_send(b, data, nframes, frame_ms, name, extra=0, src=0, kind=CLIP_KIND_C
     if st:
         sys.exit(f"clip: the badge refused it ({st})")
     padded = data + b"\0" * (-len(data) % 4)
-    for off in range(0, len(padded), 128):
-        st, _ = _uclip(b, 1, struct.pack("<I", off) + padded[off:off + 128])
+    k = piece_of(b)
+    for off in range(0, len(padded), k):
+        st, _ = _uclip(b, 1, struct.pack("<I", off) + padded[off:off + k])
         if st:
             sys.exit(f"clip: writing at {off} failed ({st})")
-        print(f"\ruploading {min(off + 128, len(data)) * 100 // len(data):3d} %", end="", flush=True)
+        print(f"\ruploading {min(off + k, len(data)) * 100 // len(data):3d} %", end="", flush=True)
     print()
     st, _ = _uclip(b, 2, struct.pack("<I", zlib.crc32(data) & 0xFFFFFFFF))
     if st:
@@ -3153,6 +3168,70 @@ def script_file(path):
         sys.exit(f"script: {path}: {e}")
 
 
+PLAYLIST_FW, PLAYLIST_MAX = 67, 50
+
+
+def _playlist(b, step, payload=b""):
+    r = b.ng_query(bytes([CMD_MISC, MISC_PLAYLIST, step]) + payload, b"PLL")
+    if r[3] != step:
+        raise RuntimeError("the badge answered out of step")
+    return struct.unpack("b", r[4:5])[0], {"playing": bool(r[5]), "secs": struct.unpack("<H", r[6:8])[0], "ids": list(r[9:9 + r[8]])}
+
+
+def playlist_read(b):
+    st, pl = _playlist(b, 0)
+    if st:
+        raise RuntimeError(f"the badge refused to show its playlist ({st})")
+    return pl
+
+
+def playlist_set(b, secs, ids):
+    """no ids: everything on the badge"""
+    st, pl = _playlist(b, 1, struct.pack("<HB", secs, len(ids)) + bytes(ids))
+    if st or (pl["secs"], pl["ids"]) != (secs, list(ids)):
+        raise RuntimeError(f"the badge refused the playlist ({st})")
+    time.sleep(0.2)             # it's saving it
+
+
+def playlist_find(lib, name):
+    """NAME, or clip:NAME / clock:NAME when there's one of each"""
+    kind, _, rest = name.partition(":")
+    if kind in CLIP_TYPES and rest:
+        lib, name = [c for c in lib if CLIP_TYPES[c["kind"]] == kind], rest
+    hit = [c for c in lib if c["name"] == name] or [c for c in lib if c["name"].lower() == name.lower()]
+    if not hit:
+        sys.exit(f"playlist: there is no '{name}' on the badge (clip --list shows what is)")
+    if len(hit) > 1:
+        sys.exit(f"playlist: which '{name}'? " + " or ".join(f"{CLIP_TYPES[c['kind']]}:{c['name']}" for c in hit))
+    return hit[0]["id"]
+
+
+def cmd_playlist(a):
+    if a.all and a.names:
+        sys.exit("playlist: either names or --all")
+    b = open_one(a)
+    b.need_custom()
+    if fw_no(b.status()["firmware"]) < PLAYLIST_FW:
+        sys.exit(f"playlist: this needs firmware v{PLAYLIST_FW} or later")
+    lib, pl = clip_library(b) + clock_library(b), playlist_read(b)
+    if a.names or a.all or a.every is not None:
+        ids = [playlist_find(lib, n) for n in a.names] if a.names else [] if a.all else pl["ids"]
+        if len(ids) > PLAYLIST_MAX:
+            sys.exit(f"playlist: {PLAYLIST_MAX} at most")
+        playlist_set(b, pl["secs"] if a.every is None else a.every, ids)
+    if a.start:
+        st, _ = _playlist(b, 2)
+        if st:
+            sys.exit("playlist: not now, the badge is in a game or shows a live picture" if st == -4 else f"playlist: it didn't start ({st})")
+    pl = playlist_read(b)
+    of = {c["id"]: c for c in lib}
+    for c in [of[i] for i in pl["ids"] if i in of] if pl["ids"] else lib:
+        print(f"{c['name']:12s}{CLIP_TYPES[c['kind']]}")
+    print(f"{'everything on the badge, ' if not pl['ids'] else ''}{pl['secs']} s each"
+          + (", playing now" if pl["playing"] or a.start else ""))
+    b.close()
+
+
 def cmd_sprite(a):
     sprites = sprite_read(a.sheet, a.gap, a.scale, a.split)
     if not sprites:
@@ -3393,6 +3472,267 @@ def cmd_bootloader(a):
     print("the badge is restarting into its bootloader; it goes on by itself if nothing flashes it")
 
 
+# ---------------------------------------------------------------- backup
+# Everything the user put on the badge, in one JSON file: the bytes as the badge
+# has them, base64. The web app writes and reads the same (bakRead, bakParse).
+BACKUP_FORMAT = "4bit-fw badge backup"
+BACKUP_PARTS = ("clips", "messages", "overlay", "settings")
+# setting: its name in status(), and the command that sets it
+BACKUP_SET = {
+    "brightness": ("brightness", lambda v: bytes([CMD_MISC, MISC_BRIGHTNESS, v])),
+    "grayscale": ("grayscale", lambda v: bytes([CMD_MISC, MISC_GREY, v])),
+    "splash_ms": ("splash_ms", lambda v: bytes([CMD_MISC, MISC_SPLASH]) + struct.pack("<H", v)),
+    "charging_screen_s": ("charging_screen_s", lambda v: bytes([CMD_MISC, MISC_CHARGING, v])),
+    "ble_always_on": ("ble_always_on", lambda v: bytes([CMD_BLE, 0, int(v)])),
+    "ble_name": ("ble_name", lambda v: bytes([CMD_BLE, 1]) + v.encode()[:20]),
+}
+
+
+def messages_raw(b):
+    """the messages as they're stored, None if there never were any"""
+    def get(off, n):
+        out = b""
+        while len(out) < n:
+            k = min(56, n - len(out))
+            r = b.ng_query(bytes([CMD_MISC, MISC_SLOTS]) + struct.pack("<HB", off + len(out), k), b"SLT")
+            if r[4]:
+                raise RuntimeError(f"the badge refused the read ({struct.unpack('b', r[4:5])[0]})")
+            out += r[5:5 + k]
+        return out
+    hdr = get(0, 64)
+    return hdr + get(64, sum(struct.unpack(">8H", hdr[16:32])) * 11) if hdr[:4] == b"wang" else None
+
+
+def backup_clips(b):
+    """clips, then clocks, without the built-in one"""
+    return clip_library(b) + [c for c in clock_library(b) if c["id"]]
+
+
+def backup_playlist(b):
+    """the playlist by name, as ids change when clips are written again; None: older firmware"""
+    if fw_no(b.status()["firmware"]) < PLAYLIST_FW:
+        return None
+    pl = playlist_read(b)
+    of = {c["id"]: {"name": c["name"] if c["id"] else None, "type": CLIP_TYPES[c["kind"]]} for c in clip_library(b) + clock_library(b)}
+    return {"seconds": pl["secs"], "items": [of[i] for i in pl["ids"] if i in of]}
+
+
+def backup_playlist_set(b, want):
+    """name None: the built-in clock. No items: everything"""
+    if not want or fw_no(b.status()["firmware"]) < PLAYLIST_FW:
+        return
+    of = {(CLIP_TYPES[c["kind"]], c["name"]): c["id"] for c in backup_clips(b)} | {("clock", None): 0}
+    ids = [of[k] for k in ((i["type"], i["name"]) for i in want["items"]) if k in of]
+    pl = playlist_read(b)
+    if (pl["secs"], pl["ids"]) != (want["seconds"], ids):
+        playlist_set(b, want["seconds"], ids)
+
+
+def backup_settings(b):
+    st = b.status()
+    out = {k: st[f] for k, (f, _) in BACKUP_SET.items()}
+    out["grayscale"] = ("better", "brighter").index(st["grayscale"]) if fw_no(st["firmware"]) >= 53 else None
+    pin = b.pin_info()
+    return out | {"ble_security": st["ble_security"], "pin": pin[0] if pin else None, "link": b.link()[1]}
+
+
+def backup_read(b):
+    import base64
+    import zlib
+    enc = lambda d: base64.b64encode(d).decode()
+    clips = []
+    for c in backup_clips(b):
+        print(f"reading '{c['name']}' ...", flush=True)
+        data = clip_read(b, c["id"], 0, c["len"])
+        if zlib.crc32(data) != c["crc"]:
+            sys.exit(f"backup: '{c['name']}' didn't come across right, try again")
+        clips.append({"name": c["name"], "type": CLIP_TYPES[c["kind"]],
+                      **{k: c[k] for k in ("rot", "frames", "ms", "extra", "src", "crc")}, "data": enc(data)})
+    m = messages_raw(b)
+    return {"format": BACKUP_FORMAT, "version": 1,
+            "made": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+            "firmware": b.status()["firmware"], "settings": backup_settings(b),
+            "messages": enc(m) if m else None, "texts": enc(store_read(b)), "overlay": enc(overlay_read(b)),
+            "overlay_texts": enc(store_read(b, MISC_OVTEXTS, b"OVT")), "clips": clips, "playlist": backup_playlist(b)}
+
+
+def backup_parse(text):
+    """the file's text -> what's in it, as bytes; ValueError says what's wrong with it"""
+    import base64
+    import zlib
+    try:
+        j = json.loads(text)
+        if j["format"] != BACKUP_FORMAT:
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise ValueError("it isn't a backup of a badge") from None
+    if j["version"] != 1:
+        raise ValueError("it's made by a newer version of this tool")
+
+    def dec(v, what):
+        try:
+            return base64.b64decode(v or "", validate=True)
+        except ValueError:
+            raise ValueError(f"its {what} are damaged") from None
+    out = {"settings": j.get("settings") or {}, "messages": dec(j.get("messages"), "messages") or None,
+           "texts": dec(j.get("texts"), "texts"), "overlay": dec(j.get("overlay"), "overlay texts"),
+           "overlay_texts": dec(j.get("overlay_texts"), "overlay texts"), "clips": []}
+    m = out["messages"]
+    if m and (len(m) < 64 or m[:4] != b"wang" or len(m) > 0x7C00 or len(m) != 64 + sum(struct.unpack(">8H", m[16:32])) * 11):
+        raise ValueError("its messages are damaged")
+    if max(len(out["texts"]), len(out["overlay_texts"])) > TEXTS_MAX or len(out["overlay"]) > OVERLAY_BLOB_MAX:
+        raise ValueError("its texts are damaged")
+    p = out["playlist"] = j.get("playlist")
+    if p and not (isinstance(p["seconds"], int) and 3 <= p["seconds"] <= 3600 and len(p["items"]) <= PLAYLIST_MAX
+                  and all(i["type"] in CLIP_TYPES and "name" in i for i in p["items"])):
+        raise ValueError("its playlist is damaged")
+    for c in j.get("clips") or []:
+        data = dec(c["data"], "clips")
+        if c["type"] not in CLIP_TYPES or zlib.crc32(data) != c["crc"] or c["rot"] not in (0, 90, 180, 270) \
+                or not clip_whole(data[:max(0, len(data) - c["extra"] - c["src"])], c["frames"]):
+            raise ValueError(f"'{c['name']}' in it is damaged")
+        out["clips"].append(dict(c, kind=CLIP_TYPES.index(c["type"]), len=len(data), data=data))
+    return out
+
+
+def backup_plan(have, want):
+    """Clips and clocks each have an order, and new ones go last: the first ones
+    that are as in the backup stay, the rest goes and is uploaded -> (keep, drop, add)"""
+    same = lambda x, y: all(x[k] == y[k] for k in ("name", "kind", "rot", "frames", "ms", "extra", "src", "crc", "len"))
+    keep, drop, add = [], [], []
+    for kind in (CLIP_KIND_CLIP, CLIP_KIND_CLOCK):
+        h, w = [c for c in have if c["kind"] == kind], [c for c in want if c["kind"] == kind]
+        n = 0
+        while n < min(len(h), len(w)) and same(h[n], w[n]):
+            n += 1
+        keep += h[:n]
+        drop += h[n:]
+        add += w[n:]
+    return keep, drop, add
+
+
+def backup_set(b, want):
+    """the settings -> whether the badge has to restart for them"""
+    usb = not isinstance(b, BleBadge)
+
+    def differ():
+        now = backup_settings(b)
+        return [k for k, v in want.items() if v is not None and now.get(k) is not None and now[k] != v
+                and (usb or k not in ("pin", "ble_security"))], now
+    todo, was = differ()
+    for k in todo:
+        if k in BACKUP_SET:
+            b.ng(BACKUP_SET[k][1](want[k]))
+            time.sleep(0.2)
+    if "link" in todo:
+        res = b.link(want["link"])[0]
+        if res != 0:
+            raise RuntimeError(f"the badge refused the Bluetooth link settings: {res}")
+    if set(todo) - {"pin", "ble_security"}:
+        b.save()
+    if "pin" in todo:           # the badge saves these two itself
+        b.ng(bytes([CMD_MISC, MISC_PIN]) + struct.pack("<I", want["pin"]))
+        time.sleep(1.0)
+    if "ble_security" in todo:
+        b.ng(bytes([CMD_MISC, MISC_SECURITY, int(want["ble_security"])]))
+        time.sleep(1.0)
+    left, now = differ()
+    if left:
+        raise RuntimeError("the badge didn't take " + ", ".join(left).replace("_", " "))
+    return bool({"ble_name", "ble_always_on"} & set(todo)) or was["link"]["tx_dbm"] != now["link"]["tx_dbm"]
+
+
+def backup_need(b):
+    b.need_custom()
+    if fw_no(b.status()["firmware"]) < 44:
+        sys.exit("this needs the 4bit-fw firmware, v44 or later")
+
+
+def cmd_backup(a):
+    path = a.file or f"badge-backup-{datetime.date.today()}.json"
+    if os.path.exists(path):
+        sys.exit(f"backup: {path} is there already, give another name")
+    b = open_one(a)
+    backup_need(b)
+    d = backup_read(b)
+    b.close()
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(d, f, indent=1, ensure_ascii=False)
+    n = sum(c["type"] == "clock" for c in d["clips"])
+    print(f"{len(d['clips']) - n} clips, {n} clocks, messages, overlay and settings -> {path}")
+    print("the Bluetooth PIN is in it, so keep it to yourself" if d["settings"]["pin"] is not None
+          else "without the PIN: that can only be read over USB")
+
+
+def cmd_restore(a):
+    try:
+        with open(a.file, encoding="utf-8") as f:
+            d = backup_parse(f.read())
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        sys.exit(f"restore: {a.file}: {e}")
+    parts = a.only or BACKUP_PARTS
+    b = open_one(a)
+    backup_need(b)
+    if "clips" in parts:
+        space, (keep, drop, add) = clip_space(b), backup_plan(backup_clips(b), d["clips"])
+        need = sum(clip_blocks(c["len"]) for c in keep + add)
+        if need > space["blocks"]:
+            sys.exit(f"restore: the clips take {need * 4} KB, and the badge has {space['blocks'] * 4}")
+        if space["version"] < 4 and any(c["src"] and c["frames"] == 1 for c in d["clips"]):
+            sys.exit("restore: scripts need firmware v49 or later")
+        gone = [c["name"] for c in drop if not any(o["kind"] == c["kind"] and o["name"] == c["name"] for o in add)]
+        if gone and not a.yes:
+            print("not in the backup, so removed from the badge: " + ", ".join(gone))
+            if input("go on? [y/N] ").strip().lower() not in ("y", "yes"):
+                sys.exit("nothing was changed")
+        for c in drop:
+            st, _ = _uclip(b, 3, bytes([c["id"]]))
+            if st:
+                sys.exit(f"restore: removing '{c['name']}' failed ({st})")
+        for c in add:
+            clip_send(b, c["data"], c["frames"], c["ms"], c["name"], c["extra"], c["src"], c["kind"], c["rot"])
+        if any(backup_plan(backup_clips(b), d["clips"])[1:]):
+            sys.exit("restore: the clips on the badge aren't as in the backup, try again")
+        backup_playlist_set(b, d["playlist"])
+        print(f"clips and clocks: {len(keep)} were there already, {len(add)} written")
+    if "messages" in parts and d["messages"]:
+        m = d["messages"]
+
+        def same():             # but for the time they were sent
+            got = messages_raw(b)
+            return bool(got) and got[:38] + got[44:] == m[:38] + m[44:]
+        if not same():
+            t = time.localtime()
+            year = t.tm_year & 0xFF if isinstance(b, BleBadge) else t.tm_year % 100
+            b.upload_raw((m[:38] + bytes([year, *t[1:6]]) + m[44:]).ljust(128, b"\0"))   # the badge waits for more than the header
+            time.sleep(1.0)
+            if not same():
+                sys.exit("restore: the messages on the badge aren't as in the backup, try again")
+        if d["texts"]:
+            store_write(b, d["texts"])
+        else:
+            _texts(b, 5)
+        print("messages: as in the backup")
+    if "overlay" in parts:
+        if overlay_read(b) != d["overlay"]:
+            b.ng(bytes([CMD_MISC, MISC_OVERLAY]) + d["overlay"])
+            time.sleep(1.0)
+            if overlay_read(b) != d["overlay"]:
+                sys.exit("restore: the overlay on the badge isn't as in the backup, try again")
+        if d["overlay_texts"]:
+            store_write(b, d["overlay_texts"], MISC_OVTEXTS, b"OVT")
+        else:
+            _texts(b, 5, b"", MISC_OVTEXTS, b"OVT")
+        print("overlay: as in the backup")
+    if "settings" in parts:
+        restart = backup_set(b, d["settings"])
+        print("settings: as in the backup" + (" (but the PIN: that needs USB)" if isinstance(b, BleBadge) else ""))
+        if restart:
+            reboot_and_restore_time(b)
+            return
+    b.close()
+
+
 def cmd_forget(a):
     b = open_usb_pin(a)
     b.ng(bytes([CMD_MISC, MISC_FORGET_BONDS]))
@@ -3561,8 +3901,9 @@ def store_write(b, blob, misc=MISC_TEXTS, tag=b"TXT"):
     if st:
         raise RuntimeError(st)
     padded = blob + b"\0" * (-len(blob) % 4)
-    for off in range(0, len(padded), 128):
-        st, _ = _texts(b, 1, struct.pack("<H", off) + padded[off:off + 128], misc, tag)
+    k = piece_of(b)
+    for off in range(0, len(padded), k):
+        st, _ = _texts(b, 1, struct.pack("<H", off) + padded[off:off + k], misc, tag)
         if st:
             raise RuntimeError(st)
     st, _ = _texts(b, 2, struct.pack("<I", zlib.crc32(blob) & 0xFFFFFFFF), misc, tag)
@@ -4409,6 +4750,12 @@ def main():
                    "clip file, NAME.h; without a name, all of them")
     s.add_argument("--out", metavar="FOLDER", default=".", help="with --export: where to (default: here)")
     s.set_defaults(f=cmd_clip)
+    s = sub.add_parser("playlist", help="clips and clocks that take turns by themselves: show it, or name "
+                       "the ones to have, in order (firmware v67+)")
+    s.add_argument("names", nargs="*", metavar="NAME", help="clip:NAME or clock:NAME if there's one of each")
+    s.add_argument("--all", action="store_true", help="everything in My Clips, then My Clocks")
+    s.add_argument("--every", type=int, choices=range(3, 3601), metavar="S", help="seconds each, 3 to 3600; a clip plays on to its end")
+    s.add_argument("--start", action="store_true", help="play it now"); s.set_defaults(f=cmd_playlist)
     s = sub.add_parser("sprite", help="animate sprites from a sprite sheet into a clip in My Clips, or "
                        "with --clock a clock in My Clocks")
     s.add_argument("sheet", nargs="+", help="PNG/GIF sprite sheet (sprites on a plain or transparent "
@@ -4495,6 +4842,13 @@ def main():
                        "web app sent it, otherwise the pixels (firmware v38+)")
     s.add_argument("--toml", metavar="FILE", help="also write them as a config.toml for 'upload'")
     s.set_defaults(f=cmd_read)
+    s = sub.add_parser("backup", help="clips, clocks, messages, overlay and settings in one file (firmware v44+)")
+    s.add_argument("file", nargs="?", help="default: badge-backup-DATE.json"); s.set_defaults(f=cmd_backup)
+    s = sub.add_parser("restore", help="put a backup back on the badge")
+    s.add_argument("file")
+    s.add_argument("--only", nargs="+", choices=BACKUP_PARTS, help="just these parts")
+    s.add_argument("-y", "--yes", action="store_true", help="don't ask before removing clips that aren't in the backup")
+    s.set_defaults(f=cmd_restore)
     s = sub.add_parser("upload"); s.add_argument("file")
     s.add_argument("--font", choices=FONTS, default="thin"); s.set_defaults(f=cmd_upload)
     s = sub.add_parser("image"); s.add_argument("file")

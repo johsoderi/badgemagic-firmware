@@ -2,6 +2,7 @@
 #include "demos.h"
 #include "rtc.h"
 #include "userclip.h"
+#include "playlist.h"
 #include "textstore.h"
 #include "bootloader.h"
 uint8_t overlay_read_cmd(uint8_t *val, uint16_t len);
@@ -270,7 +271,7 @@ static uint8_t cfg_status(uint8_t *val, uint16_t len)
 	r[41] = charging_status();
 	r[42] = mode;
 	r[43] = (streaming_enabled ? 1 : 0) | (in_charging_screen ? 2 : 0)
-	        | (mode == 4 ? (demos_shows ? demos_shows : SHOWS_GAME) << 2 : 0)
+	        | (mode == 4 ? (playlist_on ? SHOWS_PLAYLIST : demos_shows ? demos_shows : SHOWS_GAME) << 2 : 0)
 	        | (badge_cfg.grey_brighter == GREY_BRIGHTER ? 32 : 0);
 	const char *v = VERSION;
 	for (int i = 0; i < 18 && v[i]; i++)
@@ -445,6 +446,7 @@ uint8_t misc(uint8_t *val, uint16_t len)
 		ovtexts_cmd,	/* 17: the texts it was made from */
 		bootloader_cmd,	/* 18: into the chip's bootloader, for an update */
 		cfg_grey,	/* 19 */
+		playlist_cmd,	/* 20: see playlist.c */
 	};
 
 	uint8_t fn = val[0];

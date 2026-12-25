@@ -45,6 +45,7 @@ you pick from it (`MENU_LEVEL` in `src/main.c`), and follows the brightness.
 | Fancy Text | the text styles below |
 | My Clips | the clips you uploaded |
 | My Clocks | clocks with a character in front: the built-in Cheezy, then yours |
+| Playlist | clips and clocks taking turns by themselves, see [below](#playlist) |
 | Demos | Mandel, Fire, Starfield, Lissajous, Life, Matrix, Lava Lamp |
 | Games | as before |
 | Grayscale | Better: a grey looks the same however many LEDs are lit. Brighter: thin shapes get up to 1.7 times the light, so greys are less even. For everything with greys, and kept |
@@ -137,13 +138,43 @@ bytes, as pixels; badgetool and the web app also keep the texts it was made
 from (in their own 4 KB of flash at 0x3E000), so `--show` and the web app
 read it back as text. One sent before firmware v40 comes back as pictures.
 
+## Playlist
+
+From v67. My Clips, then My Clocks, each for 30 seconds, round and round; or a
+list of your own, 3 seconds to an hour each. **Playlist** in the badge's menu
+starts it, and it's remembered over power-off like everything else. A clip
+always plays to its end before the change. The bottom button goes to the next
+one, the top button to the menu.
+
+Set it up on the Playlist tab in the web app, or:
+
+    python badgetool.py playlist                             # show it
+    python badgetool.py playlist Parrot Cheezy --every 20    # these two, in this order
+    python badgetool.py playlist --all --start               # everything, now
+
+A clip that's removed goes off the list; one that's replaced or renamed in the
+web app keeps its place.
+
+## Backup
+
+Everything you put on the badge in one file: clips, clocks, playlist, messages,
+overlay and settings. **Backup** on the web app's Badge tab, or:
+
+    python badgetool.py backup my-badge.json
+    python badgetool.py restore my-badge.json     # --only clips messages overlay settings
+
+Both write the same file. Restoring makes the badge as in the backup, so clips
+that aren't in it are removed (it asks first). The Bluetooth PIN is in the file
+when it's made over USB, so keep it to yourself. The highscore and paired
+devices aren't. Needs v44.
+
 ## The charging screen
 
 Shown first at boot, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off; 5 s before v62). Since v61 also
 on battery and with a full battery, where it used to go after half a second.
-It shows the battery, its voltage and the firmware's version (`FW:4b066` is
-v66). The battery pulses while charging, and shows full from 4.17 V. A button skips it, but not the
+It shows the battery, its voltage and the firmware's version (`FW:4b067` is
+v67). The battery pulses while charging, and shows full from 4.17 V. A button skips it, but not the
 press that switched the badge on.
 
 ## The first messages
@@ -552,7 +583,10 @@ toolkit's web panel (`web/panel.src.html`), extended for this branch:
   bars that follow the microphone, on the badge as it happens. Framed like a clip,
   and everything can be changed while it's on. It goes on when another tab or window is in front.
   Any button on the badge ends it, and so does closing the page (after 3 s);
-  the badge goes back to what it was showing
+  the badge goes back to what it was showing. **Record a clip** keeps what's shown,
+  to trim and upload to My Clips
+- Playlist: which clips and clocks take turns, in what order and how long
+- Backup on the Badge tab: everything on the badge in one file, and back
 - sending keeps the texts on the badge, in the same format badgetool uses
 - **Update** on the Badge tab: [flashes the newest firmware](#flash), or a file
 
@@ -590,6 +624,7 @@ Misc commands added on this branch:
 | 16 | read the overlay back: `off u8, n u8`, replies `OVL`, status, length, then the blob's bytes from 8 |
 | 17 | the overlay's texts: the same steps as 15 (`ovtexts_blob` in `tools/badgetool.py`) |
 | 19 | the greys: 0 better, 1 brighter (v53) |
+| 20 | the playlist: step 0 read, 1 set (seconds u16, n, n clip ids), 2 play; details in `src/playlist.c` (v67) |
 
 Clip format, per frame, pixels row-major (y * 44 + x), relative to the
 previous frame (the first relative to black): `0x00-0x7F` = byte + 1 pixels

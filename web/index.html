@@ -184,6 +184,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
     <button role="tab" id="tabBtn-overlay" aria-controls="tab-overlay" data-tab="overlay">Overlay</button>
     <button role="tab" id="tabBtn-clips" aria-controls="tab-clips" data-tab="clips">My Clips</button>
     <button role="tab" id="tabBtn-clocks" aria-controls="tab-clocks" data-tab="clocks">My Clocks</button>
+    <button role="tab" id="tabBtn-playlist" aria-controls="tab-playlist" data-tab="playlist">Playlist</button>
     <button role="tab" id="tabBtn-live" aria-controls="tab-live" data-tab="live">Live</button>
     <button role="tab" id="tabBtn-repo" aria-controls="tab-repo" data-tab="repo">Content repo</button>
   </nav>
@@ -296,7 +297,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <label class="chk grp"><input type="checkbox" id="clipInvert">invert</label>
     </div>
     <div class="cliprow"><span class="grow" id="clipHint">Pick a video or an animated GIF.</span></div>
-    <p class="hint">Drag the frame on the picture to choose what shows; zoom with the slider or the scroll wheel. Made right here in the browser, like <code>badgetool.py clip</code>: scaled to 44×11, grey, as 16 LED levels. One on the badge with the same name is replaced.</p>
+    <p class="hint"><span id="clipDragHint">Drag the frame on the picture to choose what shows; zoom with the slider or the scroll wheel. </span>Made right here in the browser, like <code>badgetool.py clip</code>: scaled to 44×11, grey, as 16 LED levels. One on the badge with the same name is replaced.</p>
     </div>
   </section>
   </div>
@@ -402,6 +403,26 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
   </section>
   </div>
 
+  <div class="tab" id="tab-playlist" role="tabpanel" aria-labelledby="tabBtn-playlist" hidden>
+  <section class="card">
+    <div class="row" style="margin-bottom:8px">
+      <h2 class="grow" style="margin:0">Playlist <span class="hint" style="text-transform:none;letter-spacing:0">clips and clocks take turns</span></h2>
+      <span class="why" id="plWhy"></span>
+      <button id="btnPlGo" class="primary" disabled>Play on the badge</button>
+    </div>
+    <div id="plBox" hidden>
+      <div class="cliprow">
+        <span class="seg" id="plMode"><button data-v="0">Everything</button><button data-v="1">Choose</button></span>
+        <span class="grp">change every <input type="number" id="plSecs" min="3" max="3600" step="1" aria-label="seconds between changes"> seconds</span>
+      </div>
+      <div id="plList" style="margin-top:8px"></div>
+      <div class="cliprow" id="plAddRow"><span class="grp"><select id="plAdd" aria-label="clip or clock to add"></select> <button id="btnPlAdd">Add</button></span></div>
+    </div>
+    <p class="hint" id="plHint" role="status"></p>
+    <p class="hint">Changes are saved on the badge at once. There it's <b>Playlist</b> in the menu: the bottom button goes to the next one, the top button back to the menu. A clip always plays to its end before the change.</p>
+  </section>
+  </div>
+
   <div class="tab" id="tab-live" role="tabpanel" aria-labelledby="tabBtn-live" hidden>
   <section class="card">
     <div class="row" style="margin-bottom:8px">
@@ -424,6 +445,11 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
     <canvas id="lvPad" class="ledShow"></canvas>
     <div class="hint" id="lvHint" role="status">Choose what to show.</div>
     <div class="cliprow">
+      <span class="grp"><button id="btnLvRec" disabled>Record a clip</button>
+      <label>at <select id="lvRecFps" title="pictures a second in the clip: more is smoother and takes more room"><option>5</option><option>10</option><option selected>15</option><option>20</option><option>30</option></select> fps</label></span>
+      <span class="hint grow" id="lvRecHint" role="status" style="margin:0"></span>
+    </div>
+    <div class="cliprow">
       <span class="grp" id="lvZoomBox">zoom <input type="range" id="lvZoom" min="-200" max="300" value="0" style="width:160px"> <span id="lvZoomV">1.00×</span></span>
       <span class="grp" id="lvFitBox"><button id="lvFill" title="fill the screen, centred (crop)">Fill</button> <button id="lvWhole" title="all of the picture, with black round it (pad)">Whole</button></span>
       <button id="lvRot" title="turn the picture a quarter clockwise on the badge: 90 and 270 for a badge held on its side">rotate 0°</button>
@@ -431,7 +457,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <label class="chk grp" id="lvAutoBox" title="stretch the picture so its darkest part is off and its brightest is full"><input type="checkbox" id="lvAuto" checked>auto contrast</label>
       <span class="grp" id="lvConBox">contrast <input type="range" id="lvCon" min="-100" max="100" value="0" style="width:120px"></span>
     </div>
-    <p class="hint">Drag the frame on the picture to choose what shows. Everything can be changed while it's on. Any button on the badge stops it, and the badge goes back to what it was showing. The picture and sound go from this computer to the badge and nowhere else, and nothing is saved.</p>
+    <p class="hint">Drag the frame on the picture to choose what shows. Everything can be changed while it's on. Any button on the badge stops it, and the badge goes back to what it was showing. The picture and sound go from this computer to the badge and nowhere else, and nothing is saved unless you record it.</p>
   </section>
   </div>
 
@@ -519,6 +545,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
         <button id="btnFwFile">From a file…</button><input type="file" id="fwFile" accept=".bin" hidden>
       </div>
       <label id="fwCleanRow" title="like a factory reset at the same time"><input type="checkbox" id="fwClean"> <span>Clean install: erase everything on the badge too</span></label>
+      <div class="row" id="fwBakRow" hidden><button id="btnFwBak">Save a backup first</button><span class="hint grow">Then you can put it all back afterwards, with Restore.</span></div>
       <div id="fwStatHome"><div class="libBar" id="fwBar" hidden><i></i></div>
         <p class="hint" id="fwWhy" role="status"></p></div>
       <details class="linkbox howto" id="howTo">
@@ -530,7 +557,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
           <tr><td>Press</td><td>Up</td><td>Down</td></tr>
           <tr><td>Hold</td><td><b>Open</b> the line with the square</td><td>Back to the main menu</td></tr>
           <tr><th colspan="3">While something plays</th></tr>
-          <tr><td>Press</td><td><b>Menu</b></td><td>Next message; in demos, clips and clocks: overlay on or off, or what the clock does on a press</td></tr>
+          <tr><td>Press</td><td><b>Menu</b></td><td>Next message; next one in the playlist; in demos, clips and clocks: overlay on or off, or what the clock does on a press</td></tr>
           <tr><td>Hold</td><td>Brightness, 4 levels</td><td>Switch off</td></tr>
         </table>
         <p class="hint">Hold means half a second. The top button switches the badge on again. Holding both buttons for a second switches it off from anywhere, games too.</p>
@@ -539,6 +566,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
           <li><b>Classic</b>: your messages, as the original firmware shows them</li>
           <li><b>Fancy Text</b>: the same messages in nine animated styles</li>
           <li><b>My Clips</b> and <b>My Clocks</b>: what you upload from the tabs here, and a clock that's built in</li>
+          <li><b>Playlist</b>: those take turns by themselves; set it up in the Playlist tab</li>
           <li><b>Demos</b> and <b>Games</b>: fire, starfield, Snake, Pong and more</li>
           <li><b>Grayscale</b>: <b>Better</b> shows the greys truest, <b>Brighter</b> gives thin shapes more light</li>
           <li><b>BT Pairing</b> and <b>Security</b>: connect a phone, and choose if it needs a PIN</li>
@@ -574,6 +602,23 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
         </ol>
         <p class="hint">After this, updates need neither tweezers nor the button. Photos: <a href="https://github.com/fossasia/badgemagic-firmware" target="_blank" rel="noopener">fossasia</a> and <a href="https://github.com/Timon-sys/badgemagic-toolkit" target="_blank" rel="noopener">Timon-sys</a>, Apache-2.0.</p>
       </details>
+      <h2 class="later" id="bakHead">Backup</h2>
+      <div class="row">
+        <button id="btnBak">Save a backup</button>
+        <button id="btnBakOpen">Restore…</button><input type="file" id="bakFile" accept=".json,application/json" hidden>
+      </div>
+      <div id="bakBox" hidden>
+        <p id="bakWhat"></p>
+        <div class="row" id="bakParts">
+          <label class="chk"><input type="checkbox" data-part="clips" checked> <span>clips, clocks and playlist</span></label>
+          <label class="chk"><input type="checkbox" data-part="messages" checked> <span>messages</span></label>
+          <label class="chk"><input type="checkbox" data-part="overlay" checked> <span>overlay</span></label>
+          <label class="chk"><input type="checkbox" data-part="settings" checked> <span>settings</span></label></div>
+        <p id="bakWarn"></p>
+        <div class="row"><button id="btnBakGo" class="primary">Restore</button><button id="btnBakNo">Cancel</button></div>
+      </div>
+      <div class="libBar" id="bakBar" hidden><i></i></div>
+      <p class="hint" id="bakHint" role="status"></p>
       <h2 class="later">Power</h2>
       <div class="row">
         <button id="btnReboot" data-need="custom">Reboot</button>
@@ -605,7 +650,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
 const COLS = 44, ROWS = 11;
 const VID = 0x0416, PID = 0x5020;
 const CMD_POWER = 1, CMD_STREAM_SET = 2, CMD_STREAM_BM = 3, CMD_BLE = 4, CMD_SAVE = 6, CMD_MISC = 8;
-const MISC_SPLASH = 0, MISC_BRIGHTNESS = 1, MISC_TIME = 2, MISC_BATTERY = 3, MISC_STATUS = 4, MISC_GREY = 19, GREY_FW = 53;
+const MISC_SPLASH = 0, MISC_BRIGHTNESS = 1, MISC_TIME = 2, MISC_BATTERY = 3, MISC_STATUS = 4, MISC_GREY = 19, GREY_FW = 53, MISC_PLAYLIST = 20, PL_FW = 67, PL_MAX = 50;
 const MISC_CHARGING = 5;  // firmware 1.3.0: charging screen seconds, 0 = off, 255 = until a button
 const MISC_SLOT = 9;  // firmware 1.5.0: show slot N now / which slots are filled
 // firmware 1.7.0: Bluetooth link settings, in Bluetooth units (intervals 1.25 ms,
@@ -619,7 +664,7 @@ const LINK_REFUSED = { 0xff: "connection interval out of range", 0xfe: "latency 
   0xfb: "advertising interval out of range", 0xfa: "bad radio power", 0xf0: "payload too short" };
 const MISC_SECURITY = 6, MISC_PIN = 7, MISC_FORGET_BONDS = 8;  // firmware 1.4.0, USB only
 const MODES = ["Menu", "Classic", "BT Pairing", "Clock", "Game", "Off"];
-const SHOWS = [null, "Game", "Demo", "Fancy Text", "Clip", "Clock"];   // firmware v48: what mode 4 is; SHOWS_* in demos.h
+const SHOWS = [null, "Game", "Demo", "Fancy Text", "Clip", "Clock", "Playlist"];   // firmware v48: what mode 4 is; SHOWS_* in demos.h
 const SLOT_MODES = ["left", "right", "up", "down", "center", "fast", "drop", "curtain", "laser"];
 const APP_FONT = {"0": "007CC6CEDEF6E6C6C67C00", "1": "0018387818181818187E00", "2": "007CC6060C183060C6FE00", "3": "007CC606063C0606C67C00", "4": "000C1C3C6CCCFE0C0C1E00", "5": "00FEC0C0FC060606C67C00", "6": "007CC6C0C0FCC6C6C67C00", "7": "00FEC6060C183030303000", "8": "007CC6C6C67CC6C6C67C00", "9": "007CC6C6C67E0606C67C00", "#": "006C6CFE6C6CFE6C6C0000", "&": "00386C6C3876DCCCCC7600", "_": "00000000000000000000FF", "-": "0000000000FE0000000000", "?": "007CC6C60C181800181800", "@": "00003C429DA5ADB6403C00", "(": "000C183030303030180C00", ")": "0030180C0C0C0C0C183000", "=": "0000007E00007E00000000", "+": "00000018187E1818000000", "!": "00183C3C3C181800181800", "'": "1818081000000000000000", ":": "0000001818000018180000", "%": "006092966C106CD2920C00", "/": "000002060C183060C08000", "\"": "6666222200000000000000", "[": "003C303030303030303C00", "]": "003C0C0C0C0C0C0C0C3C00", " ": "0000000000000000000000", "*": "000000663CFF3C66000000", ",": "0000000000000030301020", ".": "0000000000000000303000", "$": "107CD6D6701CD6D67C1010", "~": "0076DC0000000000000000", "{": "000E181818701818180E00", "}": "00701818180E1818187000", "<": "00060C18306030180C0600", ">": "006030180C060C18306000", "^": "386CC60000000000000000", "`": "1818100800000000000000", ";": "0000001818000018180810", "\\": "0080C06030180C06020000", "|": "0018181818001818181800", "a": "00000000780C7CCCCC7600", "b": "00E060607C666666667C00", "c": "000000007CC6C0C0C67C00", "d": "001C0C0C7CCCCCCCCC7600", "e": "000000007CC6FEC0C67C00", "f": "001C363078303030307800", "g": "00000076CCCCCC7C0CCC78", "h": "00E060606C76666666E600", "i": "0018180038181818183C00", "j": "0C0C001C0C0C0C0CCCCC78", "k": "00E06060666C78786CE600", "l": "0038181818181818183C00", "m": "00000000ECFED6D6D6C600", "n": "00000000DC666666666600", "o": "000000007CC6C6C6C67C00", "p": "000000DC6666667C6060F0", "q": "0000007CCCCCCC7C0C0C1E", "r": "00000000DE76606060F000", "s": "000000007CC6701CC67C00", "t": "00103030FC303030341800", "u": "00000000CCCCCCCCCC7600", "v": "00000000C6C6C66C381000", "w": "00000000C6D6D6D6FE6C00", "x": "00000000C66C38386CC600", "y": "000000C6C6C6C67E060CF8", "z": "00000000FE8C183062FE00", "A": "00386CC6C6FEC6C6C6C600", "B": "00FC6666667C666666FC00", "C": "007CC6C6C0C0C0C6C67C00", "D": "00FC66666666666666FC00", "E": "00FE66626878686266FE00", "F": "00FE66626878686060F000", "G": "007CC6C6C0C0CEC6C67E00", "H": "00C6C6C6C6FEC6C6C6C600", "I": "003C181818181818183C00", "J": "001E0C0C0C0C0CCCCC7800", "K": "00E6666C6C786C6C66E600", "L": "00F060606060606266FE00", "M": "0082C6EEFED6C6C6C6C600", "N": "0086C6E6F6DECEC6C6C600", "O": "007CC6C6C6C6C6C6C67C00", "P": "00FC6666667C606060F000", "Q": "007CC6C6C6C6C6D6DE7C06", "R": "00FC6666667C6C6666E600", "S": "007CC6C660380CC6C67C00", "T": "007E7E5A18181818183C00", "U": "00C6C6C6C6C6C6C6C67C00", "V": "00C6C6C6C6C6C66C381000", "W": "00C6C6C6C6D6FEEEC68200", "X": "00C6C66C7C387C6CC6C600", "Y": "00666666663C1818183C00", "Z": "00FEC6860C183062C6FE00", "Á": "0810386CC6C6FEC6C6C600", "À": "2010386CC6C6FEC6C6C600", "Â": "1028386CC6C6FEC6C6C600", "Ä": "2800386CC6C6FEC6C6C600", "Å": "1028107CC6C6FEC6C6C600", "É": "0810FE626878686266FE00", "È": "2010FE626878686266FE00", "Ê": "1028FE626878686266FE00", "Ë": "2800FE626878686266FE00", "Ě": "2810FE626878686266FE00", "Í": "04083C1818181818183C00", "Ì": "10083C1818181818183C00", "Î": "08143C1818181818183C00", "Ï": "14003C1818181818183C00", "Ó": "08107CC6C6C6C6C6C67C00", "Ò": "20107CC6C6C6C6C6C67C00", "Ô": "10287CC6C6C6C6C6C67C00", "Ö": "28007CC6C6C6C6C6C67C00", "Ő": "14287CC6C6C6C6C6C67C00", "Ú": "0810C6C6C6C6C6C6C67C00", "Ù": "2010C6C6C6C6C6C6C67C00", "Û": "1028C6C6C6C6C6C6C67C00", "Ü": "2800C6C6C6C6C6C6C67C00", "Ű": "1428C6C6C6C6C6C6C67C00", "Ů": "102810C6C6C6C6C6C67C00", "Ý": "04086666663C1818183C00", "Ÿ": "14006666663C1818183C00", "á": "00000810780C7CCCCC7600", "à": "00002010780C7CCCCC7600", "â": "00102800780C7CCCCC7600", "ä": "00002800780C7CCCCC7600", "å": "00102810780C7CCCCC7600", "é": "000008107CC6FEC0C67C00", "è": "000020107CC6FEC0C67C00", "ê": "001028007CC6FEC0C67C00", "ë": "000028007CC6FEC0C67C00", "ě": "000028107CC6FEC0C67C00", "í": "0000081038181818183C00", "ì": "0000201038181818183C00", "î": "0008140038181818183C00", "ï": "0000140038181818183C00", "ó": "000008107CC6C6C6C67C00", "ò": "000020107CC6C6C6C67C00", "ô": "001028007CC6C6C6C67C00", "ö": "000028007CC6C6C6C67C00", "ő": "000014287CC6C6C6C67C00", "ú": "00000810CCCCCCCCCC7600", "ù": "00002010CCCCCCCCCC7600", "û": "00102800CCCCCCCCCC7600", "ü": "00002800CCCCCCCCCC7600", "ű": "00001428CCCCCCCCCC7600", "ů": "00102810CCCCCCCCCC7600", "ý": "000810C6C6C6C67E060CF8", "ÿ": "002800C6C6C6C67E060CF8", "Ç": "007CC6C6C0C0C0C67C1030", "ç": "000000007CC6C0467C1030", "Ñ": "342CC6E6F6DECEC6C6C600", "ñ": "00342C00DC666666666600", "Č": "28107CC6C6C0C0C6C67C00", "č": "000028107CC6C0C0C67C00", "Ď": "2810FC666666666666FC00", "ď": "02061C0C7CCCCCCCCC7600", "Ň": "2810C6E6F6DECEC6C6C600", "ň": "00002810DC666666666600", "Ř": "2810FC66667C6C6666E600", "ř": "00002810DE76606060F000", "Š": "28107CC6E0380CC6C67C00", "š": "000028107CC6701CC67C00", "Ť": "14087E7E5A181818183C00", "ť": "00143430FC303030341800", "Ž": "2810FE860C183062C6FE00"};
 const LUCAS = hex("a40003020404020405090b00ff07ff0700013a026806a62005002205210771a2c4100522073332456209230e75a24d294906a53228a52401240c75a25536888338681100250a77227692a5dd9218260d76e28d16b56951a2454b00270631b2c400280873225552aa15290973224556aa94002a0d57264e568986214ab20a002b0a55a655180d5218012c0732de4ca2002d0616eec5012e0621a284002f08772276da6700300a75a2cd92794b1600310975a25526761a04320a75a2cd928559db20330c75a2c59086c910868302340c75a25d2625a564d0c204350a75a2c5750db56401360c75a2cd9289439269c902370a75a2c52066c52600380c75a2cd9269c99269c902390c75a2cd9269c9106ac9023a0641a644143b0862de4c9a28003c0874625dd4d8003d0835aac5a00e023e08746245d8d4063f0b75a2cd9285591d8a00400f7722cea0a492a25494611f1400410b75a2cd9269c390d902420d75a2c59064daa064daa000430975a2cd20761d02440a75a2c59064de0605450b75a2c5311c92301c04460a75a2c5311c92b008470c75a2cd9289c99069c902480a75a245661b86cc16490671a2c4214a0975a265472d59004b0d75a2452625252d892a59004c0875a245d8e3204d0c772246ba2d152952ad014e0c76e245b829919468a3184f0a75a2cd92794b1600500c75a2c59064daa0844500510b75a2cd92b92452a404520d75a2c59064daa0942a5900530b75a2cd92a9ab962c00540975a2c520853d01550975a245e65bb200560a75a245e62da94500570b772246ea1429956d0d580b75a245a625b54a4d0b590a75a245664b6a61095a0a75a2c520661d07015b087322c510751a5c07772246de075d087322c5d469085f061722c621610a55a2cd9a0c5a3204620c65a245180e49a60d0a0063085462cd901507640a65a26565d0b46408650a55a2cd920d4a3a04660a646295120d495602670c659ecd9269c910260b00680a65a245180e49660b690761a24432046a09731e551a9516006b0a646245561a92a6006c0762e284d2036d0c5722c6258aa4488aa4026e0955a2c590646e016f0955a2cd92d99205700c659ec59064daa0842100710a659ecda069c91016720955a2c590646211730955a2cda01e1400740a65a2553448613501750955a245e6960c01760a55a245664b6a1100770c57224614499114499561780a55a24596d42ab500790b659e45664b863059007a0955a2c5a0b50d027b0a746295924561160a7c0671a2c4217d0b7462859885519648007e0726ee8d6401a10771a2443404a20d75a255b6549428a96c1100a30c75a2d512664314668300a50c75a245a625b56890c208a60671a2c432a912885ed6908549640995509292301b2200ab0c56e655254aa22ccaa200ac0735a6c52016ad0615aec520b10b75a255180d52980f02b60f76e2cd70199464c9922cc99200b70611ae4400bb0d56e6459445599444491401bf0b75a2550e65c52c5900c00da5a24d9a234ba60d43660bc10da5a25d1d59326d18325b00c20da5a25596e44ba60d43660bc30da5a28d295f326d18325b00c40c95a24d7dc9b461c86c01c50ea5a2559664d99269c390d902c61079a2ce410bb37018942cccc26c10c80da5a24d9a0f633824613808c90ca5a25d7d18c32109c341ca0ea5a25596c4c3180e49180e02cb0c95a24d7918c32109c341cc08a2e24494257dcd08a2238d96f405ce09a3224d63d41700cf0993224512467d01d00f76e2cd1065493628b5244b8604d10ea6e28d640f372592126d1403d20ca5a24d9a234be62d5900d30ba5a25d1d59326fc902d40ca5a25596e44be62d5900d50ba5a28d295f326fc902d60b85a245962c99b76401d70a55a64596d42ab500d90ba5a24d9a67be250b00da0aa5a25d3df32d5900db0ba5a25596c4996fc902dc0a85a2459666de9205dd0ba5a25d3db325b5b004df0b845e8d12594a961a00e00c85a24d9a236b3268c910e10c85a25d1d5993414b8600e20c85a25596e46b3268c910e30c85a28d295f93414b8600e40b75a24d7d4d062d1902e50e95a255966439b22683960c01e60d59a2ce354b8621c9d26508e80c85a24d9a234b3628e910e90c85a25d1d59b241498700ea0c85a25596e44b3628e910eb0b75a24d7dc906251d02ec0872e24494250ded0872e28c96b400ee0873224d63d402ef0963224512462d00f10a85a28d291e92cc2df20c85a24d9a234b664b1600f30b85a25d1d59325bb200f40c85a25596e44b664b1600f50b85a28d295f325bb200f60a75a24d7dc96cc902f70955a6553ee81100f90a85a24d9a676ec910fa0a85a25d3d734b8600fb0b85a25596c4995b3204fc0a75a24d39734b8600fd0c959e5d3db32543982c00ff0c859e4d39b32543982c0000000004ffff00");
@@ -857,8 +902,8 @@ async function storeWrite(l, blob, misc, tag) {
   let { st } = await textsStep(l, 0, u16(blob.length), misc, tag);
   if (st) throw new Error("texts refused (" + st + ")");
   const padded = new Uint8Array(Math.ceil(blob.length / 4) * 4); padded.set(blob);
-  for (let off = 0; off < padded.length; off += 128) {
-    ({ st } = await textsStep(l, 1, [...u16(off), ...padded.subarray(off, off + 128)], misc, tag));
+  for (let off = 0, k = pieceOf(l); off < padded.length; off += k) {
+    ({ st } = await textsStep(l, 1, [...u16(off), ...padded.subarray(off, off + k)], misc, tag));
     if (st) throw new Error("texts: writing failed (" + st + ")");
   }
   ({ st } = await textsStep(l, 2, u32(crc32(blob)), misc, tag));
@@ -1080,7 +1125,7 @@ const NG_NAMES = { 1: p => ["power off", "power ?", "reboot"][p[1]] || "power", 
   8: p => ["splash", "brightness", "set time", "battery?", "status?", "charging scr",
            "security", p.length > 2 ? "set pin" : "pin?", "forget bonds",
            p.length > 2 ? "show slot " + (p[2] + 1) : "slots?",
-           p.length > 2 ? "set link" : "link?"][p[1]] || (p[1] === MISC_GREY ? "grayscale" : "misc") };
+           p.length > 2 ? "set link" : "link?"][p[1]] || (p[1] === MISC_GREY ? "grayscale" : p[1] === MISC_PLAYLIST ? "playlist" : "misc") };
 const ngName = p => (NG_NAMES[p[0]] || (() => "cmd " + p[0]))(p);
 
 const traffic = {
@@ -1438,6 +1483,10 @@ let filled = null;             // filled slot numbers (0-based) from the 'SLT' r
 let rebootPending = false;
 let lastDev = null;            // {kind, dev} of the badge to reconnect to
 const lv = { on: false, starting: false, src: null };   // the Live tab: see there
+let pl = null;   // the badge's playlist: see there
+const bak = { file: null, name: "", busy: "", part: 0, msg: "" };   // backup and restore: see there
+const BAK_FORMAT = "4bit-fw badge backup", BAK_FW = 44, BAK_HINT = "Clips, clocks, playlist, messages, overlay and settings, in one file. The Bluetooth PIN is in it too, so keep the file to yourself. "
+  + "The highscore and paired devices aren't.";
 let isLost = false, reconnecting = false, attaching = false, inFlight = 0, misses = 0;
 
 // errors that mean the badge is gone, not that it disliked a command
@@ -1741,7 +1790,7 @@ function fwShow() {
   const clean = $("fwClean").checked;
   if (clean) btn.textContent = "Erase all, " + (fw.file ? "flash your file" : v ? `install v${v}` : "install");
   if (clean) btn.classList.remove("primary");   // red text instead
-  btn.classList.toggle("danger", clean); $("fwClean").disabled = !!fw.busy; $("fwCleanRow").hidden = guide;
+  btn.classList.toggle("danger", clean); $("fwClean").disabled = !!fw.busy; $("fwCleanRow").hidden = guide; $("fwBakRow").hidden = guide || !clean || !!fw.busy || !link; $("btnFwBak").disabled = !!bakWhy();
   const no = fw.busy ? "" : !navigator.usb ? "This browser can't flash the badge: use Chrome, Edge or Brave on a computer."
     : lv.on ? "Stop Live first."
     : uploading ? "An upload is running."
@@ -1936,7 +1985,7 @@ function refreshUi() {
   if (!link && lib) libShow(null);
   libState();
   refreshUploads();
-  fwShow();
+  fwShow(); bakShow(); plShow();
   $("pinIn").disabled = !pinOk;
   $("pinHint").textContent = !link || pinOk ? "(USB only)"
     : onUsb(link) ? "(needs firmware 1.4.0)" : "(change it over USB)";
@@ -2791,9 +2840,8 @@ const clipLevel = v => Math.round(15 * Math.max(0, Math.min(1, v)));
 
 // as badgetool.py clip_encode(): 0x00-0x7F skip n+1 pixels, 0x80-0xFF (n&0x7F)+1
 // new levels follow, two a byte
-function clipEncode(frames) {
+function clipEncode(frames, prev = new Uint8Array(CLIP_N)) {
   const out = [];
-  let prev = new Uint8Array(CLIP_N);
   for (const f of frames) {
     let i = 0;
     while (i < CLIP_N) {
@@ -2914,6 +2962,13 @@ async function clipFromImage(file, o) {
   } finally { pics.forEach(p => p.image.close()); dec.close(); }
 }
 
+// a recording from Live: { type: "recording", frames, ms }, the part and the speed wanted
+function clipFromRec(rec, o) {
+  const step = Math.round(1000 / o.fps), all = rec.frames.length * rec.ms, from = o.start * 1000;
+  const n = Math.max(1, Math.floor((Math.min(all, o.secs ? from + o.secs * 1000 : Infinity) - from) / step + 1e-6));
+  return Array.from({ length: n }, (_, i) => rec.frames[Math.min(rec.frames.length - 1, Math.floor((from + i * step) / rec.ms + 1e-6))]);
+}
+
 async function clipStep(l, k, payload = []) {
   const r = await l.query([CMD_MISC, MISC_UCLIP, k, ...payload], "UCL");
   if (r[3] !== k) throw new Error("the badge answered out of step");
@@ -2957,7 +3012,14 @@ async function clipTidy(l) {
 }
 // c: { data (frames, then the clock, then what it was made from), frames (how
 // many), ms, name, extra, src (bytes of those two), kind, rot }
+// A piece and its command in one USB packet: another tab or badgetool can send
+// something between two packets, and inside a piece that would ruin it
+const pieceOf = l => onUsb(l) ? 52 : 128;
 async function clipSend(l, c, progress) {
+  try { return await clipSendOnce(l, c, progress); }
+  catch (e) { if (!e.again) throw e; log("the badge's copy didn't check out: sending it once more"); return clipSendOnce(l, c, progress); }
+}
+async function clipSendOnce(l, c, progress) {
   const space = await clipSpace(l);
   let { data, src } = c, kind = c.kind;
   if (!space) {
@@ -2978,13 +3040,13 @@ async function clipSend(l, c, progress) {
   if (st === -6) throw new Error(`it takes ${clipBlocks(data.length) * 4} KB and ${space.free * 4} KB is free: remove something first`);
   if (st) throw new Error(`the badge refused the clip (${st})`);
   const padded = new Uint8Array(Math.ceil(data.length / 4) * 4); padded.set(data);
-  for (let off = 0; off < padded.length; off += 128) {
-    ({ st } = await clipStep(l, 1, [...u32(off), ...padded.subarray(off, off + 128)]));
+  for (let off = 0, k = pieceOf(l); off < padded.length; off += k) {
+    ({ st } = await clipStep(l, 1, [...u32(off), ...padded.subarray(off, off + k)]));
     if (st) throw new Error(`writing at ${off} failed (${st})`);
-    if (progress) progress(Math.min(off + 128, data.length), data.length);
+    if (progress) progress(Math.min(off + k, data.length), data.length);
   }
   ({ st } = await clipStep(l, 2, u32(crc32(data))));
-  if (st) throw new Error(`the badge's copy didn't check out (${st}); try again`);
+  if (st) throw Object.assign(new Error(`the badge's copy didn't check out (${st}); try again`), { again: st === -5 });
   return data.length;
 }
 
@@ -3114,6 +3176,7 @@ async function libLoad(l) {
     const clocks = [];
     if (space && oneClock(space)) clocks.push(await clipInfo(l, 0xFF));
     else if (space) for (let i = 0; i <= space.clocks; i++) { const c = await clipInfo(l, 0x80 + i); if (c) clocks.push(c); }
+    pl = fwNo(status.firmware) >= PL_FW ? await plStep(l, 0) : null;
     libNote = "";
     if (l === link) libShow({ space, clips, clocks });
     return;
@@ -3189,8 +3252,13 @@ function libRename(row, c) {
         const data = await clipRead(l, c.id, 0, c.len, (a, b) => show(a, 2 * b));
         if (crc32(data) !== c.crc) throw new Error("reading it back went wrong; try again");
         await clipSend(l, { ...c, name: to, data }, (a, b) => show(a + b, 2 * b));
+        const list = pl && (await plStep(l, 0)).ids;
         const { st } = await clipStep(l, 3, [c.id]);
         libWant = { kind: c.kind, name: to };
+        if (list && list.includes(c.id)) {   // it keeps its place in the playlist
+          const as = (await bakClips(l)).all.find(o => o.kind === c.kind && o.name === to);
+          if (as) await plStep(l, 1, plBytes(pl.secs, list.map(i => i === c.id ? as.id : i)));
+        }
         log(st ? `"${to}" is there, but removing "${c.name}" failed (${st})` : `"${c.name}" is now "${to}"`, kindTab(c.kind));
       } finally { uploading = null; await libLoad(l); }
     }).catch(() => {});
@@ -3265,6 +3333,76 @@ setInterval(() => {
     cv.classList.toggle("side", !!(n.play.rot % 180)); ledPlay(cv, n.play, n.at, 20);
   }
 }, 15);
+// --- the playlist: ids of clips and clocks, 0 is the built-in clock; none: everything
+async function plStep(l, k, payload = []) {   // -> { on, secs, ids }
+  const r = await l.query([CMD_MISC, MISC_PLAYLIST, k, ...payload], "PLL"), st = (r[4] << 24) >> 24;
+  if (r[3] !== k) throw new Error("the badge answered out of step");
+  if (st) throw new Error(st === -4 ? "not now: the badge is in a game" : `the badge refused it (${st})`);
+  return { on: !!r[5], secs: r[6] | r[7] << 8, ids: [...r.subarray(9, 9 + r[8])] };
+}
+const plBytes = (secs, ids) => [...u16(secs), ids.length, ...ids];
+const plAll = () => lib ? [...lib.clips, ...lib.clocks] : [];
+let plSaves = 0;
+// shown at once, and saved; the badge's own answer counts in the end
+function plSave(secs, ids) {
+  pl = { ...pl, secs, ids }; plSaves++; plShow();
+  run("playlist", l => plStep(l, 1, plBytes(secs, ids))).then(p => { if (plSaves === 1) pl = p; }, async () => {
+    if (plSaves === 1 && link) await run(null, async l => { pl = await plStep(l, 0); }).catch(() => {});
+  }).finally(() => { plSaves--; plShow(); });
+}
+function plWhy() {
+  return !link ? "Connect the badge first." : !custom ? "The badge doesn't answer like the 4bit-fw firmware." : fwNo(status.firmware) < PL_FW ? `This needs firmware v${PL_FW}: update it on the Badge tab.`
+    : lv.on ? "Stop Live first." : uploading ? "An upload is running." : !pl || !lib ? libNote || "Reading the badge's playlist…" : "";
+}
+let plDrawn = "";
+function plShow() {
+  const why = plWhy(), box = $("plBox"), known = !!link && !!pl && !!lib;
+  $("btnPlGo").disabled = !!why; $("btnPlGo").title = why; box.hidden = !known;
+  $("plWhy").textContent = !why && status.mode === "Playlist" && !status.streaming ? "playing now" : "";
+  if (!known) { $("plHint").textContent = why; plDrawn = ""; return; }
+  const all = plAll(), own = pl.ids.length > 0, ids = own ? pl.ids.filter(i => all.some(c => c.id === i)) : all.map(c => c.id);
+  $("plHint").textContent = why || (own ? "" : "First the clips, then the clocks. New ones join by themselves.");
+  if (document.activeElement !== $("plSecs")) $("plSecs").value = pl.secs;
+  $("plSecs").disabled = !!why;
+  setSeg("plMode", own ? 1 : 0); $("plMode").querySelectorAll("button").forEach(b => { b.disabled = !!why; });
+  $("plAddRow").hidden = !own; $("btnPlAdd").disabled = !!why || ids.length >= PL_MAX; $("btnPlAdd").title = ids.length >= PL_MAX ? `the badge keeps ${PL_MAX} at most` : "";
+  const now = JSON.stringify([own, ids, why, all.map(c => [c.id, c.name, c.kind, c.frames, c.ms])]);
+  if (now === plDrawn) return;   // so a button keeps the focus
+  plDrawn = now;
+  const what = c => c.kind === KIND_CLOCK ? "clock" : "clip";
+  $("plList").replaceChildren(...ids.map((id, i) => {
+    const c = all.find(c => c.id === id), row = document.createElement("div"), nm = document.createElement("b"), kind = document.createElement("span");
+    row.className = "libRow"; nm.textContent = c.name; nm.style.minWidth = "110px"; kind.className = "hint grow";
+    const long = c.frames * c.ms / 1000;
+    kind.textContent = what(c) + (c.kind === KIND_CLIP && long > pl.secs ? `, ${long.toFixed(1)} s` : "");
+    row.append(nm, kind);
+    if (!own) return row;
+    const btn = (label, title, off, to) => {
+      const b = document.createElement("button"); b.textContent = label; b.title = title; b.setAttribute("aria-label", title); b.disabled = !!why || off; row.append(b);
+      b.onclick = () => { const list = [...ids]; to(list); plSave(pl.secs, list); };
+    };
+    btn("↑", `"${c.name}" earlier`, i === 0, l => l.splice(i - 1, 2, id, l[i - 1]));
+    btn("↓", `"${c.name}" later`, i === ids.length - 1, l => l.splice(i, 2, l[i + 1], id));
+    btn("Remove", ids.length === 1 ? "the last one stays: Everything plays them all" : `take "${c.name}" out of the playlist; it stays on the badge`, ids.length === 1, l => l.splice(i, 1));
+    return row;
+  }));
+  const was = $("plAdd").value;
+  $("plAdd").replaceChildren(...all.map(c => new Option(`${c.name} (${what(c)})`, c.id)));
+  if (all.some(c => String(c.id) === was)) $("plAdd").value = was;
+}
+$("plMode").onclick = e => {
+  const b = e.target.closest("button");
+  if (!b || b.disabled || +b.dataset.v === +(pl.ids.length > 0)) return;
+  plSave(pl.secs, +b.dataset.v ? plAll().map(c => c.id).slice(0, PL_MAX) : []);
+};
+$("btnPlAdd").onclick = () => { const all = plAll(); plSave(pl.secs, [...pl.ids.filter(i => all.some(c => c.id === i)), +$("plAdd").value]); };
+$("plSecs").onchange = () => {
+  const v = Math.max(3, Math.min(3600, Math.round(+$("plSecs").value) || pl.secs));
+  $("plSecs").value = v;
+  if (v !== pl.secs) plSave(v, pl.ids);
+};
+$("btnPlGo").onclick = () => run("playlist", async l => { pl = await plStep(l, 2); await sleep(300); status = { ...status, ...await l.status() }; refreshUi(); }).catch(() => {});
+
 // the list, or the editor in its place
 function editOpen(kind, title) {
   const at = LIB_AT[kind];
@@ -3313,10 +3451,10 @@ async function clipMake() {
   if (clipBusy) { clipAgain = true; return; }   // made again with the newest settings when done
   clipBusy = true; clipAgain = false; refreshUi();
   const o = clipOpts();
-  $("clipHint").textContent = "making the frames…";
+  $("clipHint").textContent = "making the frames…"; $("clipHint").style.color = "";
   try {
     const isVideo = clipSrc.type.startsWith("video/");
-    const frames = isVideo
+    const frames = clipSrc.type === "recording" ? clipFromRec(clipSrc, o) : isVideo
       ? await clipFromVideo(clipSrc, o, (i, n) => $("clipHint").textContent = `making the frames… ${i} of ${n}`)
       : await clipFromImage(clipSrc, o);
     const ms = Math.round(1000 / o.fps), bytes = clipEncode(frames).length;
@@ -3346,6 +3484,7 @@ for (const id of ["clipFps", "clipStart", "clipSecs", "clipInvert"]) $(id).oncha
 // --- framing: a still of the picture (at the start time), the part shown on it
 async function clipGetStill() {
   if (!clipSrc) return;
+  if (clipSrc.type === "recording") { clipStill = null; return; }   // framed already
   const o = clipOpts(), c = document.createElement("canvas");
   const put = (src, w, h) => {
     const k = Math.min(1, 640 / w); c.width = Math.round(w * k); c.height = Math.round(h * k);
@@ -3372,7 +3511,7 @@ async function clipGetStill() {
 // preview shows that part of the still right away (the frames follow)
 function clipFramed() {
   const c = $("clipSrc");
-  $("clipView").hidden = c.hidden = !clipStill;
+  $("clipView").hidden = c.hidden = !clipStill; $("clipDragHint").hidden = !!clipSrc && !clipStill;
   if (!clipStill) return;
   c.width = clipStill.width; c.height = clipStill.height;
   // shown as large as fits 560 x 300 (and the card), whatever its own size
@@ -3499,13 +3638,24 @@ $("btnClipSend").onclick = () => run("clip", async l => {
   const n = await uploadClip("btnClipSend", l, clipPack(clip.frames, clip.ms, name, { rot: clipView.rot }));
   log(`clip "${name}" uploaded (${clip.frames.length} frames, ${n} bytes): ${clipWhere(KIND_CLIP)}`, "clips");
   clipDone = true; editClose(KIND_CLIP);
-});
+}).catch(e => { $("clipHint").textContent = `Not on the badge: ${e.message}.`; $("clipHint").style.color = "var(--accent)"; });
+// a recording from Live, into the editor
+function clipRecorded(frames, ms, fps, rot) {
+  let name = "Recording";
+  for (let k = 2; k < 100 && libOld(name, KIND_CLIP); k++) name = k < 10 ? `Recording ${k}` : `Record ${k}`;
+  clipSrc = { type: "recording", frames, ms }; clip = clipStill = null; clipDone = false; clipStale = false;
+  clipView = { cx: .5, cy: .5, z: 1, rot };
+  $("clipName").value = name; $("clipFps").value = fps; $("clipStart").value = 0; $("clipSecs").value = ""; $("clipInvert").checked = false;
+  clipFramed(); clipMake();
+  editOpen(KIND_CLIP, "Recording from Live");
+  if (curTab === "live") showTab("clips"); else log(`"${name}" from Live is in My Clips, to trim and upload`);
+}
 let clipDone = false;   // what's in the editor was uploaded: the next new clip starts empty
 $("btnClipNew").onclick = () => {
   if (clipDone) {
     clipDone = false; clipSrc = clip = clipStill = null; clipDraw(null);
     $("clipSrc").hidden = $("clipView").hidden = true; $("clipName").value = $("clipSecs").value = ""; $("clipStart").value = 0; $("clipInvert").checked = false;
-    $("clipHint").textContent = "Pick a video or an animated GIF.";
+    $("clipHint").textContent = "Pick a video or an animated GIF."; $("clipHint").style.color = "";
   }
   editOpen(KIND_CLIP, "New clip"); refreshUploads();
 };
@@ -4550,12 +4700,13 @@ $("repoUrl").value = store.get("repoUrl", "https://pastebin.com/raw/xEwmSp0z");
 // lvTick() turns the newest one into LED levels, shows it and sends it.
 const LV_FPS = 30, LV_FW = 52, LV_QUIET = 6;   // quiet: the badge gives up after so many half seconds without a frame
 const LV_CLOSE = { file: "Close", cam: "Turn off the camera", screen: "Stop sharing", mic: "Turn off the microphone" };
-Object.assign(lv, { view: { cx: .5, cy: .5, z: 1, rot: 0 }, sending: false, f: null, sentF: null, sentAt: 0, asked: 0, misses: 0, n: 0, fps: 0, fpsAt: 0, drawn: 0, range: null, opening: 0, msg: "" });
+Object.assign(lv, { view: { cx: .5, cy: .5, z: 1, rot: 0 }, sending: false, f: null, sentF: null, sentAt: 0, asked: 0, misses: 0, n: 0, fps: 0, fpsAt: 0, drawn: 0, range: null, opening: 0, msg: "", rec: null });
 {
   const o = store.get("livePrefs", {});
   lv.view.rot = o.rot || 0; $("lvInvert").checked = !!o.invert; $("lvAuto").checked = o.auto !== false; $("lvCon").value = o.con || 0; $("lvLoop").checked = o.loop !== false;
+  if ([...$("lvRecFps").options].some(x => x.text === o.rec)) $("lvRecFps").value = o.rec;
 }
-const lvPrefs = () => store.set("livePrefs", { rot: lv.view.rot, invert: $("lvInvert").checked, auto: $("lvAuto").checked, con: +$("lvCon").value, loop: $("lvLoop").checked });
+const lvPrefs = () => store.set("livePrefs", { rec: $("lvRecFps").value, rot: lv.view.rot, invert: $("lvInvert").checked, auto: $("lvAuto").checked, con: +$("lvCon").value, loop: $("lvLoop").checked });
 
 // --- the sources: { kind, name, pic() -> { img, w, h } or null, close() }, video also { v }, a GIF { at(), play }
 async function lvFromFile(file) {
@@ -4680,6 +4831,7 @@ function lvClose(msg = "") {
   if (s) s.close();
   if (lv.on) lvStop(msg);
   lvClock(false); lvShow();
+  if (lv.rec) lvRecEnd(msg);   // what there is of it is kept
 }
 
 // --- pictures to levels
@@ -4720,7 +4872,7 @@ function lvClock(on) {
 // Not while it plays sound: so then it plays one, far too weak to hear (true silence stops counting after a while)
 let lvHum = null;
 function lvAwake() {
-  if (lv.on && document.hidden) {
+  if ((lv.on || lv.rec) && document.hidden) {
     if (!lvHum) try {
       lvHum = new AudioContext();
       const c = lvHum.createConstantSource(), g = lvHum.createGain(); g.gain.value = 1e-6; c.connect(g).connect(lvHum.destination); c.start();
@@ -4731,9 +4883,10 @@ function lvAwake() {
 document.addEventListener("visibilitychange", lvAwake);
 const lvSeen = () => curTab === "live" && !document.hidden;
 function lvTick() {
-  if (!lv.src || (!lv.on && !lvSeen())) return;
+  if (!lv.src || (!lv.on && !lv.rec && !lvSeen())) return;
   const f = lvMake(), now = performance.now();
   if (f) lv.f = f;
+  if (lv.rec && lv.f) { lvRecTick(now); if (!lv.src) return; }
   if (lv.on && lv.f) lvSend(now);
   if (lvSeen() && now - lv.drawn > 25) { lv.drawn = now; lvDraw(); }
   if (now - lv.fpsAt >= 1000) { lv.fps = lv.fpsAt ? lv.n * 1000 / (now - lv.fpsAt) : 0; lv.behind = lv.skipped > 5; lv.n = lv.skipped = 0; lv.fpsAt = now; if (lvSeen()) lvShow(); }
@@ -4792,15 +4945,62 @@ function lvStop(msg = "", told = false) {
   return p;
 }
 // the tab was left: nothing listens or looks on without being used
-function lvLeft() { if (!lv.on && lv.src && lv.src.kind !== "file") lvClose(); }
+function lvLeft() { if (!lv.on && !lv.rec && lv.src && lv.src.kind !== "file") lvClose(); }
 addEventListener("pagehide", () => { if (lv.on && link) { lv.on = false; link.ng([CMD_STREAM_SET, 1]).catch(() => {}); } });
+
+// --- recording: the pictures as they're shown, kept at an even pace. Ending it opens them in My Clips' editor
+function lvRecStart() {
+  if (lv.rec || !lv.src) return;
+  if (clipSrc && clipSrc.type === "recording" && !clipDone && !confirm("Your last recording is in My Clips and wasn't uploaded. Drop it, and record a new one?")) return;
+  const fps = +$("lvRecFps").value;
+  lv.rec = { fps, ms: Math.round(1000 / fps), frames: [], bytes: 0, at: 0, rot: lv.view.rot };
+  if (lv.src.v && lv.src.v.ended) lv.src.v.play().catch(() => {});
+  lvAwake(); lvShow();
+}
+function lvRecTick(now) {
+  const r = lv.rec, v = lv.src.v;
+  if (!r.frames.length) r.at = now;
+  // as many as are due: a slow moment holds a picture, and the pace stays
+  while (now - r.at >= r.frames.length * r.ms) {
+    const n = clipEncode([lv.f], r.frames[r.frames.length - 1]).length;
+    if (r.bytes + n > CLIP_MAX || r.frames.length >= 65535) return void lvRecEnd(`Stopped recording at ${CLIP_MAX >> 10} KB, the most a clip can be.`);
+    r.frames.push(lv.f); r.bytes += n;
+  }
+  if (v && v.ended) return void lvRecEnd("The video ended, and the recording with it.");
+  if (lvSeen()) lvRecShow();
+}
+async function lvRecEnd(msg = "") {
+  const r = lv.rec;
+  if (!r) return;
+  lv.rec = null; lvAwake();
+  if (msg) log(msg, "clips");
+  if (!r.frames.length) { lvShow(); return; }
+  // the upload needs the cable: Live ends too
+  if (lv.on) await lvStop("Live stopped, so the recording can be uploaded.");
+  clipRecorded(r.frames, r.ms, r.fps, r.rot);
+  if (curTab !== "live") lvLeft();
+  lvShow();
+}
+function lvRecShow() {
+  const r = lv.rec, b = $("btnLvRec"), text = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
+  text("btnLvRec", r ? "Stop recording" : "Record a clip"); b.disabled = !r && !lv.src; b.classList.toggle("primary", !!r);
+  b.title = r ? "ends the recording and opens it in My Clips, to name, trim and upload" : lv.src ? "record what the badge preview shows, with or without the badge" : "choose what to show first";
+  $("lvRecFps").disabled = $("lvRot").disabled = !!r;
+  $("lvRot").title = r ? "not while recording: a clip has one direction" : "turn the picture a quarter clockwise on the badge: 90 and 270 for a badge held on its side";
+  if (!r) return text("lvRecHint", lv.src ? "To play later without the computer. It opens in My Clips when you stop." : "");
+  const s = Math.floor(r.frames.length * r.ms / 1000), room = lib && lib.space ? lib.space.free * 4 : 0, kb = clipBlocks(r.bytes) * 4;
+  text("lvRecHint", `● ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}, ${kb} KB` + (!lib || !lib.space ? "" : kb > room ? `: more than the ${room} KB free on the badge, so trim it or remove something after` : ` of ${room} KB free`));
+}
+$("btnLvRec").onclick = () => lv.rec ? lvRecEnd() : lvRecStart();
+$("lvRecFps").onchange = () => lvPrefs();
 
 // --- the tab
 function lvShow() {
+  lvRecShow();
   const s = lv.src, why = lv.on ? "" : lvWhyNot(), b = $("btnLvGo"), mic = !!s && s.kind === "mic", text = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
   b.disabled = !lv.on && (!!why || lv.starting); text("btnLvGo", lv.on ? "Stop" : "Start"); b.classList.toggle("primary", !lv.on);
   text("lvWhy", why);
-  $("tabBtn-live").classList.toggle("streaming", lv.on);
+  $("tabBtn-live").classList.toggle("streaming", lv.on || !!lv.rec);
   document.querySelectorAll("#lvPick [data-lv]").forEach(x => { const on = !!s && s.kind === x.dataset.lv; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
   $("lvSrcRow").hidden = !s; $("lvPlayBox").hidden = !s || s.kind !== "file" || !!s.still; $("lvSeekRow").hidden = !s || !s.v;
   for (const id of ["lvZoomBox", "lvFitBox", "lvAutoBox", "lvConBox"]) $(id).hidden = mic;
@@ -4859,6 +5059,234 @@ function liveLock() {
     else if (b.dataset.was != null) { b.title = b.dataset.was; delete b.dataset.was; }
   });
 }
+
+// ---------------------------------------------------------------- backup
+// Everything the user put on the badge in one JSON file, the same as badgetool.py's
+// backup and restore: the bytes as the badge has them, base64
+const toB64 = d => { let s = ""; for (let i = 0; i < d.length; i += 4096) s += String.fromCharCode(...d.subarray(i, i + 4096)); return btoa(s); };
+const fromB64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const sameBytes = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+async function bakMessages(l) {   // as they're stored; null: there never were any
+  const hdr = await readBytes(l, 0, 64);
+  if (String.fromCharCode(...hdr.subarray(0, 4)) !== "wang") return null;
+  let n = 0; for (let i = 0; i < 8; i++) n += hdr[16 + 2 * i] << 8 | hdr[17 + 2 * i];
+  const out = new Uint8Array(64 + n * ROWS); out.set(hdr); out.set(await readBytes(l, 64, n * ROWS), 64);
+  return out;
+}
+async function bakClips(l) {   // -> { space, all: clips, then clocks, without the built-in one }
+  const space = await clipSpace(l), all = [];
+  for (let i = 0; i < space.clips; i++) all.push(await clipInfo(l, i));
+  for (let i = 1; i <= space.clocks; i++) all.push(await clipInfo(l, 0x80 + i));
+  if (all.includes(null)) throw new Error("the badge's list of clips changed meanwhile: try again");
+  return { space, all };
+}
+// the playlist by name, as ids change when clips are written again (null: the
+// built-in clock); no items: everything
+async function bakPlaylist(l) {
+  if (fwNo(status.firmware) < PL_FW) return null;
+  const p = await plStep(l, 0), of = new Map([[0, { name: null, type: "clock" }], ...(await bakClips(l)).all.map(c => [c.id, { name: c.name, type: CLIP_TYPES[c.kind] }])]);
+  return { seconds: p.secs, items: p.ids.filter(i => of.has(i)).map(i => of.get(i)) };
+}
+async function bakPlaylistSet(l, want) {
+  if (!want || fwNo(status.firmware) < PL_FW) return;
+  const all = (await bakClips(l)).all, ids = want.items.map(i => i.name === null ? 0 : all.find(c => c.name === i.name && CLIP_TYPES[c.kind] === i.type)?.id).filter(i => i !== undefined);
+  const p = await plStep(l, 1, plBytes(want.seconds, ids));
+  if (p.secs !== want.seconds || p.ids.join() !== ids.join()) throw new Error("the playlist on the badge isn't as in the backup: try again");
+}
+async function bakRead(l, progress) {
+  const st = await l.status(), k = st.link;
+  progress("Reading the messages and overlay…", 0);
+  const messages = await bakMessages(l), texts = await storeRead(l, MISC_TEXTS, "TXT"), overlay = await overlayRead(l), ovTexts = await storeRead(l, MISC_OVTEXTS, "OVT");
+  const { all } = await bakClips(l), total = all.reduce((n, c) => n + c.len, 0), clips = [];
+  let done = 0;
+  for (const c of all) {
+    const data = await clipRead(l, c.id, 0, c.len, a => progress(`Reading "${c.name}"…`, (done + a) / total));
+    if (crc32(data) !== c.crc) throw new Error(`"${c.name}" didn't come across right: try again`);
+    done += c.len;
+    clips.push({ name: c.name, type: CLIP_TYPES[c.kind], rot: c.rot, frames: c.frames, ms: c.ms, extra: c.extra, src: c.src, crc: c.crc, data: toB64(data) });
+  }
+  return { format: BAK_FORMAT, version: 1, made: new Date().toISOString(), firmware: st.firmware,
+    settings: { brightness: st.brightness, grayscale: st.grey, splash_ms: st.splashMs, charging_screen_s: st.chargingScreenS, ble_always_on: st.bleAlwaysOn, ble_name: st.bleName,
+      ble_security: st.bleSecurity, pin: st.pin ?? null,
+      link: k ? { conn_min: k.connMin, conn_max: k.connMax, latency: k.latency, timeout: k.timeout, adv_min: k.advMin, adv_max: k.advMax, tx_dbm: k.txDbm } : null },
+    messages: messages && toB64(messages), texts: toB64(texts), overlay: toB64(overlay), overlay_texts: toB64(ovTexts), clips, playlist: await bakPlaylist(l) };
+}
+// the file's text -> what's in it, with bytes for base64, or throws what's wrong with it
+function bakParse(text) {
+  let j;
+  try { j = JSON.parse(text); } catch { throw new Error("it isn't a backup of a badge"); }
+  if (!j || j.format !== BAK_FORMAT) throw new Error("it isn't a backup of a badge");
+  if (j.version !== 1) throw new Error("it's made by a newer version of this page: reload the page and try again");
+  const bytes = (v, what) => { try { return fromB64(v || ""); } catch { throw new Error(`its ${what} are damaged`); } };
+  const b = { made: j.made, firmware: String(j.firmware || ""), messages: j.messages ? bytes(j.messages, "messages") : null, texts: bytes(j.texts, "texts"),
+    overlay: bytes(j.overlay, "overlay texts"), ovTexts: bytes(j.overlay_texts, "overlay texts"), settings: j.settings || {}, playlist: j.playlist || null, clips: [] };
+  if (b.playlist && !(b.playlist.seconds >= 3 && b.playlist.seconds <= 3600 && Array.isArray(b.playlist.items) && b.playlist.items.length <= PL_MAX)) throw new Error("its playlist is damaged");
+  if (b.messages) {
+    const m = b.messages; let n = 0;
+    if (m.length >= 64) for (let i = 0; i < 8; i++) n += m[16 + 2 * i] << 8 | m[17 + 2 * i];
+    if (m.length !== 64 + n * ROWS || String.fromCharCode(...m.subarray(0, 4)) !== "wang" || m.length > 0x7C00) throw new Error("its messages are damaged");
+  }
+  if (b.texts.length > TEXTS_MAX || b.ovTexts.length > TEXTS_MAX || b.overlay.length > OVERLAY_BLOB_MAX) throw new Error("its texts are damaged");
+  for (const c of j.clips || []) {
+    const data = bytes(c.data, "clips"), name = String(c.name), kind = CLIP_TYPES.indexOf(c.type);
+    if (kind < 0 || crc32(data) !== c.crc || !clipDecode(data.subarray(0, Math.max(0, data.length - c.extra - c.src)), c.frames) || ![0, 90, 180, 270].includes(c.rot)) throw new Error(`"${name}" in it is damaged`);
+    b.clips.push({ name, kind, rot: c.rot, frames: c.frames, ms: c.ms, extra: c.extra, src: c.src, crc: c.crc, len: data.length, data });
+  }
+  return b;
+}
+const bakSame = (a, b) => ["name", "kind", "rot", "frames", "ms", "extra", "src", "crc", "len"].every(k => a[k] === b[k]);
+// Clips and clocks each have an order, and new ones go last: the first ones that
+// are as in the backup stay, the rest goes and is uploaded -> { keep, drop, add, blocks }
+function bakPlan(have, want) {
+  const p = { keep: [], drop: [], add: [] };
+  for (const kind of [KIND_CLIP, KIND_CLOCK]) {
+    const h = have.filter(c => c.kind === kind), w = want.filter(c => c.kind === kind);
+    let n = 0; while (n < h.length && n < w.length && bakSame(h[n], w[n])) n++;
+    p.keep.push(...h.slice(0, n)); p.drop.push(...h.slice(n)); p.add.push(...w.slice(n));
+  }
+  p.blocks = [...p.keep, ...p.add].reduce((n, c) => n + clipBlocks(c.len), 0);
+  return p;
+}
+const bakSet = {   // each setting: what the badge has now, and the command that sets it
+  brightness: [s => s.brightness, v => [CMD_MISC, MISC_BRIGHTNESS, v]], grayscale: [s => s.grey, v => [CMD_MISC, MISC_GREY, v]],
+  splash_ms: [s => s.splashMs, v => [CMD_MISC, MISC_SPLASH, ...u16(v)]], charging_screen_s: [s => s.chargingScreenS, v => [CMD_MISC, MISC_CHARGING, v]],
+  ble_always_on: [s => s.bleAlwaysOn, v => [CMD_BLE, 0, +v]], ble_name: [s => s.bleName, v => [CMD_BLE, 1, ...new TextEncoder().encode(v).slice(0, 20)]] };
+const BAK_LINK = { conn_min: "connMin", conn_max: "connMax", latency: "latency", timeout: "timeout", adv_min: "advMin", adv_max: "advMax", tx_dbm: "txDbm" };
+// -> whether it has to restart for them
+async function bakSettings(l, want) {
+  const was = await l.status(), differ = st => Object.keys(bakSet).filter(k => want[k] != null && bakSet[k][0](st) != null && bakSet[k][0](st) !== want[k]);
+  const linkOff = st => !!want.link && !!st.link && Object.entries(BAK_LINK).some(([a, b]) => st.link[b] !== want.link[a]);
+  const pinOff = st => want.pin != null && st.pin != null && st.pin !== want.pin, secOff = st => want.ble_security != null && st.pin != null && !!st.bleSecurity !== !!want.ble_security;
+  const todo = differ(was), k = want.link;
+  for (const x of todo) { await l.ng(bakSet[x][1](want[x])); await sleep(200); }
+  if (linkOff(was)) {
+    const r = parseLink(await l.query([CMD_MISC, MISC_LINK, ...["conn_min", "conn_max", "latency", "timeout", "adv_min", "adv_max"].flatMap(x => u16(k[x])), k.tx_dbm & 0xff], "LNK"));
+    if (r.result !== 0) throw new Error("the badge refused the Bluetooth link settings: " + r.result);
+  }
+  if (todo.length || linkOff(was)) { await l.ng([CMD_SAVE]); await sleep(1000); }
+  if (onUsb(l)) {   // the badge only takes these over USB, and saves them itself
+    if (pinOff(was)) { await l.ng([CMD_MISC, MISC_PIN, ...u32(want.pin)]); await sleep(1000); }
+    if (secOff(was)) { await l.ng([CMD_MISC, MISC_SECURITY, +want.ble_security]); await sleep(1000); }
+  }
+  l.linkAt = 0;
+  const now = status = await l.status(), bad = differ(now);
+  if (linkOff(now)) bad.push("link");
+  if (onUsb(l) && pinOff(now)) bad.push("pin");
+  if (onUsb(l) && secOff(now)) bad.push("ble_security");
+  if (bad.length) throw new Error(`the badge didn't take ${bad.join(", ").replaceAll("_", " ")}`);
+  return todo.includes("ble_name") || todo.includes("ble_always_on") || !!was.link && was.link.txDbm !== now.link.txDbm;
+}
+async function bakWrite(l, b, parts, progress) {
+  if (parts.has("clips")) {
+    const { space, all } = await bakClips(l), p = bakPlan(all, b.clips), total = p.add.reduce((n, c) => n + c.len, 0);
+    if (p.blocks > space.blocks) throw new Error(`the clips take ${p.blocks * 4} KB, and the badge has ${space.blocks * 4}`);   // before anything is removed
+    if (space.version < 4 && b.clips.some(c => c.src && c.frames === 1)) throw new Error(NO_SCRIPTS);
+    for (const c of p.drop) { const { st } = await clipStep(l, 3, [c.id]); if (st) throw new Error(`removing "${c.name}" failed (${st})`); }
+    let done = 0;
+    for (const c of p.add) { await clipSend(l, c, a => progress(`Writing "${c.name}"…`, (done + a) / total)); done += c.len; }
+    const now = bakPlan((await bakClips(l)).all, b.clips);
+    if (now.drop.length || now.add.length) throw new Error("the clips on the badge aren't as in the backup: try again");
+    await bakPlaylistSet(l, b.playlist);
+  }
+  if (parts.has("messages") && b.messages) {
+    progress("Writing the messages…", 1);
+    const m = new Uint8Array(Math.max(128, b.messages.length)), now = legacyPacket([], l.yearByte()); m.set(b.messages);   // the badge waits for more than the header
+    m.set(now.subarray(38, 44), 38);   // Bluetooth uploads set the clock
+    const same = async () => { const got = await bakMessages(l); return !!got && got.length === b.messages.length && got.every((v, i) => (i >= 38 && i < 44) || v === b.messages[i]); };
+    if (!await same()) { await liveOff(l); await l.upload(m); await sleep(1000); if (!await same()) throw new Error("the messages on the badge aren't as in the backup: try again"); }
+    if (b.texts.length) await storeWrite(l, b.texts, MISC_TEXTS, "TXT"); else await textsStep(l, 5);
+  }
+  if (parts.has("overlay")) {
+    progress("Writing the overlay…", 1);
+    if (!sameBytes(await overlayRead(l), b.overlay)) { await l.ng([CMD_MISC, MISC_OVERLAY, ...b.overlay]); await sleep(1000); }
+    if (!sameBytes(await overlayRead(l), b.overlay)) throw new Error("the overlay on the badge isn't as in the backup: try again");
+    if (b.ovTexts.length) await storeWrite(l, b.ovTexts, MISC_OVTEXTS, "OVT"); else await textsStep(l, 5, [], MISC_OVTEXTS, "OVT");
+  }
+  if (!parts.has("settings")) return false;
+  progress("Setting the settings…", 1);
+  return bakSettings(l, b.settings);
+}
+
+const bakParts = () => new Set([...document.querySelectorAll("#bakParts input")].filter(c => c.checked && !c.disabled).map(c => c.dataset.part));
+function bakWhy() {
+  return !link ? "Connect the badge first." : !custom ? "The badge doesn't answer like the 4bit-fw firmware." : fwNo(status.firmware) < BAK_FW ? `This needs firmware v${BAK_FW}: update it above.`
+    : lv.on ? "Stop Live first." : uploading ? "An upload is running." : "";
+}
+function bakShow() {
+  const why = bakWhy(), b = bak.file, n = k => b.clips.filter(c => c.kind === k).length, some = (x, one) => `${x} ${one}${x === 1 ? "" : "s"}`;
+  $("btnBak").disabled = !!bak.busy || !!why; $("btnBakOpen").disabled = !!bak.busy; $("btnBakNo").disabled = !!bak.busy;
+  $("bakBar").hidden = !bak.busy; $("bakBar").firstElementChild.style.width = bak.part * 100 + "%";
+  $("bakBox").hidden = !b;
+  $("bakHint").textContent = bak.busy || [bak.msg, why, bak.msg || why && b ? "" : BAK_HINT].filter(Boolean).join(" ");
+  if (!b) return;
+  const when = new Date(b.made);
+  $("bakWhat").textContent = `${bak.name}${isNaN(when) ? "" : ", saved " + when.toLocaleString()}: ${some(n(KIND_CLIP), "clip")} and ${some(n(KIND_CLOCK), "clock")}, ${(b.clips.reduce((s, c) => s + clipBlocks(c.len), 0)) * 4} KB.`;
+  document.querySelectorAll("#bakParts input").forEach(c => { c.disabled = !!bak.busy || c.dataset.part === "messages" && !b.messages; });
+  const parts = bakParts(), notes = [], q = list => list.map(c => `"${c.name}"`).join(", ");
+  if (parts.has("clips") && lib && lib.space) {
+    const gone = [...lib.clips, ...lib.clocks].filter(c => c.id && !b.clips.some(o => o.kind === c.kind && o.name === c.name));
+    if (gone.length) notes.push(`Not in the backup, so removed from the badge: ${q(gone)}.`);
+  }
+  const what = [parts.has("clips") && "clips", parts.has("clips") && "clocks", parts.has("clips") && b.playlist && fwNo(status.firmware) >= PL_FW && "playlist", parts.has("messages") && "messages", parts.has("overlay") && "overlay", parts.has("settings") && "settings"].filter(Boolean);
+  if (what.length) notes.unshift(`Replaces the ${what.join(", ").replace(/, ([^,]*)$/, " and $1")} on the badge.`);
+  if (parts.has("settings") && link && custom) {
+    const s = b.settings;
+    if (!onUsb(link)) notes.push("The PIN and whether it's required stay as they are: that needs USB.");
+    else if (s.pin != null && status.pin != null && s.pin !== status.pin) notes.push("The PIN changes, so devices have to pair again.");
+  }
+  $("bakWarn").textContent = bak.busy ? "" : notes.join(" ");
+  $("btnBakGo").disabled = !!bak.busy || !!why || !parts.size; $("btnBakGo").title = why || (parts.size ? "" : "choose something to restore");
+}
+async function bakRun(label, fn) {   // the rest of the page waits, as for an upload
+  let at = 0;
+  const progress = (t, p) => { bak.busy = t + (p > 0 && p < 1 ? ` ${Math.floor(p * 100)} %` : ""); bak.part = p; if (performance.now() - at > 80 || p >= 1) { at = performance.now(); bakShow(); } };
+  bak.msg = ""; bak.busy = "Starting…"; bak.part = 0; uploading = { btn: "backup", pct: 0 }; refreshUi();
+  try { return await run(label, l => fn(l, progress)); }
+  finally { bak.busy = ""; uploading = null; refreshUi(); }
+}
+async function bakSave() {
+  if (bak.busy || bakWhy()) return;
+  try {
+    const b = await bakRun("backup", bakRead), a = document.createElement("a"), d = new Date(), p2 = v => String(v).padStart(2, "0");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(b, null, 1)], { type: "application/json" }));
+    a.download = `badge-backup-${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    bak.msg = `Saved as ${a.download}, in your downloads.` + (b.settings.pin == null ? " Without the PIN: that can only be read over USB." : " The Bluetooth PIN is in it, so keep it to yourself.");
+    log(`backup saved as ${a.download}`, "badge");
+  } catch (e) { bak.msg = `No backup was saved: ${e.message}.`; }
+  bakShow();
+}
+$("btnBak").onclick = bakSave;
+$("btnFwBak").onclick = () => { $("bakHead").scrollIntoView({ block: "center", behavior: "smooth" }); bakSave(); };
+$("btnBakOpen").onclick = () => $("bakFile").click();
+$("bakFile").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f || bak.busy) return;
+  bak.msg = "";
+  try { bak.file = bakParse(await f.text()); bak.name = f.name; document.querySelectorAll("#bakParts input").forEach(c => { c.checked = true; }); }
+  catch (err) { bak.file = null; bak.msg = `${f.name}: ${err.message}.`; }
+  bakShow();
+};
+$("bakParts").onchange = bakShow;
+$("btnBakNo").onclick = () => { bak.file = null; bak.msg = ""; bakShow(); };
+$("btnBakGo").onclick = async () => {
+  const b = bak.file, parts = bakParts();
+  if (!b || bak.busy || bakWhy() || !parts.size) return;
+  try {
+    await bakRun("restore", async (l, progress) => {
+      let reboot;
+      try { reboot = await bakWrite(l, b, parts, progress); }
+      finally { if (link === l) await libLoad(l); }
+      if (reboot) { setDirty(false); ovDirty = false; store.set("ovDirty", false); await rebootAndRestore(l); return; }   // it's all read again when it's back
+      if (parts.has("messages")) await readFromBadge(l, true);
+      if (parts.has("overlay")) { if (b.overlay.length) await ovFromBadge(l, true); else { ov.items = []; ovSel = 0; ovSave(false); ovDirty = false; store.set("ovDirty", false); ovRenderList(); } }
+    });
+    bak.file = null; bak.msg = "Restored, and checked against the file.";
+    log("backup restored", "badge");
+  } catch (e) { bak.msg = `Stopped: ${e.message}. The file still has everything: click Restore to go on.`; }
+  bakShow();
+};
+addEventListener("beforeunload", e => { if (bak.busy && bak.file) e.preventDefault(); });
 
 // ---------------------------------------------------------------- tabs
 const TABS = [...document.querySelectorAll("#tabs button")];
