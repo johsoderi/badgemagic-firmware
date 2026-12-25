@@ -124,12 +124,10 @@ to 15 % off. This branch keeps the time differently:
 - **While on**, the time comes from the 32 MHz crystal (SysTick), and the RTC
   is put back on time from it every 10 minutes when it's off by more than a
   quarter second (TMOS runs on the RTC, so it isn't rewritten more often).
-- **While off**, only the RTC runs. It keeps its speed at first, then slows down
-  (by 6 % and 14 % in two tests). At switch-off the badge notes the time; at the
-  next start it corrects for the time off with the off-speed it has learned, and
-  hardly at all when it was off for less than a minute. It learns that speed
-  when it is set after an off period of 10 minutes or more. Until it has, it uses
-  the usual speed, which is good enough for about 4 minutes off (from v73).
+- **While off**, only the RTC runs, less exact than the crystal: it's calibrated at
+  every start. When the clock is set after 10 minutes off or more, the badge learns
+  how far out it was, and corrects for that from then on. Until it has, the time is
+  shown after up to about 50 minutes off (from v76).
 - **Setting the time**: badgetool sets it, to the millisecond, at the start of
   every command, so plugging in and running anything puts the clock right. The
   web app does the same on connecting, and after flashing. (Before v73, a time
@@ -219,7 +217,7 @@ It's on by default, and an update from an earlier version switches it on once.
 
 Shown at boot after the startup animation, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware's version (`FW:4b073` is v73). The battery pulses
+its voltage and the firmware's version (`FW:4b076` is v76). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.
 
@@ -550,7 +548,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v73`, say: the web app shows it on
+The badge reports its version as `4bit-fw v76`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge.
 

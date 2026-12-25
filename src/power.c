@@ -146,9 +146,19 @@ int chip_temp_dC()
 	return (t_cal ? t_cal : 25) * 10 + (sum - 16 * adc_cal) * 100 / (27 * 16);
 }
 
+/* The pin is set up only when it isn't yet, and with interrupts off: that writes
+ * the registers of all of port A, and the LED interrupt changes them thousands of
+ * times a second. When it came in between, its change was undone: LEDs stayed lit
+ * or got the high current, seen as bright bars while a program asked for the
+ * status over and over. */
 int charging_status()
 {
-	GPIOA_ModeCfg(CHARGE_STT_PIN, GPIO_ModeIN_PU);
+	if ((R32_PA_DIR | R32_PA_PD_DRV | ~R32_PA_PU) & CHARGE_STT_PIN) {
+		uint32_t irq;
+		SYS_DisableAllIrq(&irq);
+		GPIOA_ModeCfg(CHARGE_STT_PIN, GPIO_ModeIN_PU);
+		SYS_RecoverIrq(irq);
+	}
 	return GPIOA_ReadPortPin(CHARGE_STT_PIN) == 0;
 }
 

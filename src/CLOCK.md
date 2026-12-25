@@ -2,14 +2,15 @@
 
 Read this before changing anything about the time. The code is `src/rtc.c`
 (`rtc.h` for the rest of the firmware), `persist_load()` in `src/main.c`, and
-`fwClock()` in `web/panel.src.html`. State: v73, 2026-12-25.
+`fwClock()` in `web/panel.src.html`. State: v76, 2026-12-25.
 
 ## In short
 
 - On: the time comes from the crystal, and is as good as that.
 - Off: only the RTC runs, on the chip's own RC oscillator. There's no 32 kHz
-  crystal on the board. **It keeps its speed for the first seconds, then slows
-  down.** One ratio for every time off is wrong; that was tried (v71, v72).
+  crystal on the board. **It keeps the speed it had while on**, so what counts is
+  the calibration at the start. (Up to v74 that sometimes failed, and was taken for
+  an oscillator that slows down. It doesn't.)
 - After a start the badge judges how far to trust the time (the *quality*).
   Below "estimate" every clock shows `--:--:--`. So dashes mean *not trusted*,
   and hardly ever that the time is gone.
@@ -25,31 +26,53 @@ Read this before changing anything about the time. The code is `src/rtc.c`
 | 2026-12-25, USB-C | v71 | about 5 to 10 min, not timed | learned 94.1 % (`rate_ppm` 940961) |
 | 2026-12-25, USB-C | v72 | 5 times about 5 s | gained about 1.5 s, using the learned 94.1 % |
 | 2026-12-25, USB-C | v73 | 5 times about 5 s | gained almost exactly 1 s in total |
+| 2026-12-25, USB-C, `clockcheck.py` | v73 | on for a minute, never off | 0.00 s |
+| 2026-12-25, USB-C, `clockcheck.py` | v73 | 5 times about 5 s | **lost** 0.165 s in total (the correction adds 0.13) |
+| 2026-12-25, USB-C, `clockcheck.py` | v73 | once 25 s | **gained 2.22 s** (the correction adds 0.65) |
+| 2026-12-25, USB-C, `clockcheck.py` | v74 | once 25 s | gained 0.82 s (the correction adds 0.65) |
+| 2026-12-25, USB-C, `clockcheck.py` | v74 | once 25 s, again | **gained 4.07 s** (the correction adds 0.65) |
 
-The gains are read by eye against another clock, so good to half a second or so, and the times
-off are rough.
+The gains without `clockcheck.py` are read by eye, good to half a second or so.
 
-The v72 one led to v73: 25 s x (1 / 0.941 - 1) = 1.57 s. The whole gain is the
-correction itself, so over 5 s the oscillator runs at close to 100 %. The
-emulator gives +1.60 s for v72 and +0.16 s for v73.
+**What settled it**, 2026-12-25 on the USB-C badge: the clock test firmware (v74 plus
+measuring) switched itself off and on, on USB power. "Before" is the speed register,
+coarse / fine, when it switched off:
 
-What isn't certain:
+| Off for | Before | Speed while off |
+|---|---|---|
+| 5 s | 16 / 92 | 100.14 % |
+| 5 s | 18 / 163 | **105.77 %** |
+| 5 s | 13 / 78 | **94.48 %** |
+| 5 s | 20 / 6 | **106.68 %** |
+| 5 s | 15 / 153 | 99.67 % |
+| 5 s | 16 / 85 | 100.16 % |
+| 5 s | 14 / 250 | 99.84 % |
+| 10 s | 20 / 3 | **106.60 %** |
+| 10 s | 15 / 157 | 99.69 % |
+| 20 s | 15 / 168 | 99.94 % |
 
-- **v73 should have gained 0.13 s and gained 1 s.** So 0.9 s isn't explained:
-  about 0.17 s for each off and on, or an oscillator that runs 3-4 % fast at
-  first. The v72 result leaves nothing unexplained, so the two don't quite agree;
-  measured by eye, both can be half a second out. To tell a fixed error from a
-  fast oscillator, compare 5 times 5 s with once 25 s, measured properly (below).
-- The 94.1 % came from an untimed period. The badge showed dashes at that start,
-  so it was off for more than the 4 minutes or so that v71 allowed; it was less
-  than the 10 minutes between two readings.
-- **How** it slows down isn't measured. v73 lets the correction grow evenly over
-  the first minute (`SLOWS_OVER`). That's a guess which fits the points above.
-  94 % after some minutes and 86 % after an hour could mean that it goes on
-  slowing down, but the older test had another firmware, with a calibration of
-  the oscillator that may have been worse.
-- Why it slows down. The chip cooling is a guess (it was 32 C while on).
-- Other badges, and the micro-USB kind: nothing measured.
+The same badge with the checked calibration (v75 plus measuring), room temperature, 25-30 C
+in the chip:
+
+| Off for | Speed while off |
+|---|---|
+| 20 times 4 s | 99.6 % once, else 100.2 - 100.4 % |
+| 30 s | 100.26 % |
+| 60 s | 99.99 % |
+| 5 min | 100.19 %, the clock 0.58 s fast |
+
+And with v76: 12 times 5 s, 100.02 - 100.28 %; 2 minutes, 100.20 %. The 12 together put the
+clock 0.10 s fast. One start again had the first calibration out (coarse 9), put right 6 s in.
+
+- Before v75, coarse 14-16 was right, 13, 18 and 20 are 5-7 % out. In three of the four bad ones
+  the RTC had already drifted by 0.3-0.5 s against the crystal while on.
+- So the first explanations were wrong: neither a slowdown while off (v71-v73) nor
+  the LED interrupt alone (v74). The learned 94.1 % was a bad calibration.
+- One of the calibrations with v75 was still out: the first one of a start, coarse 9, and
+  the RTC lost 0.6 s until the one 6 s later put it right. Why isn't known; perhaps the
+  oscillator hadn't settled. From v76 the speed is checked at switch-off as well
+  (switching off within those 6 s hasn't been tried on a badge).
+- Not measured: more than 5 minutes, on battery, in the cold, other badges.
 
 ## How it works now
 
@@ -65,7 +88,7 @@ saves in the persist page (EEPROM 0x7E00, `struct rtc_persist`): the time
 | Flag | Meaning |
 |---|---|
 | `RTC_P_OFF` 1 | `off_*` counts; cleared once used |
-| `RTC_P_RATE` 2 | `rate_ppm` is learned |
+| `RTC_P_RATE` 16 | `rate_ppm` is learned (2 up to v74: from bad calibrations, ignored) |
 | `RTC_P_GOOD` 4 | the time was trusted at switch-off |
 | `RTC_P_SET` 8 | and had been set since the start before, so it was right |
 
@@ -77,11 +100,10 @@ saves in the persist page (EEPROM 0x7E00, `struct rtc_persist`): the time
    in the boot, and only then starts it at 2020.
 2. No `RTC_P_OFF`: a reset, not a switch-off. *Guess*, so dashes.
 3. Else counted = RTC now - `off`, and the time is
-   `RTC + counted x (1 / rate - 1) x min(1, counted / 60 s)`, with the learned
-   rate, or 94 % (`RATE_USUAL`).
+   `RTC + counted x (1 / rate - 1)` with the learned rate, or just the RTC.
 4. *Estimate* (shown) if the time was trusted at switch-off, and doubt is 60 s at
-   most. Without a learned rate each time off adds a quarter of itself to the
-   doubt, so about 4 minutes off in all. With one it adds nothing. Setting the
+   most. Without a learned rate each time off adds 1/50 of itself to the
+   doubt, so about 50 minutes off in all (v71-v75: 1/4, 4 minutes). With one it adds nothing. Setting the
    time clears it.
 
 **Learning** (`learn()`, at the first setting after a start): needs 10 minutes
@@ -121,6 +143,26 @@ time on, the average of the old and the new one. 50 to 150 % is believed.
    oscillator hasn't slowed down yet, so it would learn close to 100 % and be far
    out after a night. Back to 10 minutes in v73.
 
+7. **A random speed at each start** (up to v73). `BLE_LibInit()` calls
+   `lsi_calib()` in `src/ble/setup.c`, once, about 6 s after the start, and that
+   ran `Calibration_LSI()` with the LED interrupt on: mistake 2 again, in a place
+   nobody had looked. It undid the good calibration from just before. Seen in the
+   emulator by counting the calls. It would explain why the measured speed while
+   off differs so much from one time to the next (about 99 %, then 106 %, for the
+   two `clockcheck.py` runs above). v74 turns the interrupts off there too.
+   **It wasn't the cause, or not the only one:** v74 gained 0.82 s and then 4.07 s in
+   two runs that should have been the same. Until that's explained, no number above
+   says much about the oscillator itself: `RATE_USUAL`, `SLOWS_OVER` and learned rates
+   have to be measured again.
+
+8. **The calibration itself failed now and then** (all versions up to v74, also with
+   interrupts off). `Calibration_LSI()` goes on from the value the register has, gives
+   up after three rounds and never checks. The fine part wraps around (8 bits), and
+   then the speed is 5-7 % out until the next start. v75, `rtc_calibrate_lsi()`: always
+   from the middle of the fine part, measure the result against the crystal
+   (`lsi_error()`), and again from another coarse value if it's over 0.5 % out. The
+   slowdown correction is gone, and rates learned before v75 aren't used.
+
 ## Still open
 
 - **Charging while switched off loses the time** on the USB-C badge. Seen, never
@@ -128,7 +170,6 @@ time on, the average of the old and the new one. 50 to 150 % is believed.
   (*unset*) or the badge restarts without `RTC_P_OFF` (*guess*).
 - A reset without switching off (a crash, or the reset button) gives dashes until
   the time is set, although the RTC is right to about a second.
-- The curve of the first minutes, see above.
 
 ## If the clock is wrong again
 
@@ -151,18 +192,18 @@ time on, the average of the old and the new one. 50 to 150 % is believed.
    firmware can set, and whose speed while off you choose, is in
    `two/chip.c` (`rtc()`, `call()`) of the developer's own test folder:
    `two/test_offon.py BUILD` (off and on) and `two/test_boot_clock.py BUILD` (set
-   during the boot). Both take the finished firmware file. They only know the
-   oscillator as well as this page does: 100 % under a minute, then 86 %.
+   during the boot). Both take the finished firmware file. They run the
+   oscillator at one speed that you choose, 86 % if you don't, and know nothing of
+   bad calibrations.
 
 **To measure properly**, not by eye: `clockcheck.py set`, then `clockcheck.py read`
 in the developer's test folder give the error to some hundredths of a second, from
 the moments the badge's second changes, and log it. Web app closed.
 
-**To measure the curve** (nobody has yet): connect, so that the time is set. Unplug,
-switch off for a timed 15 s, switch on, read it with `--no-clock-sync`, and note the
-error and the learned rate. Set it again, and the same for 30 s, 1, 2, 5, 10 and 60
-minutes. The oscillator's real speed for each is
-(time off + error - correction) / time off. Then replace `SLOWS_OVER`
-with something that follows it, and update the table above.
+**To measure without a hand on the badge:** `clocktest.py` in the test folder turns a
+copy of the source into the clock test firmware. `clockcurve.py off 5 5 20` then
+switches the badge off for so long each time and prints the speed while off and the
+speed register. `clockcurve.py live 10` is the speed while on. This is what found it,
+after four wrong guesses from readings by hand: do this first.
 
 Don't forget: a **Clean install** erases the learned rate, and an update doesn't.

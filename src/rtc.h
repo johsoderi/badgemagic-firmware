@@ -5,8 +5,7 @@
 
 /* What the badge keeps about its clock across power-off (inside main.c's
  * persist page): when it switched off, and how fast the RTC runs while off
- * (it runs on the internal RC oscillator then, measured 6 % and 14 %
- * slow). 16 bytes. */
+ * (it runs on the internal RC oscillator then). 16 bytes. */
 struct rtc_persist {
 	uint8_t magic, flags, check;
 	uint8_t doubt;			/* s the time may have been wrong then */
@@ -14,7 +13,8 @@ struct rtc_persist {
 	int32_t rate_ppm;		/* ticks counted off per 1e6 real ticks */
 };
 #define RTC_P_OFF  1	/* off_* is valid */
-#define RTC_P_RATE 2	/* rate_ppm is learned */
+#define RTC_P_RATE	16	/* rate_ppm is learned (2 before v75: learned from bad
+				 * calibrations, not used) */
 #define RTC_P_GOOD 4	/* the time was trusted when it switched off */
 #define RTC_P_SET  8	/* and set since the start before */
 

@@ -79,9 +79,12 @@ static uint32_t snv_write(uint32_t addr, uint32_t num, uint32_t *buf)
 	return r;
 }
 
+/* BLE_LibInit() calls this once, with the display running already. Interrupts
+ * must be off: without that the oscillator got a new, random speed at each start,
+ * and the clock while off was seconds out (see CLOCK.md). */
 static void lsi_calib(void)
 {
-	Calibration_LSI(Level_128);
+	rtc_calibrate_lsi();
 }
 
 void tmos_clockInit(void)

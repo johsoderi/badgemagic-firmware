@@ -28,13 +28,11 @@
  *    if it has wandered more than a quarter second.
  *
  * 3. The time off. Switched off, only the RTC runs, on the RC oscillator,
- *    and in shutdown that runs at a different speed than it was calibrated
- *    to (6 % and 14 % slow in two tests). So the badge notes when it
+ *    at the speed it was calibrated to, more or less. So the badge notes when it
  *    switched off; the next time the clock is set after a start, it compares
  *    how long it really was off with what the RTC counted and keeps that
  *    ratio (rate_ppm); from then on each start corrects the time off by it.
- *    Before that it goes by the usual ratio after a few minutes off, and
- *    doesn't trust the time after more.
+ *    Before that it trusts the RTC for a few minutes off, and not for more.
  *    rtc_time_quality() says how far to trust the result.
  */
 #include "rtc.h"
@@ -134,20 +132,15 @@ static int anchored;
 
 #define RTC_P_MAGIC 0x52	/* 'R' */
 #define LEARN_MIN_OFF (600ULL * 32768)	/* learn only from 10+ min off */
-/* It only slows down in the course of the time off: a badge that measured 94 %
- * over some minutes gained the whole correction, 1.5 s, in 5 times 5 s off. So
- * the correction grows from nothing to all of it over the first minute. */
-#define SLOWS_OVER (60LL * 32768)
-/* Until it's learned: the speed measured on a badge with v71 (an older test gave
- * 86 %), and how far off others may be, in 1/4 of the time off (0.76 to 1.23).
- * The time is shown while that adds up to a minute at most: off for 4 minutes
- * or so. */
-#define RATE_USUAL 940000
-#define DOUBT_PART 4
+/* Until it's learned the RTC is taken as right, and how far off it may be as 1/50
+ * of the time off (one badge: 0.4 % at most, in 5 minutes at room temperature).
+ * The time is shown while that adds up to a minute at most: off for 50 minutes or
+ * so. */
+#define DOUBT_PART 50
 #define DOUBT_MAX 60
 static struct rtc_persist *pst;	/* main.c's, from rtc_boot() */
 static int quality = RTC_Q_UNKNOWN;
-static unsigned doubt;	/* s, see RATE_USUAL */
+static unsigned doubt;	/* s, see DOUBT_PART */
 static uint8_t boot_flags, boot_quality;
 /* what the first setting after a start learns from */
 static int lc_valid;
@@ -298,10 +291,8 @@ void rtc_boot(struct rtc_persist *p)
 		if (!known)
 			d += counted / (32768 * DOUBT_PART) + 1;
 		if ((p->flags & RTC_P_GOOD) && d <= DOUBT_MAX) {
-			int64_t rate = known ? p->rate_ppm : RATE_USUAL;
+			int64_t rate = known ? p->rate_ppm : 1000000;
 			int64_t more = (int64_t)counted * (1000000 - rate) / rate;
-			if ((int64_t)counted < SLOWS_OVER)
-				more = more * (int64_t)counted / SLOWS_OVER;
 			uint64_t t = raw + more;
 			doubt = d;
 			/* shown by the crystal, so if the RTC doesn't take it
@@ -347,8 +338,13 @@ static void learn(uint64_t set_ticks)
 	persist_save_later();
 }
 
+static int lsi_right(void);
+
 void rtc_poweroff(void)
 {
+	/* the speed it has now is the one it keeps while off */
+	if (!lsi_right())
+		rtc_calibrate_lsi();
 	sync(32768 / 100);	/* 10 ms: the time off starts right */
 	if (!pst)
 		return;
@@ -433,10 +429,52 @@ void rtc_boot_unset(void)
 		PFIC_EnableIRQ(USB_IRQn);
 }
 
-void rtc_calibrate_lsi(void)
+/* how far the 32 kHz clock is from right, in ppm, against the crystal: 8 ms.
+ * Interrupts off */
+static int lsi_error(void)
+{
+	uint16_t c = R16_RTC_CNT_32K, n;
+	uint32_t t0, t;
+	systick_start();
+	t0 = (uint32_t)systick_now();
+	while (R16_RTC_CNT_32K == c)	/* the start of a tick */
+		if ((uint32_t)systick_now() - t0 > FREQ_SYS / 1000)
+			return 1000000;		/* it stands still */
+	c = R16_RTC_CNT_32K;
+	t0 = (uint32_t)systick_now();
+	do {
+		n = R16_RTC_CNT_32K - c;
+		t = (uint32_t)systick_now() - t0;
+	} while (n < 256 && t < FREQ_SYS / 50);
+	return (int)((int64_t)n * FREQ_SYS * 1000000 / 32768 / t) - 1000000;
+}
+
+static int lsi_right(void)
 {
 	uint32_t irq;
 	SYS_DisableAllIrq(&irq);
-	Calibration_LSI(Level_128);
+	int e = lsi_error();
+	SYS_RecoverIrq(irq);
+	return e > -5000 && e < 5000;
+}
+
+/* WCH's Calibration_LSI() goes on from the value it finds, gives up after three
+ * rounds and doesn't look at the result. The register has a coarse part (bits
+ * 0-4) and a fine one (5-12) that wraps around, so now and then it ended 5-7 %
+ * out, and the RTC keeps that speed while the badge is off (see CLOCK.md). So:
+ * from the middle of the fine part, check, and again from elsewhere. */
+void rtc_calibrate_lsi(void)
+{
+	static const uint8_t coarse[] = { 15, 11, 19, 7, 23 };
+	uint32_t irq;
+	SYS_DisableAllIrq(&irq);
+	for (unsigned i = 0; i < sizeof(coarse); i++) {
+		sys_safe_access_enable();
+		R16_INT32K_TUNE = 128 << 5 | coarse[i];
+		sys_safe_access_disable();
+		Calibration_LSI(Level_128);
+		if (lsi_right())
+			break;
+	}
 	SYS_RecoverIrq(irq);
 }
