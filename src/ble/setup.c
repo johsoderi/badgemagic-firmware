@@ -93,14 +93,7 @@ void tmos_clockInit(void)
 	sys_safe_access_disable();
 	rtc_calibrate_lsi();	/* interrupts off: they spoil the measurement */
 
-	/* The RTC sits in the always-on domain and survives resets and shutdown
-	 * as long as the battery holds, so only reset it when it is unset (after
-	 * power-on it counts up from 2020-01-01). Re-initialising it on every
-	 * boot threw the clock back to 00:00 each restart. */
-	uint16_t y, mo, d, h, mi, s;
-	RTC_GetTime(&y, &mo, &d, &h, &mi, &s);
-	if (y < 2025)
-		rtc_set(2020, 1, 1, 0, 0, 0);
+	rtc_boot_unset();
 	TMOS_TimerInit(0);
 }
 

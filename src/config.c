@@ -5,6 +5,7 @@
 #include "config.h"
 #include "leddrv.h"
 #include "resource.h"
+#include "startup.h"
 #include "res/foss-asia-2.xbm"
 #include "debug.h"
 #include "util/crc.h"
@@ -48,9 +49,9 @@ void cfg_fallback()
 
 	badge_cfg.led_brightness = 0;
 	badge_cfg.grey_brighter = GREY_BETTER;
-	badge_cfg.unused = 0;
+	badge_cfg.startup_seen = CFG_STARTUP_SEEN;
 
-	badge_cfg.splash_speedT = 0; // ms, 0 = no startup animation
+	badge_cfg.splash_speedT = STARTUP_ON; // ms, 0 = no startup animation
 
 	int splash_size = ALIGN_1BYTE(splash.w) * splash.h;
 	memcpy(badge_cfg.splash_bm_bits, splash.bits, splash_size);
@@ -198,6 +199,14 @@ void cfg_init()
 		cfg_fallback();
 		PRINT("configuration falling back: %02x\n", r);
 	} else {
+		/* The startup animation is on from v68 on: settings from before
+		 * get it too, once. It's saved with the next setting that is,
+		 * so switched off it stays off. */
+		if (cfg.startup_seen != CFG_STARTUP_SEEN) {
+			cfg.startup_seen = CFG_STARTUP_SEEN;
+			if (!cfg.splash_speedT)
+				cfg.splash_speedT = STARTUP_ON;
+		}
 		memcpy(&badge_cfg, &cfg, CFG_SIZE);
 		PRINT("configuration read from flash successfully\n");
 	}

@@ -124,14 +124,20 @@ to 15 % off. This branch keeps the time differently:
 - **While on**, the time comes from the 32 MHz crystal (SysTick), and the RTC
   is put back on time from it every 10 minutes when it's off by more than a
   quarter second (TMOS runs on the RTC, so it isn't rewritten more often).
-- **While off**, only the RTC runs. At switch-off the badge notes the time; at
-  the next start it corrects for the time off with the off-speed it has
-  learned. It learns that speed from each time it is set after an off period
-  of 10 minutes or more.
+- **While off**, only the RTC runs. It keeps its speed at first, then slows down
+  (by 6 % and 14 % in two tests). At switch-off the badge notes the time; at the
+  next start it corrects for the time off with the off-speed it has learned, and
+  hardly at all when it was off for less than a minute. It learns that speed
+  when it is set after an off period of 10 minutes or more. Until it has, it uses
+  the usual speed, which is good enough for about 4 minutes off (from v73).
 - **Setting the time**: badgetool sets it, to the millisecond, at the start of
-  every command, so plugging in and running anything puts the clock right.
-- Until the time can be trusted (never set, or off before the off-speed was
-  learned) the clock shows `--:--:--`.
+  every command, so plugging in and running anything puts the clock right. The
+  web app does the same on connecting, and after flashing. (Before v73, a time
+  sent in the first seconds after switching on was lost.)
+- Until the time can be trusted (never set, or off for longer than that before
+  the off-speed was learned) the clock shows `--:--:--`. `badgetool.py status`
+  tells how it went at the last start. The details, and what was measured:
+  [src/CLOCK.md](src/CLOCK.md).
 - `RTC_InitTime()` could hang the badge when called from the USB interrupt;
   the time is now loaded with interrupts off and bounded retries
   (`src/rtc.c`).
@@ -199,11 +205,21 @@ that aren't in it are removed (it asks first). The Bluetooth PIN is in the file
 when it's made over USB, so keep it to yourself. The highscore and paired
 devices aren't.
 
+## The startup animation
+
+From v73, first of all when the badge boots: sixteen beams of light, one per grey level,
+drift about, glide into place as an even gradient, and 4-BIT stands on it after a
+flash. It takes 3.7 s, and a button skips it. **Startup animation** on the web
+app's Badge tab switches it off and on, or `badgetool.py splash off` / `on`.
+It's on by default, and an update from an earlier version switches it on once.
+
+![The startup animation](pictures/startup.gif)
+
 ## The charging screen
 
-Shown first at boot, for as long as it's set to in the web app or with
+Shown at boot after the startup animation, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware's version (`FW:4b067` is v67). The battery pulses
+its voltage and the firmware's version (`FW:4b073` is v73). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.
 
@@ -534,7 +550,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v67`, say: the web app shows it on
+The badge reports its version as `4bit-fw v73`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge.
 
@@ -544,7 +560,8 @@ for each build that goes onto a badge.
 [web app](https://johsoderi.github.io/badgemagic-firmware/) in Chrome, Edge or
 Brave on a computer, connect over USB, and on the **Badge** tab click
 **Update**. Pick the badge in the list that opens and keep it plugged in for
-the 10 seconds it takes. Clips, clocks, messages and settings stay. It checks
+the 10 seconds it takes. Clips, clocks, messages and settings stay, and the page
+sets the badge's clock when it's back. It checks
 every byte, and can be tried again if it is interrupted. Should the
 badge not restart into its bootloader by itself, hold the button nearest USB for
 2-3 s, until a single pixel is lit. **From a file…** flashes a

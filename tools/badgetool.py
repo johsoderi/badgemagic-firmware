@@ -13,7 +13,7 @@ Run without arguments for an interactive menu, or use a command:
   python badgetool.py grayscale better|brighter truest greys, or thin shapes brighter (v53)
   python badgetool.py ble on|off                always-on Bluetooth (reboots)
   python badgetool.py name "My Badge"           Bluetooth name, max 20 chars (reboots)
-  python badgetool.py splash on|off             startup animation
+  python badgetool.py splash on|off             startup animation (on by default from v73)
   python badgetool.py charging-screen 0-60      seconds it shows at boot, 0 = none; 'button' = until a press
   python badgetool.py security on|off           on = Bluetooth devices must pair with the PIN (USB only)
   python badgetool.py pin [123456|random]       show / set the pairing PIN (USB only)
@@ -359,6 +359,7 @@ class Badge:
         r = self.ng_query(bytes([CMD_MISC, MISC_BATTERY]), b"BAT")
         raw, mv = struct.unpack_from("<HH", r, 3)
         temp = struct.unpack_from("<h", r, 8)[0] / 10 if r[10] == 1 else None
+        self.clock_start = r[11:18] if r[11] else None  # v71, rtc_boot_report() in rtc.c
         return raw, mv, bool(r[7]), temp
 
     def battery(self):
@@ -1376,7 +1377,7 @@ def reboot_and_restore_time(b):
             pass  # the link drops as the badge resets
         b.close(force=True)
         print("badge rebooting ...")
-        time.sleep(6)
+        time.sleep(10)  # Bluetooth is up after the startup animation and charging screen
         try:
             b2 = BleBadge(addr, keep=keep)
         except Exception as e:
@@ -1537,6 +1538,7 @@ battery        {s['battery_pct']} %
         s = b.status()
     pin = b.pin_info()
     temp = b.battery_info()[3]
+    start = getattr(b, "clock_start", None)
     try:
         link = b.link()
     except RuntimeError:
@@ -1560,6 +1562,11 @@ grayscale      {s['grayscale'] if fw_no(s['firmware']) >= 53 else '(needs firmwa
 bluetooth      name "{s['ble_name']}", always-on {'yes' if s['ble_always_on'] else 'no'}, {sec}
 startup anim   {'off' if s['splash_ms'] == 0 else 'on'}
 charging scr   {'(needs firmware 1.3.0)' if s['charging_screen_s'] is None else charging_text(s['charging_screen_s'])}""")
+    if start:
+        rate = struct.unpack_from("<i", start, 3)[0]
+        print("clock at start " + ("not set", "not trusted: " + ("off for too long, its speed while off not learned yet" if start[1] & 4 else "it wasn't trusted before either" if start[1] & 1 else "restarted, not switched off"),
+                                   "right by itself", "set")[start[0] - 1]
+              + (f"  (runs at {rate / 1e4:.1f} % while off)" if rate else ""))
     if temp is not None:
         print(f"chip temp      {temp:.1f} C  (internal sensor, die temperature)")
     if link is not None:

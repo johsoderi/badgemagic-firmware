@@ -493,7 +493,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <div class="set"><span>Grayscale</span><span class="seg" id="grey">
         <button data-v="0">better</button><button data-v="1">brighter</button></span></div>
       <div class="set"><span>Clock</span><button id="btnTime" data-need="custom">Set to this device</button></div>
-      <div class="set"><span>Startup animation</span><span class="seg" id="splash">
+      <div class="set" title="3.7 seconds, first of all when the badge boots; a button on the badge skips it"><span>Startup animation</span><span class="seg" id="splash">
         <button data-v="1">on</button><button data-v="0">off</button></span></div>
       <div class="set"><span>Charging screen <span class="hint">(at boot)</span></span>
         <select id="chgScr" title="what the badge shows first when it boots: battery and charging, for this long; a button skips it">
@@ -1548,7 +1548,7 @@ async function attach(l) {
 // Like badgetool: set the clock on every connect, to the millisecond. Then load
 // the badge's messages, unless the list has edits that weren't sent yet.
 function afterConnect(l) {
-  run(null, async k => { if (k === l) await k.ng(timePayload()); }).catch(() => {});
+  run(null, async k => { if (k === l) await k.ng(timePayload()); }).then(() => fwClock(l)).catch(() => {});
   run(null, async k => {
     if (k !== l || !canRead(k)) return;
     if (dirty) { log("your list has unsent changes, so the badge's messages weren't loaded: Read from badge loads them", "messages"); return; }
@@ -1668,7 +1668,7 @@ if (navigator.hid) {
   navigator.hid.addEventListener("connect", async e => {
     const d = e.device;
     if (link || d.vendorId !== VID || d.productId !== PID) return;
-    if (lastDev && lastDev.kind !== "usb") return;  // don't hijack a Bluetooth or serial session
+    if (lastDev && lastDev.kind !== "usb" && !(fw.clock && lastDev.kind === "ble")) return;  // don't hijack a Bluetooth or serial session (a flash ended it)
     await sleep(1000);
     if (link) return;
     await attach(new HidLink(d)).catch(err => log("USB: " + err.message, "*"));
@@ -1733,7 +1733,7 @@ const FW_HOME = "https://johsoderi.github.io/badgemagic-firmware/firmware/";
 const FLASH_KB = 448;                   // all of it: the firmware, texts, overlay, clips and clocks. The bootloader is after it
 const BOOT_IDS = [{ vendorId: 0x4348, productId: 0x55e0 }, { vendorId: 0x1a86, productId: 0x55e0 }];
 const FW_BUTTON = "hold the button nearest USB for 2-3 s, until a single pixel is lit";
-const fw = { list: null, asked: false, file: null, board: null, seen: null, busy: "", part: 0, hurt: false, wiped: false, msg: "" };
+const fw = { list: null, asked: false, file: null, board: null, seen: null, busy: "", part: 0, hurt: false, wiped: false, msg: "", clock: false };   // clock: just flashed, and its clock not set yet
 const fwNo = v => +(/4bit-fw v(\d+)/.exec(v || "") || [])[1] || 0;
 
 function fwCheck(b, name) {
@@ -1902,6 +1902,28 @@ async function blFlash(dev, f, stockOk, clean) {
   await blAsk(dev, "restarting", BL.END, [1]).catch(() => {});   // it may be gone before it answers
 }
 
+// After a flash: set the clock, read it back, and say so under the button.
+const FW_CONNECT = " Connect it once more to set its clock: USB HID, at the top of the page.";
+async function fwClock(l) {
+  if (!fw.clock) return;
+  fw.clock = false;
+  let ok = false;
+  for (let i = 0; i < 3 && !ok && link === l; i++) {
+    if (i) await sleep(1000);
+    ok = await run(null, async k => {
+      if (k !== l) return false;
+      await k.ng(timePayload());
+      if (k.kind === "ble") return true;
+      const t = new Date((await k.status()).time.replace(" ", "T"));
+      return Math.abs(t - new Date()) < 5000;
+    }).catch(() => false);
+  }
+  if (!ok && link !== l) { fw.clock = true; return; }   // gone again: the next connection does it
+  if (fw.msg.startsWith("Done")) fw.msg = fw.msg.replace(FW_CONNECT, "") + (ok ? " Its clock is set." : " Its clock couldn't be set: click Set to this device under Settings.");
+  log(ok ? "clock set after the flash" : "the clock couldn't be set after the flash", "badge");
+  fwShow();
+}
+
 async function fwGo() {
   if (fw.busy) return;
   $("howTo").open = false;
@@ -1928,6 +1950,8 @@ async function fwGo() {
     log(`flashing ${f.version}`, "badge");
     await blFlash(dev, f, $("fwGuide").open && $("fwStockOk").checked, clean);
     $("fwClean").checked = $("fwStockOk").checked = $("fwGuide").open = false; $("howTo").open = true;
+    fw.clock = true;
+    setTimeout(() => { if (fw.clock && !link && !fw.busy && fw.msg.startsWith("Done") && !fw.msg.includes(FW_CONNECT)) { fw.msg += FW_CONNECT; fwShow(); } }, 12000);
     fw.seen = f.version; fw.file = null; rebootPending = !!lastDev && lastDev.kind !== "ble";
     if (rebootPending) setTimeout(() => { if (rebootPending && !link) { rebootPending = false; isLost = true; refreshUi(); } }, 40000);
     fw.msg = `Done: ${f.version} is on the badge, every byte checked, and it's restarting.${clean ? " Everything else on it was erased." : ""} If it stays dark, short C3 briefly without holding a button.`;

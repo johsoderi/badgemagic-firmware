@@ -35,7 +35,9 @@ typedef struct {
 	/* These two bytes were a scan frequency nothing used, saved as 2000: so
 	 * only 1 counts, and older settings stay valid. */
 	uint8_t grey_brighter; // 1 = GREY_BRIGHTER, anything else = GREY_BETTER
-	uint8_t unused;
+	/* CFG_STARTUP_SEEN = splash_speedT was set with v68 or later. Before that
+	 * off was the default, and this byte 0 or 7. */
+	uint8_t startup_seen;
 
 	uint8_t splash_bm_bits[SPLASH_MAX_SIZE]; // Up to 48x44 (Width x Height)
 	uint8_t splash_bm_w;
@@ -54,6 +56,7 @@ typedef struct {
 	uint8_t crc;
 } __attribute__((packed)) badge_cfg_t;
 
+#define CFG_STARTUP_SEEN         (0x68)
 #define CHARGING_SCREEN_DEFAULT  (2)    // seconds
 
 /* 15-30 ms, no latency, 4 s timeout: what the fastble builds used */

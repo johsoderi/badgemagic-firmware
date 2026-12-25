@@ -227,7 +227,7 @@ Function/Command code: `0x08`.
 
 Parameters:
 
-- Adjust splash screen speed: `[0x00, speed_ms]`. `speed_ms` (16-bit) is the delay of each frame in milliseconds and must not be lower than 10 ms.
+- The startup animation: `[0x00, speed_ms]`. `speed_ms` (16-bit): 0 = off, 50 = on. For a picture of your own ([flash_splash_screen](#flash_splash_screen)) it's the delay of each frame in milliseconds.
 - Adjust LED brightness: `[0x01, brightness_level]`. `brightness_level` has a value from 0 to 3.
 
 Returns:

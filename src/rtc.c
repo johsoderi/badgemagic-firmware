@@ -1,4 +1,5 @@
-/* The badge's clock.
+/* The badge's clock. What was measured, what went wrong before and how to look
+ * into it: src/CLOCK.md, read that first.
  *
  * The RTC counts the chip's internal 32 kHz RC oscillator (the board has no
  * 32 kHz crystal), which is only as good as its calibration and wanders with
@@ -28,10 +29,12 @@
  *
  * 3. The time off. Switched off, only the RTC runs, on the RC oscillator,
  *    and in shutdown that runs at a different speed than it was calibrated
- *    to (one badge: 14 % slow over an hour). So the badge notes when it
+ *    to (6 % and 14 % slow in two tests). So the badge notes when it
  *    switched off; the next time the clock is set after a start, it compares
  *    how long it really was off with what the RTC counted and keeps that
  *    ratio (rate_ppm); from then on each start corrects the time off by it.
+ *    Before that it goes by the usual ratio after a few minutes off, and
+ *    doesn't trust the time after more.
  *    rtc_time_quality() says how far to trust the result.
  */
 #include "rtc.h"
@@ -131,8 +134,21 @@ static int anchored;
 
 #define RTC_P_MAGIC 0x52	/* 'R' */
 #define LEARN_MIN_OFF (600ULL * 32768)	/* learn only from 10+ min off */
+/* It only slows down in the course of the time off: a badge that measured 94 %
+ * over some minutes gained the whole correction, 1.5 s, in 5 times 5 s off. So
+ * the correction grows from nothing to all of it over the first minute. */
+#define SLOWS_OVER (60LL * 32768)
+/* Until it's learned: the speed measured on a badge with v71 (an older test gave
+ * 86 %), and how far off others may be, in 1/4 of the time off (0.76 to 1.23).
+ * The time is shown while that adds up to a minute at most: off for 4 minutes
+ * or so. */
+#define RATE_USUAL 940000
+#define DOUBT_PART 4
+#define DOUBT_MAX 60
 static struct rtc_persist *pst;	/* main.c's, from rtc_boot() */
 static int quality = RTC_Q_UNKNOWN;
+static unsigned doubt;	/* s, see RATE_USUAL */
+static uint8_t boot_flags, boot_quality;
 /* what the first setting after a start learns from */
 static int lc_valid;
 static uint64_t lc_off, lc_counted, lc_sys;
@@ -257,7 +273,10 @@ void rtc_boot(struct rtc_persist *p)
 	if (p->magic != RTC_P_MAGIC || p->check != pst_check(p)) {
 		p->flags = 0;
 		p->rate_ppm = 0;
+		p->doubt = 0;
 	}
+	boot_flags = p->flags;
+	boot_quality = RTC_Q_UNKNOWN;
 	anchor_to_rtc();
 	uint64_t raw = a_rtc;
 	uint16_t y, mo, d, h, mi, s;
@@ -265,28 +284,40 @@ void rtc_boot(struct rtc_persist *p)
 	uint64_t off = (uint64_t)p->off_hi << 32 | p->off_lo;
 
 	if (y < 2025) {
-		quality = RTC_Q_UNKNOWN;	/* the RTC started over */
+		quality = RTC_Q_UNKNOWN;	/* it started over: rtc_boot_unset() */
+		return;
 	} else if ((p->flags & RTC_P_OFF) && raw >= off) {
 		uint64_t counted = raw - off;
 		lc_off = off;
 		lc_counted = counted;
 		lc_sys = a_sys;
-		lc_valid = 1;
+		lc_valid = (p->flags & RTC_P_SET) != 0;	/* off is right */
 		quality = RTC_Q_GUESS;
-		if ((p->flags & RTC_P_RATE) && p->rate_ppm > 0) {
-			uint64_t t = off + counted * 1000000 / (uint64_t)p->rate_ppm;
-			if (!rtc_load(t / TICKS_DAY, (uint32_t)(t % TICKS_DAY))) {
-				uint32_t irq;
-				SYS_DisableAllIrq(&irq);
-				a_rtc = t;
-				a_sys = systick_now();
-				SYS_RecoverIrq(irq);
-				quality = RTC_Q_ESTIMATE;
-			}
+		int known = (p->flags & RTC_P_RATE) && p->rate_ppm > 0;
+		uint64_t d = p->doubt;
+		if (!known)
+			d += counted / (32768 * DOUBT_PART) + 1;
+		if ((p->flags & RTC_P_GOOD) && d <= DOUBT_MAX) {
+			int64_t rate = known ? p->rate_ppm : RATE_USUAL;
+			int64_t more = (int64_t)counted * (1000000 - rate) / rate;
+			if ((int64_t)counted < SLOWS_OVER)
+				more = more * (int64_t)counted / SLOWS_OVER;
+			uint64_t t = raw + more;
+			doubt = d;
+			/* shown by the crystal, so if the RTC doesn't take it
+			 * now, rtc_discipline() or rtc_poweroff() tries again */
+			rtc_load(t / TICKS_DAY, (uint32_t)(t % TICKS_DAY));
+			uint32_t irq;
+			SYS_DisableAllIrq(&irq);
+			a_rtc = t;
+			a_sys = lc_sys;	/* raw was read then */
+			SYS_RecoverIrq(irq);
+			quality = RTC_Q_ESTIMATE;
 		}
 	} else {
 		quality = RTC_Q_GUESS;	/* e.g. a reset without switching off */
 	}
+	boot_quality = quality;
 	if (p->flags & RTC_P_OFF) {	/* used: a stale one must not count again */
 		p->flags &= ~RTC_P_OFF;
 		pst_seal();
@@ -324,7 +355,10 @@ void rtc_poweroff(void)
 	uint64_t t = now_ticks();
 	pst->off_lo = (uint32_t)t;
 	pst->off_hi = (uint32_t)(t >> 32);
-	pst->flags |= RTC_P_OFF;
+	pst->flags &= ~(RTC_P_GOOD | RTC_P_SET);
+	pst->flags |= RTC_P_OFF | (quality >= RTC_Q_ESTIMATE ? RTC_P_GOOD : 0)
+		| (quality == RTC_Q_SET ? RTC_P_SET : 0);
+	pst->doubt = doubt;
 	pst_seal();
 	persist_save_now();
 }
@@ -360,8 +394,43 @@ int rtc_set_ms(uint16_t y, uint16_t mon, uint16_t d, uint16_t h, uint16_t m,
 		SYS_RecoverIrq(irq);
 		learn(t);
 		quality = RTC_Q_SET;
+		doubt = 0;
 	}
 	return r;
+}
+
+void rtc_boot_report(uint8_t *r)
+{
+	int32_t rate = pst ? pst->rate_ppm : 0;
+	r[0] = boot_quality + 1;
+	r[1] = boot_flags;
+	r[2] = doubt;
+	for (int i = 0; i < 4; i++)
+		r[3 + i] = rate >> 8 * i;
+}
+
+/* The RTC sits in the always-on domain and survives resets and shutdown as long
+ * as the battery holds, so it is only reset when it is unset. Not in rtc_boot():
+ * that runs right after the reset, and a count that isn't there yet must not
+ * cost the time. */
+void rtc_boot_unset(void)
+{
+	uint16_t y, mo, d, h, mi, s;
+	uint32_t was_on = PFIC_GetStatusIRQ(USB_IRQn);
+	PFIC_DisableIRQ(USB_IRQn);	/* it sets the time, too */
+	if (quality == RTC_Q_UNKNOWN && pst) {
+		ticks_to_date(rtc_ticks(), &y, &mo, &d, &h, &mi, &s);
+		if (y >= 2025) {
+			rtc_boot(pst);
+		} else {
+			rtc_set(2020, 1, 1, 0, 0, 0);
+			quality = RTC_Q_UNKNOWN;
+			pst->flags &= ~RTC_P_OFF;	/* saved with the next change */
+			pst_seal();
+		}
+	}
+	if (was_on)
+		PFIC_EnableIRQ(USB_IRQn);
 }
 
 void rtc_calibrate_lsi(void)

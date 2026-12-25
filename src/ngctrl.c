@@ -228,6 +228,7 @@ static uint8_t cfg_battery(uint8_t *val, uint16_t len)
 	int t = chip_temp_dC();
 	uint8_t r[64] = { 'B', 'A', 'T', raw & 0xff, raw >> 8, mv & 0xff, mv >> 8,
 	                  (uint8_t)charging_status(), t & 0xff, (t >> 8) & 0xff, 1 };
+	rtc_boot_report(&r[11]);	/* v71 */
 	ng_reply(r, sizeof(r));
 	return 0;
 }

@@ -21,6 +21,7 @@
 #include "userclip.h"
 #include "usbsend.h"
 #include "playlist.h"
+#include "startup.h"
 
 #include "power.h"
 #include "data.h"
@@ -1500,6 +1501,36 @@ static void disp_charging()
 	grey_active = 0;
 }
 
+/* The first thing shown, if it's on, then the charging screen. A button skips
+ * it. A picture of one's own (flash_splash_screen over USB or Bluetooth)
+ * scrolls by instead. */
+static void startup_animation(void)
+{
+	xbm_t spl = {
+		.bits = &(badge_cfg.splash_bm_bits),
+		.w = badge_cfg.splash_bm_w,
+		.h = badge_cfg.splash_bm_h,
+		.fh = badge_cfg.splash_bm_fh,
+	};
+	if (!badge_cfg.splash_speedT)
+		return;
+	if (spl.w != splash.w || spl.h != splash.h
+	    || memcmp(badge_cfg.splash_bm_bits, splash.bits, ALIGN_1BYTE(splash.w) * splash.h)) {
+		play_splash(&spl, 0, 0, badge_cfg.splash_speedT);
+		return;
+	}
+	int up = 0;
+	uint32_t t0 = uptime_ms();
+	while (startup_frame(uptime_ms() - t0)) {
+		grey_active = 1;
+		if (wait_or_key(10, &up))
+			break;
+	}
+	fb_clear();
+	fb_lock = 0;	/* not in the main loop yet */
+	grey_active = 0;
+}
+
 static void low_batt_off()
 {
 	streaming_enabled = 0;
@@ -1646,7 +1677,7 @@ uint8_t overlay_set(const uint8_t *val, uint16_t len)
 	if (len)
 		overlay_shown = 1;	/* just sent: show it */
 	overlay_changed();
-	tmos_set_event(common_taskid, PERSIST_SAVE);
+	persist_save_later();
 	return 0;
 }
 
@@ -1691,18 +1722,14 @@ void persist_save_now()
 	persist_write();
 }
 
-/* the same, from the task soon (any context) */
+/* the same, from the task soon (any context, also while it boots) */
+static volatile uint8_t save_waits;
 void persist_save_later()
 {
-	tmos_set_event(common_taskid, PERSIST_SAVE);
-}
-
-/* read the page and let the clock correct for the time off; before the
- * demos or anything showing the time start */
-static void persist_load()
-{
-	EEPROM_READ(PERSIST_OFFS, persist.w, sizeof(persist.w));
-	rtc_boot(&persist.p.clock);
+	if (common_taskid == INVALID_TASK_ID)
+		save_waits = 1;		/* main() sets the event */
+	else
+		tmos_set_event(common_taskid, PERSIST_SAVE);
 }
 
 /* The overlay of a badge that never had one, hidden until KEY2 shows it:
@@ -1720,11 +1747,14 @@ static const uint8_t ov_default[] = {
 };
 _Static_assert(sizeof(ov_default) <= OVERLAY_BLOB_MAX, "overlay");
 
-/* Load both, then boot into the remembered mode; ANIMATION if there is
- * none (or it no longer exists: a clip that was removed) */
-static void boot_last_mode(int first_start)
+/* Read the page, let the clock correct for the time off, and take over the
+ * overlay. Before anything is shown: over USB the time or an overlay can come
+ * while the badge still boots, and this would undo it. */
+static void persist_load()
 {
-	struct persist *p = &persist.p;	/* loaded by persist_load() */
+	struct persist *p = &persist.p;
+	EEPROM_READ(PERSIST_OFFS, persist.w, sizeof(persist.w));
+	rtc_boot(&p->clock);
 	if (p->ov_magic == OVERLAY_MAGIC && p->ov_len <= OVERLAY_BLOB_MAX
 	    && p->ov_check == blob_check(p->ov_blob, p->ov_len)
 	    && overlay_blob_check(p->ov_blob, p->ov_len)) {
@@ -1738,6 +1768,13 @@ static void boot_last_mode(int first_start)
 		overlay_blob_len = sizeof(ov_default);
 		overlay_shown = 0;
 	}
+}
+
+/* Boot into the remembered mode; ANIMATION if there is none (or it no longer
+ * exists: a clip that was removed) */
+static void boot_last_mode(int first_start)
+{
+	struct persist *p = &persist.p;	/* loaded by persist_load() */
 	if (p->lm_magic == LAST_MODE_MAGIC
 	    && p->lm_check == last_mode_check(p->lm_kind, p->lm_id)) {
 		last_kind = p->lm_kind;
@@ -1916,20 +1953,15 @@ int main()
 	 * from usb_start() on, and a save_cfg while still on the charging
 	 * screen used to write the zeroed, not-yet-loaded config to EEPROM. */
 	cfg_init();
+	uint32_t usb = usb_irq_hold();	/* it sets the clock, too */
+	persist_load();
+	usb_irq_release(usb);
+	startup_animation();
 	in_charging_screen = 1;
 	disp_charging();
 	in_charging_screen = 0;
-	xbm_t spl = {
-		.bits = &(badge_cfg.splash_bm_bits),
-		.w = badge_cfg.splash_bm_w,
-		.h = badge_cfg.splash_bm_h,
-		.fh = badge_cfg.splash_bm_fh,
-	};
-	/* speedT == 0 disables the intro entirely, so an upload shows up at once. */
-	if (badge_cfg.splash_speedT)
-		play_splash(&spl, 0, 0, badge_cfg.splash_speedT);
 
-	uint32_t usb = usb_irq_hold();
+	usb = usb_irq_hold();
 	int first_start = data_defaults();
 	load_bmlist();
 	usb_irq_release(usb);
@@ -1960,8 +1992,9 @@ int main()
 
 	/* Boot straight into the last display mode (the text slots at first)
 	 * instead of the menu. */
-	persist_load();
 	boot_last_mode(first_start);
+	if (save_waits)
+		persist_save_later();
 	if (streaming_enabled)	/* asked for during the boot */
 		tmos_set_event(common_taskid, STREAM_SYNC);
 	while (1) {

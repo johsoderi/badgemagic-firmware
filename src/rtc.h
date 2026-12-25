@@ -5,21 +5,25 @@
 
 /* What the badge keeps about its clock across power-off (inside main.c's
  * persist page): when it switched off, and how fast the RTC runs while off
- * (it runs on the internal RC oscillator then, measured 14 % slow on one
- * badge). 16 bytes. */
+ * (it runs on the internal RC oscillator then, measured 6 % and 14 %
+ * slow). 16 bytes. */
 struct rtc_persist {
-	uint8_t magic, flags, check, pad;
+	uint8_t magic, flags, check;
+	uint8_t doubt;			/* s the time may have been wrong then */
 	uint32_t off_lo, off_hi;	/* RTC ticks when it switched off */
 	int32_t rate_ppm;		/* ticks counted off per 1e6 real ticks */
 };
 #define RTC_P_OFF  1	/* off_* is valid */
 #define RTC_P_RATE 2	/* rate_ppm is learned */
+#define RTC_P_GOOD 4	/* the time was trusted when it switched off */
+#define RTC_P_SET  8	/* and set since the start before */
 
 /* How much to trust the time */
 enum {
 	RTC_Q_UNKNOWN,	/* never set (the RTC started over at 2020) */
-	RTC_Q_GUESS,	/* was off and the off-speed isn't known yet */
-	RTC_Q_ESTIMATE,	/* was off, corrected with the learned off-speed */
+	RTC_Q_GUESS,	/* was off for long and the off-speed isn't known yet */
+	RTC_Q_ESTIMATE,	/* was off, corrected with the learned off-speed, or
+			 * so shortly that the usual one is good enough */
 	RTC_Q_SET,	/* set since this start: crystal-accurate */
 };
 
@@ -27,6 +31,12 @@ enum {
  * time off and remembers what it needs to learn the off-speed */
 void rtc_boot(struct rtc_persist *p);
 int rtc_time_quality(void);
+/* later in the boot: a clock that seemed unset gets a second look, and a start
+ * at 2020 if it is */
+void rtc_boot_unset(void);
+/* how the last start went, 7 bytes: quality + 1, the RTC_P_ flags it found, doubt,
+ * rate_ppm i32 */
+void rtc_boot_report(uint8_t *r);
 
 /* Set the RTC. Safe from any context, unlike RTC_InitTime(): see rtc.c.
  * Returns 0 when the new time took, -1 if the RTC never accepted it (the
