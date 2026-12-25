@@ -24,7 +24,7 @@
  *  6 tidy    moves the clips together, so the free blocks are in one piece.
  *            Goes on by itself; step 5 tells when it's done
  *  7 read    id u8, off u32, n u8 (up to 56): bytes of its data
- * -8 = tidying, ask again later
+ * -8 = tidying, or still starting up: ask again later
  *
  * Runs in the USB interrupt, except the tidying (its own task). Each flash
  * operation pauses the LEDs (an erase takes a few ms with interrupts off; the
@@ -447,7 +447,8 @@ uint8_t uclip_cmd(uint8_t *val, uint16_t len)
 	const uint8_t *v = val + 1;
 	len--;
 	int8_t st;
-	if (moving && step <= 3) {
+	/* before uclip_init() (the charging screen) every block looks free */
+	if ((moving && step <= 3) || uclip_taskid == INVALID_TASK_ID) {
 		reply(step, -8, NULL, 0);
 		return -8;
 	}

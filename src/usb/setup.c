@@ -96,7 +96,8 @@ void dma_register(uint8_t ep_num, void *buf)
 	*ctrl_regs[ep_num] = UEP_R_RES_ACK | UEP_T_RES_NAK;
 }
 
-static void init(void)
+/* also after it was a host for a while, see host.c */
+void usb_device_on(void)
 {
 	R8_USB_CTRL = 0x00;
 
@@ -132,6 +133,6 @@ void usb_start() {
 
 	cdc_acm_init();
 
-	init();
+	usb_device_on();
 	PFIC_EnableIRQ(USB_IRQn);
 }

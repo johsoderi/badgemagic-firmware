@@ -204,6 +204,8 @@ static void data_ep_handler()
 // or want to see the log over ttyACMx
 void cdc_fill_IN(uint8_t *buf, uint8_t len)
 {
+	if (R8_USB_CTRL & RB_UC_HOST_MODE)	/* its registers are the host's now */
+		return;
 	if (len > tx_ep_desc.wMaxPacketSize)
 		return;
 

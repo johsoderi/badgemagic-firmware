@@ -15,6 +15,11 @@ static uint8_t *const ep_in = ep_buf + 64;
 
 static void (*on_write)(uint8_t *buf, uint16_t len);
 
+uint8_t *hiddev_buf(void)
+{
+	return ep_buf;
+}
+
 static USB_ITF_DESCR if_desc = {
 	.bLength = sizeof(USB_ITF_DESCR),
 	.bDescriptorType = USB_DESCR_TYP_INTERF,

@@ -25,6 +25,9 @@ void set_handshake(uint8_t ep_num, int type, int tog, uint8_t len);
 void ctrl_ack();
 void ctrl_expect_out(void (*cb)(uint8_t *buf, uint8_t len));
 
+void usb_device_on(void);
+uint8_t *hiddev_buf(void);	/* 128 bytes, aligned: free while not a device */
+
 void clear_handshake_sent_flag();
 int handshake_sent();
 

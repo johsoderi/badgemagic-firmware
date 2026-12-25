@@ -49,6 +49,7 @@ you pick from it (`MENU_LEVEL` in `src/main.c`), and follows the brightness.
 | Games | as before |
 | Grayscale | Better: a grey looks the same however many LEDs are lit. Brighter: thin shapes get up to 1.7 times the light, so greys are less even. For everything with greys, and kept |
 | BT Pairing | as before |
+| USB-Send | sends a clip or your own clock to another badge over a USB cable; the other one needs v42 or newer for clips, v49 for clocks (experimental: tested on two emulated badges, not yet on two real ones) |
 | Security | as before |
 | Off | switches the badge off |
 
@@ -126,6 +127,9 @@ anywhere, partly off the screen too: give them once for all texts, or once
 per text. `--outline` draws a dark ring round the pixels, for every text, or
 only the ones numbered (`--outline 2`). `--preview` shows them on the 44x11
 screen without sending.
+
+A badge that never had an overlay comes with `qr.ax/badge` (v59), hidden until
+the bottom button shows it. `--off` removes that one too.
 
 Sending an overlay shows it. The bottom button hides and shows it, and the
 badge remembers which across power-off. It's stored in EEPROM, up to 224

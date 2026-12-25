@@ -19,6 +19,7 @@
 #include "fire.h"
 #include "demos.h"
 #include "userclip.h"
+#include "usbsend.h"
 
 #include "power.h"
 #include "data.h"
@@ -59,6 +60,7 @@ static const char *menu_labels[] = {
 	"Games",
 	"Grayscale",
 	"BT Pairing",
+	"USB-Send",
 	"Security",
 	"Off"
 };
@@ -71,6 +73,7 @@ enum {
 	MENU_IDX_GAMES,
 	MENU_IDX_GREY,
 	MENU_IDX_BLE,
+	MENU_IDX_SEND,
 	MENU_IDX_SECURITY,
 	MENU_IDX_OFF,
 	MENU_ITEMS_COUNT
@@ -96,6 +99,7 @@ enum {
 #define PERSIST_SAVE		(1 << 11)
 #define STREAM_SYNC		(1 << 12)
 #define STREAM_TICK		(1 << 13)
+#define USB_SEND		(1 << 14)
 
 /* Low-battery cutoff: every BATT_CHECK_T the battery is read, and after
  * LOW_BATT_COUNT readings in a row under LOW_BATT_MV the badge shows the
@@ -175,6 +179,7 @@ static void stream_sync();
 static void enter_games_submenu(void);
 static void enter_demos_submenu(void);
 static void enter_clips_submenu(int kind);
+#define LIST_SEND 2	/* not a kind: all clips, then your own clocks, to send */
 static void enter_text_submenu(void);
 static void enter_security_submenu();
 static void enter_grey_submenu(void);
@@ -281,6 +286,15 @@ static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
 		}
 
 		return events ^ ANI_MARQUE;
+	}
+
+	if (events & USB_SEND) {
+		int wait = usbsend_poll();
+		if (wait > 0)
+			tmos_start_task(common_taskid, USB_SEND, wait);
+		else if (!wait)
+			tmos_set_event(common_taskid, USB_SEND);
+		return events ^ USB_SEND;
 	}
 
 	if (events & SCAN_BOOTLD_BTN) {
@@ -615,6 +629,13 @@ static void disp_passkey(uint32_t code)
 	fb_puts(buf, 6, 4, 2);   // 6 x 6 cols, centered on 44 cols, row 2
 }
 
+/* the chosen line: a 3x3 square with a hole, in the middle of the letters' five rows */
+static void menu_mark(int row)
+{
+	for (int c = 0; c < 3; c++)
+		fb[c] |= (c == 1 ? 5 : 7) << (row + 1);
+}
+
 static void disp_menu()
 {
     fb_clear();
@@ -625,14 +646,14 @@ static void disp_menu()
 
     // top item
     if (menu_cursor == item0)
-        fb_putchar_small('>', 0, 0);
+        menu_mark(0);
     fb_puts_small((char *)menu_labels[item0],
                   strlen(menu_labels[item0]), 4, 0);
 
     // bottom item
     if (item1 < MENU_ITEMS_COUNT) {
         if (menu_cursor == item1)
-            fb_putchar_small('>', 0, 6);
+            menu_mark(6);
         fb_puts_small((char *)menu_labels[item1],
                       strlen(menu_labels[item1]), 4, 6);
     }
@@ -703,6 +724,9 @@ static void menu_select(){
         case MENU_IDX_CLOCKS:
             enter_clips_submenu(CLIP_KIND_CLOCK);
             break;
+        case MENU_IDX_SEND:
+            enter_clips_submenu(LIST_SEND);
+            break;
         case MENU_IDX_GAMES:
             enter_games_submenu();
             break;
@@ -731,9 +755,9 @@ static void disp_security_submenu()
 {
     fb_clear();
     if (security_submenu_sel == 0)
-        fb_putchar_small('>', 0, 0);
+        menu_mark(0);
     else
-        fb_putchar_small('>', 0, 6);
+        menu_mark(6);
 
     fb_puts_small("Enable", 6, 4, 0);
     fb_puts_small("Disable", 7, 4, 6);
@@ -787,7 +811,7 @@ static int grey_submenu_sel;
 static void disp_grey_submenu(void)
 {
 	fb_clear();
-	fb_putchar_small('>', 0, grey_submenu_sel == GREY_BETTER ? 0 : 6);
+	menu_mark(grey_submenu_sel == GREY_BETTER ? 0 : 6);
 	fb_puts_small("Better", 6, 4, 0);
 	fb_puts_small("Brighter", 8, 4, 6);
 }
@@ -836,12 +860,12 @@ static void disp_games_submenu(void)
     int item1 = page * 2 + 1;
 
     if (games_submenu_sel == item0)
-        fb_putchar_small('>', 0, 0);
+        menu_mark(0);
     fb_puts_small((char *)labels[item0], strlen(labels[item0]), 4, 0);
 
     if (item1 < GAMES_COUNT) {
         if (games_submenu_sel == item1)
-            fb_putchar_small('>', 0, 6);
+            menu_mark(6);
         fb_puts_small((char *)labels[item1], strlen(labels[item1]), 4, 6);
     }
 }
@@ -917,12 +941,12 @@ static void disp_demos_submenu(void)
     int item1 = item0 + 1;
 
     if (demos_submenu_sel == item0)
-        fb_putchar_small('>', 0, 0);
+        menu_mark(0);
     fb_puts_small((char *)demos_menu[item0].label,
                   strlen(demos_menu[item0].label), 4, 0);
     if (item1 < DEMOS_MENU_COUNT) {
         if (demos_submenu_sel == item1)
-            fb_putchar_small('>', 0, 6);
+            menu_mark(6);
         fb_puts_small((char *)demos_menu[item1].label,
                       strlen(demos_menu[item1].label), 4, 6);
     }
@@ -969,22 +993,79 @@ static void enter_demos_submenu(void)
 /* My Clips and My Clocks: the clip library (userclip.c). It can change under the menu, an
  * upload needs no button press, so each step looks at it afresh. */
 static int clips_submenu_sel = 0;
-static int clips_submenu_kind;	/* CLIP_KIND_* */
+static int clips_submenu_kind;	/* CLIP_KIND_* or LIST_SEND */
+
+static int list_count(void)
+{
+    if (clips_submenu_kind != LIST_SEND)
+        return uclips_count(clips_submenu_kind);
+    return uclips_count(CLIP_KIND_CLIP) + uclips_count(CLIP_KIND_CLOCK) - 1;
+}
+
+static const struct uclip_hdr *list_nth(int i)
+{
+    if (clips_submenu_kind != LIST_SEND)
+        return uclip_nth(clips_submenu_kind, i);
+    int n = uclips_count(CLIP_KIND_CLIP);
+    /* the first clock is the built-in one: every badge has it */
+    return i < n ? uclip_nth(CLIP_KIND_CLIP, i) : uclip_nth(CLIP_KIND_CLOCK, i - n + 1);
+}
+
+/* The screens of USB-Send. Any button leaves them, back to the list. */
+void usbsend_show(const char *top, const char *bottom)
+{
+    fb_clear();
+    fb_puts_small((char *)top, 12, 4, 0);
+    fb_puts_small((char *)bottom, 12, 4, 6);
+}
+
+static void disp_clips_submenu(void);
+
+static void usbsend_leave(void)
+{
+    usbsend_stop();
+    int sel = clips_submenu_sel;
+    enter_clips_submenu(LIST_SEND);
+    clips_submenu_sel = sel;
+    disp_clips_submenu();
+}
+
+/* An upload or a stream over Bluetooth can take the screen meanwhile */
+int usbsend_wanted(void)
+{
+    return mode == MENU && !streaming_enabled;
+}
+
+static void usbsend_enter(int id)
+{
+    btn_onOnePress(KEY1, usbsend_leave);
+    btn_onOnePress(KEY2, usbsend_leave);
+#if HW_KEY_COUNT == 4
+    auxbtn_onOnePress(KEY3, usbsend_leave);
+    auxbtn_onOnePress(KEY4, usbsend_leave);
+#endif
+    btn_onLongPress(KEY1, usbsend_leave);
+    btn_onLongPress(KEY2, usbsend_leave);
+    if (usbsend_start(id))
+        usbsend_leave();
+    else
+        tmos_set_event(common_taskid, USB_SEND);
+}
 
 static void clips_label(int i, int row)
 {
-    const struct uclip_hdr *h = uclip_nth(clips_submenu_kind, i);
+    const struct uclip_hdr *h = list_nth(i);
     if (!h)
         return;
     if (i == clips_submenu_sel)
-        fb_putchar_small('>', 0, row);
+        menu_mark(row);
     fb_puts_small((char *)h->name, sizeof(h->name), 4, row);
 }
 
 static void disp_clips_submenu(void)
 {
     fb_clear();
-    int n = uclips_count(clips_submenu_kind);
+    int n = list_count();
     if (!n) {
         fb_puts_small("No clips", 8, 4, 0);
         fb_puts_small("yet", 3, 4, 6);
@@ -999,7 +1080,7 @@ static void disp_clips_submenu(void)
 
 static void clips_submenu_up(void)
 {
-    int n = uclips_count(clips_submenu_kind);
+    int n = list_count();
     if (n)
         clips_submenu_sel = (clips_submenu_sel + n - 1) % n;
     disp_clips_submenu();
@@ -1007,7 +1088,7 @@ static void clips_submenu_up(void)
 
 static void clips_submenu_nav(void)
 {
-    int n = uclips_count(clips_submenu_kind);
+    int n = list_count();
     if (n)
         clips_submenu_sel = (clips_submenu_sel + 1) % n;
     disp_clips_submenu();
@@ -1015,9 +1096,13 @@ static void clips_submenu_nav(void)
 
 static void clips_submenu_select(void)
 {
-    const struct uclip_hdr *h = uclip_nth(clips_submenu_kind, clips_submenu_sel);
+    const struct uclip_hdr *h = list_nth(clips_submenu_sel);
     if (!h) {			/* none, or it just went */
         disp_clips_submenu();
+        return;
+    }
+    if (clips_submenu_kind == LIST_SEND) {
+        usbsend_enter(h->id);
         return;
     }
     mode = GAME;
@@ -1070,12 +1155,12 @@ static void disp_text_submenu(void)
     int item1 = item0 + 1;
 
     if (text_submenu_sel == item0)
-        fb_putchar_small('>', 0, 0);
+        menu_mark(0);
     fb_puts_small((char *)text_menu[item0].label,
                   strlen(text_menu[item0].label), 4, 0);
     if (item1 < TEXT_MENU_COUNT) {
         if (text_submenu_sel == item1)
-            fb_putchar_small('>', 0, 6);
+            menu_mark(6);
         fb_puts_small((char *)text_menu[item1].label,
                       strlen(text_menu[item1].label), 4, 6);
     }
@@ -1279,6 +1364,7 @@ void reload_bmlist()
 #define LAST_MODE_MAGIC  (0x4C)	/* 'L' */
 #define OVERLAY_MAGIC    (0x52)	/* 'R': v4, each item with its x, y and outline */
 #define OVERLAY_SHOWN    (0x53)	/* 'S' in ov_shown: KEY2 last showed it */
+#define OVERLAY_REMOVED  (0x54)	/* or: an app took it off (v57+), so no ov_default */
 
 struct persist {
 	uint8_t lm_magic, lm_kind, lm_id, lm_check;
@@ -1388,7 +1474,7 @@ void persist_save_now()
 	persist.p.ov_magic = OVERLAY_MAGIC;
 	persist.p.ov_len = len;
 	persist.p.ov_check = blob_check(overlay_blob, len);
-	persist.p.ov_shown = overlay_shown ? OVERLAY_SHOWN : 0;
+	persist.p.ov_shown = !len ? OVERLAY_REMOVED : overlay_shown ? OVERLAY_SHOWN : 0;
 	persist_write();
 }
 
@@ -1406,6 +1492,21 @@ static void persist_load()
 	rtc_boot(&persist.p.clock);
 }
 
+/* The overlay of a badge that never had one, hidden until KEY2 shows it:
+ *   badgetool.py overlay "qr.ax/badge"
+ * The apps know its text: OV_DEFAULT in badgetool.py and the web app. */
+static const uint8_t ov_default[] = {
+	0x08, 0x01, 0x00, 0x00, 0x00, 0x29, 0x05, 0x01, 0x00, 0x00, 0x00, 0x29,
+	0x0e, 0x00, 0x0a, 0x00, 0x1e, 0x00, 0x00, 0x00, 0x0e, 0x00, 0x02, 0x00,
+	0x02, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x04, 0x00, 0x0a, 0x00,
+	0x0e, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x04, 0x00, 0x0a, 0x00, 0x00, 0x00,
+	0x08, 0x00, 0x06, 0x00, 0x01, 0x00, 0x00, 0x00, 0x0f, 0x00, 0x0a, 0x00,
+	0x0e, 0x00, 0x00, 0x00, 0x04, 0x00, 0x0a, 0x00, 0x0e, 0x00, 0x00, 0x00,
+	0x0e, 0x00, 0x0a, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x16, 0x00, 0x16, 0x00,
+	0x1e, 0x00, 0x00, 0x00, 0x0e, 0x00, 0x0e, 0x00, 0x0a, 0x00
+};
+_Static_assert(sizeof(ov_default) <= OVERLAY_BLOB_MAX, "overlay");
+
 /* Load both, then boot into the remembered mode; ANIMATION if there is
  * none (or it no longer exists: a clip that was removed) */
 static void boot_last_mode()
@@ -1416,10 +1517,13 @@ static void boot_last_mode()
 	    && overlay_blob_check(p->ov_blob, p->ov_len)) {
 		overlay_blob_len = p->ov_len;
 		overlay_shown = p->ov_shown == OVERLAY_SHOWN;
-	} else {	/* none, or an older format: start empty */
-		p->ov_magic = 0xFF;
-		p->ov_len = 0;
+	} else if (p->ov_magic == OVERLAY_MAGIC && !p->ov_len
+		   && p->ov_shown == OVERLAY_REMOVED) {
 		overlay_blob_len = 0;
+	} else {	/* none so far, or an older format */
+		memcpy(p->ov_blob, ov_default, sizeof(ov_default));
+		overlay_blob_len = sizeof(ov_default);
+		overlay_shown = 0;
 	}
 	if (p->lm_magic == LAST_MODE_MAGIC
 	    && p->lm_check == last_mode_check(p->lm_kind, p->lm_id)) {

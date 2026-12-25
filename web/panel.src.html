@@ -527,7 +527,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
           <tr><th></th><th>Top button<br><span class="hint">away from USB</span></th><th>Bottom button<br><span class="hint">next to USB</span></th></tr>
           <tr><th colspan="3">In the menu</th></tr>
           <tr><td>Press</td><td>Up</td><td>Down</td></tr>
-          <tr><td>Hold</td><td><b>Open</b> what &gt; points at</td><td>Back to the main menu</td></tr>
+          <tr><td>Hold</td><td><b>Open</b> the line with the square</td><td>Back to the main menu</td></tr>
           <tr><th colspan="3">While something plays</th></tr>
           <tr><td>Press</td><td><b>Menu</b></td><td>Next message; in demos, clips and clocks: overlay on or off, or what the clock does on a press</td></tr>
           <tr><td>Hold</td><td>Brightness, 4 levels</td><td>Switch off</td></tr>
@@ -541,6 +541,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
           <li><b>Demos</b> and <b>Games</b>: fire, starfield, Snake, Pong and more</li>
           <li><b>Grayscale</b>: <b>Better</b> shows the greys truest, <b>Brighter</b> gives thin shapes more light</li>
           <li><b>BT Pairing</b> and <b>Security</b>: connect a phone, and choose if it needs a PIN</li>
+          <li><b>USB-Send</b>: send a clip or clock to another badge, with a USB cable between them (experimental)</li>
           <li><b>Off</b></li>
         </ul>
       </details>
@@ -2680,6 +2681,12 @@ async function ovSend(l, quiet) {
     catch (e) { if (e.name === "TimeoutError") l.noOvRead = true; else log(e.message, "overlay"); }
   if (!quiet) log(`overlay sent (${ov.items.length} text${ov.items.length > 1 ? "s" : ""}): the bottom button shows and hides it`, "overlay");
 }
+// the firmware's own overlay (v57+, ov_default in src/main.c): no texts are kept for it
+const OV_DEFAULT = { every: 8, item: { text: "qr.ax/badge", font: "mini", x: 0, y: 0, outline: false } };
+function ovIsDefault(blob) {
+  const d = OV_DEFAULT.item, b = overlayBlob([{ item: overlayItem(d.text, d.font), ...d }], OV_DEFAULT.every);
+  return b.length === blob.length && b.every((v, i) => v === blob[i]);
+}
 // what the badge has now -> the editor (texts where the kept texts still go with it)
 async function ovFromBadge(l, quiet) {
   let blob;
@@ -2692,7 +2699,8 @@ async function ovFromBadge(l, quiet) {
   }
   if (!blob.length) { if (!quiet) log("the badge has no overlay", "overlay"); return; }
   const got = overlayParse(blob), kept = ovtextsParse(await storeRead(l, MISC_OVTEXTS, "OVT").catch(() => new Uint8Array(0)));
-  const texts = kept && kept.crc === crc32(blob) && kept.items.length === got.items.length ? kept.items : null;
+  const texts = ovIsDefault(blob) ? [OV_DEFAULT.item]
+    : kept && kept.crc === crc32(blob) && kept.items.length === got.items.length ? kept.items : null;
   ov = { every: got.every, items: got.items.map((g, k) => texts && texts[k].text != null && OV_FONTS.includes(texts[k].font)
     ? { text: texts[k].text, font: texts[k].font, x: g.x, y: g.y, outline: g.outline }
     : { pix: g.item, x: g.x, y: g.y, outline: g.outline }) };

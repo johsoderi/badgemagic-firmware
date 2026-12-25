@@ -1880,7 +1880,6 @@ def overlay_preview(item, ox=0, oy=0, outline=False):
 
 def cmd_overlay(a):
     if a.show:
-        import zlib
         b = open_one(a)
         try:
             blob = overlay_read(b)
@@ -1893,7 +1892,7 @@ def cmd_overlay(a):
             print("no overlay stored")
             return
         every, items = overlay_parse(blob)
-        texts = known[1] if known and known[0] == zlib.crc32(blob) and len(known[1]) == len(items) else None
+        texts = overlay_known(blob, known)
         print(f"{len(items)} text{'s' if len(items) > 1 else ''}" +
               (f", taking turns every {every} s" if len(items) > 1 else ""))
         for k, (x, y, outl, item) in enumerate(items):
@@ -3618,6 +3617,19 @@ def ovtexts_parse(blob):
         return crc, out
     except (struct.error, IndexError, UnicodeDecodeError):
         return None
+
+
+# the firmware's own overlay (v57+, ov_default in src/main.c): no texts are kept for it
+OV_DEFAULT = ("qr.ax/badge", "mini", 0, 0, False, 8)     # text, font, x, y, outline, every
+
+
+def overlay_known(blob, kept):
+    """the kept texts if they go with this overlay, else None"""
+    import zlib
+    text, font, x, y, outline, every = OV_DEFAULT
+    if blob == overlay_blob([overlay_item(text, font)], every, [(x, y, outline)]):
+        return [(text, font)]
+    return kept[1] if kept and kept[0] == zlib.crc32(blob) and len(kept[1]) == blob[1] else None
 
 
 def overlay_read(b):
