@@ -3,6 +3,7 @@
 #include "rtc.h"
 #include "userclip.h"
 #include "playlist.h"
+#include "pet.h"
 #include "textstore.h"
 #include "bootloader.h"
 uint8_t overlay_read_cmd(uint8_t *val, uint16_t len);
@@ -448,6 +449,7 @@ uint8_t misc(uint8_t *val, uint16_t len)
 		bootloader_cmd,	/* 18: into the chip's bootloader, for an update */
 		cfg_grey,	/* 19 */
 		playlist_cmd,	/* 20: see playlist.c */
+		pet_cmd,	/* 21: see pet.c */
 	};
 
 	uint8_t fn = val[0];

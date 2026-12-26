@@ -9,6 +9,7 @@
  * It's drawn from ellipses with smooth edges, into 44 x 11 levels in vis_mem.
  * Positions are in 1/16 px (P(1) = one pixel), levels in 1/16 of the LEDs' 0-15. */
 #include "pet.h"
+#include "ngctrl.h"
 #include "demos.h"
 #include "data.h"
 #include "fontmini.h"
@@ -31,7 +32,7 @@
 enum { EGG, BABY, CHILD, ADULT, DEAD };
 enum { BURST, STARVED, EATEN };
 
-static struct {
+static struct pet_state {
 	uint8_t magic, stage;
 	uint8_t seen;		/* the stage last shown: a new one is an event */
 	uint8_t cause;		/* of death */
@@ -63,7 +64,10 @@ _Static_assert(PET_EEPROM + sizeof(pet) <= HIGHSCORE_EEPROM_OFFSET, "last page")
 #define MEAL		25
 #define NTREASURES	6
 
-static uint8_t loaded, dirty;
+static uint8_t loaded, started, dirty;
+static struct pet_state in;	/* a pet from a backup, */
+static volatile uint8_t in_wait;	/* waiting for the task to take it, */
+static uint8_t fresh;		/* and just taken */
 static uint32_t up_ms;		/* uptime, up to where the minutes are counted */
 static uint32_t rng = 1;
 
@@ -75,14 +79,29 @@ static uint32_t rnd(uint32_t n)
 	return rng % n;
 }
 
-static uint8_t pet_check(void)
+static uint8_t pet_check(const struct pet_state *p)
 {
-	const uint8_t *b = (const uint8_t *)&pet;
+	const uint8_t *b = (const uint8_t *)p;
 	uint8_t c = 0x96;
 	for (unsigned i = 0; i < sizeof(pet); i++)
-		if (b + i != &pet.check)
+		if (b + i != &p->check)
 			c = (uint8_t)((c << 1 | c >> 7) ^ b[i]);
 	return c;
+}
+
+static int pet_valid(const struct pet_state *p)
+{
+	return p->magic == MAGIC && p->check == pet_check(p) && p->stage <= DEAD
+		&& p->cause <= EATEN;
+}
+
+/* at boot; without one there's an egg the first time it's on show */
+void pet_load(void)
+{
+	loaded = 1;
+	EEPROM_READ(PET_EEPROM, &pet, sizeof(pet));
+	if (!pet_valid(&pet))
+		memset(&pet, 0, sizeof(pet));
 }
 
 void pet_save(void)
@@ -90,7 +109,7 @@ void pet_save(void)
 	if (!dirty)
 		return;
 	dirty = 0;
-	pet.check = pet_check();
+	pet.check = pet_check(&pet);
 	data_last_page_write(PET_EEPROM, &pet, sizeof(pet));
 }
 
@@ -1118,6 +1137,70 @@ static void grave(int t)
 	}
 }
 
+/* ---------------------------------------------------------------- the backup */
+
+/* ng misc 21, first byte the step, answered with one report
+ *   'P' 'E' 'T' step status(int8) there(0/1) 0 0, then the pet, 32 bytes
+ *  0 read
+ *  1 set    a pet as read. status -1 = it's damaged, -4 = the last one is still
+ *           being taken
+ * In here `last` is how many minutes it still has to live to catch up (it does so
+ * when it's next on show): so a restored pet carries on from the backup, however
+ * long ago that was. */
+uint8_t pet_cmd(uint8_t *val, uint16_t len)
+{
+	if (len < 1)
+		return -2;
+	int8_t st = 0;
+	struct pet_state p;
+	memset(&p, 0, sizeof(p));
+	if (!loaded) {
+		st = -8;		/* still starting up */
+	} else if (in_wait) {
+		st = -4;
+	} else if (val[0] == 1) {
+		if (len < 1 + sizeof(p)) {
+			st = -2;
+		} else {
+			memcpy(&p, val + 1, sizeof(p));
+			if (!pet_valid(&p) || p.seen > DEAD || p.dirt > 4 || p.fun > 100
+			    || p.energy > 100 || p.last >= 60 * 1440) {
+				st = -1;
+			} else {
+				in = p;
+				in_wait = 1;
+				pet_take_later();
+			}
+		}
+	} else if (val[0]) {
+		st = -1;
+	} else {
+		p = pet;
+		uint32_t now = clock_min(), to = p.last + p.extra;
+		p.last = now && p.last && now > to && now - p.last < 60 * 1440 ? now - to : 0;
+		p.extra = 0;
+		p.check = pet_check(&p);
+	}
+	uint8_t r[64] = { 'P', 'E', 'T', val[0], (uint8_t)st, p.magic == MAGIC };
+	if (r[5])
+		memcpy(r + 8, &p, sizeof(p));
+	ng_send_reply(r, sizeof(r));
+	return st;
+}
+
+void pet_take(void)
+{
+	if (!in_wait)
+		return;
+	uint32_t now = clock_min();
+	pet = in;
+	pet.last = now ? now - in.last : 0;
+	up_ms = uptime_ms();
+	fresh = dirty = 1;
+	in_wait = 0;
+	pet_save();
+}
+
 /* ----------------------------------------------------------- what demos.c calls */
 
 void pet_init(void)
@@ -1125,20 +1208,25 @@ void pet_init(void)
 	rng ^= uptime_ms() * 2654435761u ^ clock_min() << 7;
 	if (!rng)
 		rng = 1;
-	if (!loaded) {
-		loaded = 1;
+	if (!loaded)
+		pet_load();
+	if (!started) {
+		started = 1;
 		up_ms = uptime_ms();
-		EEPROM_READ(PET_EEPROM, &pet, sizeof(pet));
-		if (pet.magic != MAGIC || pet.check != pet_check() || pet.stage > DEAD
-		    || pet.cause > EATEN)
-			new_egg();
 	}
+	if (pet.magic != MAGIC)
+		new_egg();
+	fresh = 0;
 	s->x = s->to = 22;
 	go(HOME);
 }
 
 void pet_frame(void)
 {
+	if (fresh) {		/* another pet: whatever the last one was doing is over */
+		fresh = 0;
+		go(HOME);
+	}
 	int t = uptime_ms() - s->t0;
 	uint32_t now = clock_min();
 	catch_up(now);
@@ -1189,6 +1277,8 @@ void pet_frame(void)
 static int other_press(void)
 {
 	uint32_t now = uptime_ms();
+	if (fresh)
+		return 1;
 	if (s->scene == GRAVE) {
 		if (now - s->t0 > 2500) {	/* long enough to read it */
 			new_egg();

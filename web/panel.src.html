@@ -621,7 +621,8 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
           <label class="chk"><input type="checkbox" data-part="clips" checked> <span>clips, clocks and playlist</span></label>
           <label class="chk"><input type="checkbox" data-part="messages" checked> <span>messages</span></label>
           <label class="chk"><input type="checkbox" data-part="overlay" checked> <span>overlay</span></label>
-          <label class="chk"><input type="checkbox" data-part="settings" checked> <span>settings</span></label></div>
+          <label class="chk"><input type="checkbox" data-part="settings" checked> <span>settings</span></label>
+          <label class="chk"><input type="checkbox" data-part="pet" checked> <span id="bakPetName">Pet Blob</span></label></div>
         <p id="bakWarn"></p>
         <div class="row"><button id="btnBakGo" class="primary">Restore</button><button id="btnBakNo">Cancel</button></div>
       </div>
@@ -658,7 +659,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
 const COLS = 44, ROWS = 11;
 const VID = 0x0416, PID = 0x5020;
 const CMD_POWER = 1, CMD_STREAM_SET = 2, CMD_STREAM_BM = 3, CMD_BLE = 4, CMD_SAVE = 6, CMD_MISC = 8;
-const MISC_SPLASH = 0, MISC_BRIGHTNESS = 1, MISC_TIME = 2, MISC_BATTERY = 3, MISC_STATUS = 4, MISC_GREY = 19, GREY_FW = 53, MISC_PLAYLIST = 20, PL_FW = 67, PL_MAX = 50;
+const MISC_SPLASH = 0, MISC_BRIGHTNESS = 1, MISC_TIME = 2, MISC_BATTERY = 3, MISC_STATUS = 4, MISC_GREY = 19, GREY_FW = 53, MISC_PLAYLIST = 20, PL_FW = 67, PL_MAX = 50, MISC_PET = 21, PET_FW = 80;
 const MISC_CHARGING = 5;  // firmware 1.3.0: charging screen seconds, 0 = off, 255 = until a button
 const MISC_SLOT = 9;  // firmware 1.5.0: show slot N now / which slots are filled
 // firmware 1.7.0: Bluetooth link settings, in Bluetooth units (intervals 1.25 ms,
@@ -1133,7 +1134,7 @@ const NG_NAMES = { 1: p => ["power off", "power ?", "reboot"][p[1]] || "power", 
   8: p => ["splash", "brightness", "set time", "battery?", "status?", "charging scr",
            "security", p.length > 2 ? "set pin" : "pin?", "forget bonds",
            p.length > 2 ? "show slot " + (p[2] + 1) : "slots?",
-           p.length > 2 ? "set link" : "link?"][p[1]] || (p[1] === MISC_GREY ? "grayscale" : p[1] === MISC_PLAYLIST ? "playlist" : "misc") };
+           p.length > 2 ? "set link" : "link?"][p[1]] || (p[1] === MISC_GREY ? "grayscale" : p[1] === MISC_PLAYLIST ? "playlist" : p[1] === MISC_PET ? "pet" : "misc") };
 const ngName = p => (NG_NAMES[p[0]] || (() => "cmd " + p[0]))(p);
 
 const traffic = {
@@ -1493,7 +1494,7 @@ let lastDev = null;            // {kind, dev} of the badge to reconnect to
 const lv = { on: false, starting: false, src: null };   // the Live tab: see there
 let pl = null;   // the badge's playlist: see there
 const bak = { file: null, name: "", busy: "", part: 0, msg: "" };   // backup and restore: see there
-const BAK_FORMAT = "4bit-fw badge backup", BAK_FW = 44, BAK_HINT = "Clips, clocks, playlist, messages, overlay and settings, in one file. The Bluetooth PIN is in it too, so keep the file to yourself. "
+const BAK_FORMAT = "4bit-fw badge backup", BAK_FW = 44, BAK_HINT = "Clips, clocks, playlist, messages, overlay, settings and Pet Blob, in one file. The Bluetooth PIN is in it too, so keep the file to yourself. "
   + "The highscore and paired devices aren't.";
 let isLost = false, reconnecting = false, attaching = false, inFlight = 0, misses = 0;
 
@@ -5163,11 +5164,30 @@ async function bakPlaylistSet(l, want) {
   const p = await plStep(l, 1, plBytes(want.seconds, ids));
   if (p.secs !== want.seconds || p.ids.join() !== ids.join()) throw new Error("the playlist on the badge isn't as in the backup: try again");
 }
+// Pet Blob, 32 bytes as the badge has it (struct pet_state in src/pet.c); null: there isn't one
+function petWhole(d) {
+  if (d.length !== 32 || d[0] !== 0x47) return false;
+  let c = 0x96; d.forEach((v, i) => { if (i !== 23) c = ((c << 1 | c >> 7) & 0xff) ^ v; });
+  return c === d[23];
+}
+async function petStep(l, k, payload = []) {
+  const r = await l.query([CMD_MISC, MISC_PET, k, ...payload], "PET"), st = (r[4] << 24) >> 24;
+  if (r[3] !== k) throw new Error("the badge answered out of step");
+  if (st) throw new Error(`the badge refused the pet (${st})`);
+  return r[5] ? r.slice(8, 40) : null;
+}
+const bakPet = l => fwNo(status.firmware) >= PET_FW ? petStep(l, 0) : null;
+async function bakPetSet(l, want) {
+  const at = (d, o) => (d[o] | d[o + 1] << 8 | d[o + 2] << 16 | d[o + 3] << 24) >>> 0, age = at(want, 24);
+  await petStep(l, 1, want); await sleep(1000);
+  const got = await petStep(l, 0), now = got && at(got, 24);   // on show it has gone on living meanwhile
+  if (!got || (got[21] & want[21]) !== want[21] || got[1] < want[1] || want[1] && !(now >= age && now <= age + at(want, 28) + 3)) throw new Error("the pet on the badge isn't as in the backup: try again");
+}
 async function bakRead(l, progress) {
   const st = await l.status(), k = st.link;
   progress("Reading the messages and overlay…", 0);
   const messages = await bakMessages(l), texts = await storeRead(l, MISC_TEXTS, "TXT"), overlay = await overlayRead(l), ovTexts = await storeRead(l, MISC_OVTEXTS, "OVT");
-  const { all } = await bakClips(l), total = all.reduce((n, c) => n + c.len, 0), clips = [];
+  const pet = await bakPet(l), { all } = await bakClips(l), total = all.reduce((n, c) => n + c.len, 0), clips = [];
   let done = 0;
   for (const c of all) {
     const data = await clipRead(l, c.id, 0, c.len, a => progress(`Reading "${c.name}"…`, (done + a) / total));
@@ -5179,7 +5199,7 @@ async function bakRead(l, progress) {
     settings: { brightness: st.brightness, grayscale: st.grey, splash_ms: st.splashMs, charging_screen_s: st.chargingScreenS, ble_always_on: st.bleAlwaysOn, ble_name: st.bleName,
       ble_security: st.bleSecurity, pin: st.pin ?? null,
       link: k ? { conn_min: k.connMin, conn_max: k.connMax, latency: k.latency, timeout: k.timeout, adv_min: k.advMin, adv_max: k.advMax, tx_dbm: k.txDbm } : null },
-    messages: messages && toB64(messages), texts: toB64(texts), overlay: toB64(overlay), overlay_texts: toB64(ovTexts), clips, playlist: await bakPlaylist(l) };
+    messages: messages && toB64(messages), texts: toB64(texts), overlay: toB64(overlay), overlay_texts: toB64(ovTexts), clips, playlist: await bakPlaylist(l), pet: pet && toB64(pet) };
 }
 // the file's text -> what's in it, with bytes for base64, or throws what's wrong with it
 function bakParse(text) {
@@ -5189,7 +5209,8 @@ function bakParse(text) {
   if (j.version !== 1) throw new Error("it's made by a newer version of this page: reload the page and try again");
   const bytes = (v, what) => { try { return fromB64(v || ""); } catch { throw new Error(`its ${what} are damaged`); } };
   const b = { made: j.made, firmware: String(j.firmware || ""), messages: j.messages ? bytes(j.messages, "messages") : null, texts: bytes(j.texts, "texts"),
-    overlay: bytes(j.overlay, "overlay texts"), ovTexts: bytes(j.overlay_texts, "overlay texts"), settings: j.settings || {}, playlist: j.playlist || null, clips: [] };
+    overlay: bytes(j.overlay, "overlay texts"), ovTexts: bytes(j.overlay_texts, "overlay texts"), settings: j.settings || {}, playlist: j.playlist || null, pet: j.pet ? bytes(j.pet, "pet") : null, clips: [] };
+  if (b.pet && !petWhole(b.pet)) throw new Error("its pet is damaged");
   if (b.playlist && !(b.playlist.seconds >= 3 && b.playlist.seconds <= 3600 && Array.isArray(b.playlist.items) && b.playlist.items.length <= PL_MAX)) throw new Error("its playlist is damaged");
   if (b.messages) {
     const m = b.messages; let n = 0;
@@ -5272,6 +5293,7 @@ async function bakWrite(l, b, parts, progress) {
     if (!sameBytes(await overlayRead(l), b.overlay)) throw new Error("the overlay on the badge isn't as in the backup: try again");
     if (b.ovTexts.length) await storeWrite(l, b.ovTexts, MISC_OVTEXTS, "OVT"); else await textsStep(l, 5, [], MISC_OVTEXTS, "OVT");
   }
+  if (parts.has("pet") && b.pet && fwNo(status.firmware) >= PET_FW) { progress("Putting the pet back…", 1); await bakPetSet(l, b.pet); }
   if (!parts.has("settings")) return false;
   progress("Setting the settings…", 1);
   return bakSettings(l, b.settings);
@@ -5289,9 +5311,10 @@ function bakShow() {
   $("bakBox").hidden = !b;
   $("bakHint").textContent = bak.busy || [bak.msg, why, bak.msg || why && b ? "" : BAK_HINT].filter(Boolean).join(" ");
   if (!b) return;
-  const when = new Date(b.made);
+  const when = new Date(b.made), petWhy = !b.pet ? "none in this backup" : link && custom && fwNo(status.firmware) < PET_FW ? `needs firmware v${PET_FW}` : "";
   $("bakWhat").textContent = `${bak.name}${isNaN(when) ? "" : ", saved " + when.toLocaleString()}: ${some(n(KIND_CLIP), "clip")} and ${some(n(KIND_CLOCK), "clock")}, ${(b.clips.reduce((s, c) => s + clipBlocks(c.len), 0)) * 4} KB.`;
-  document.querySelectorAll("#bakParts input").forEach(c => { c.disabled = !!bak.busy || c.dataset.part === "messages" && !b.messages; });
+  document.querySelectorAll("#bakParts input").forEach(c => { c.disabled = !!bak.busy || c.dataset.part === "messages" && !b.messages || c.dataset.part === "pet" && !!petWhy; });
+  $("bakPetName").textContent = petWhy ? `Pet Blob (${petWhy})` : "Pet Blob";
   const parts = bakParts(), notes = [], q = list => list.map(c => `"${c.name}"`).join(", ");
   if (parts.has("clips") && lib && lib.space) {
     const gone = [...lib.clips, ...lib.clocks].filter(c => c.id && !b.clips.some(o => o.kind === c.kind && o.name === c.name));
@@ -5299,6 +5322,7 @@ function bakShow() {
   }
   const what = [parts.has("clips") && "clips", parts.has("clips") && "clocks", parts.has("clips") && b.playlist && fwNo(status.firmware) >= PL_FW && "playlist", parts.has("messages") && "messages", parts.has("overlay") && "overlay", parts.has("settings") && "settings"].filter(Boolean);
   if (what.length) notes.unshift(`Replaces the ${what.join(", ").replace(/, ([^,]*)$/, " and $1")} on the badge.`);
+  if (parts.has("pet")) notes.push("The pet from the backup takes the place of the one on the badge, and goes on from where it was then.");
   if (parts.has("settings") && link && custom) {
     const s = b.settings;
     if (!onUsb(link)) notes.push("The PIN and whether it's required stay as they are: that needs USB.");

@@ -809,6 +809,11 @@ void playlist_save_later(void)
 	tmos_set_event(common_taskid, PLAYLIST_REQ);
 }
 
+void pet_take_later(void)
+{
+	tmos_set_event(common_taskid, PLAYLIST_REQ);
+}
+
 int playlist_play_request(void)
 {
 	if ((mode == GAME && !demos_shows) || mode == POWER_OFF || streaming_enabled)
@@ -820,6 +825,7 @@ int playlist_play_request(void)
 
 static void playlist_requests(void)
 {
+	pet_take();
 	if (playlist_save_req) {
 		playlist_save_req = 0;
 		playlist_save();
@@ -1990,6 +1996,7 @@ int main()
 	flappy_init();
 	pong_init();
 	demos_init();
+	pet_load();
 	playlist_load();	/* before uclip_init(): from then on clips can be removed */
 	uclip_init();
 	stop_all_animation();

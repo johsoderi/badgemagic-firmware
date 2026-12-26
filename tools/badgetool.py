@@ -32,7 +32,7 @@ Run without arguments for an interactive menu, or use a command:
   python badgetool.py image pic.png [--invert]  static image into slot 1 (dark = lit)
   python badgetool.py stream white|off|pic.png  live picture (custom firmware)
   python badgetool.py backup [FILE]             everything on the badge in one file (v44, best over USB)
-  python badgetool.py restore FILE              put it back; --only clips messages overlay settings
+  python badgetool.py restore FILE              put it back; --only clips messages overlay settings pet
   python badgetool.py playlist [NAME ...]       show / set the clips and clocks that take turns (v67); --every --all --start
   python badgetool.py reset | off               reboot / power off (custom firmware)
   python badgetool.py flash pb6|normal|X.bin    flash the custom firmware (ISP mode)
@@ -99,6 +99,7 @@ MISC_LINK = 10  # firmware 1.7.0: Bluetooth link settings
 MISC_BOOTLOADER = 18  # v46: restart into the bootloader, USB only
 MISC_GREY = 19  # v53: better or brighter greys
 MISC_PLAYLIST = 20  # v67: clips and clocks that take turns
+MISC_PET = 21       # v80: Pet Blob, for backups
 MISC_OVERLAY = 12  # demos firmware: text/clock drawn over the demos and clips
 # Bluetooth units: intervals 1.25 ms, timeout 10 ms, advertising 0.625 ms
 LINK_FIELDS = ("conn_min", "conn_max", "latency", "timeout", "adv_min", "adv_max", "tx_dbm")
@@ -3490,7 +3491,8 @@ def cmd_bootloader(a):
 # Everything the user put on the badge, in one JSON file: the bytes as the badge
 # has them, base64. The web app writes and reads the same (bakRead, bakParse).
 BACKUP_FORMAT = "4bit-fw badge backup"
-BACKUP_PARTS = ("clips", "messages", "overlay", "settings")
+BACKUP_PARTS = ("clips", "messages", "overlay", "settings", "pet")
+PET_FW, PET_LEN = 80, 32
 # setting: its name in status(), and the command that sets it
 BACKUP_SET = {
     "brightness": ("brightness", lambda v: bytes([CMD_MISC, MISC_BRIGHTNESS, v])),
@@ -3542,6 +3544,46 @@ def backup_playlist_set(b, want):
         playlist_set(b, want["seconds"], ids)
 
 
+def pet_whole(d):
+    """a pet as the badge has it (struct pet_state in src/pet.c)"""
+    if len(d) != PET_LEN or d[0] != 0x47:
+        return False
+    c = 0x96
+    for i, v in enumerate(d):
+        if i != 23:
+            c = (c << 1 & 0xFF | c >> 7) ^ v
+    return c == d[23]
+
+
+def pet_age(d):
+    """-> (minutes old, minutes it still has to catch up)"""
+    return struct.unpack("<II", d[24:32])
+
+
+def _pet(b, step, payload=b""):
+    r = b.ng_query(bytes([CMD_MISC, MISC_PET, step]) + payload, b"PET")
+    if r[3] != step:
+        raise RuntimeError("the badge answered out of step")
+    st = struct.unpack("b", r[4:5])[0]
+    if st:
+        raise RuntimeError(f"the badge refused the pet ({st})")
+    return r[8:8 + PET_LEN] if r[5] else None
+
+
+def backup_pet(b):
+    """None: there isn't one, or older firmware"""
+    return _pet(b, 0) if fw_no(b.status()["firmware"]) >= PET_FW else None
+
+
+def backup_pet_set(b, want):
+    _pet(b, 1, want)
+    time.sleep(1.0)
+    got = _pet(b, 0)            # on show it has gone on living meanwhile
+    (age, behind), (now, _) = pet_age(want), pet_age(got or bytes(PET_LEN))
+    if not got or got[21] & want[21] != want[21] or got[1] < want[1] or want[1] and not age <= now <= age + behind + 3:
+        raise RuntimeError("the pet on the badge isn't as in the backup, try again")
+
+
 def backup_settings(b):
     st = b.status()
     out = {k: st[f] for k, (f, _) in BACKUP_SET.items()}
@@ -3562,12 +3604,13 @@ def backup_read(b):
             sys.exit(f"backup: '{c['name']}' didn't come across right, try again")
         clips.append({"name": c["name"], "type": CLIP_TYPES[c["kind"]],
                       **{k: c[k] for k in ("rot", "frames", "ms", "extra", "src", "crc")}, "data": enc(data)})
-    m = messages_raw(b)
+    m, pet = messages_raw(b), backup_pet(b)
     return {"format": BACKUP_FORMAT, "version": 1,
             "made": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
             "firmware": b.status()["firmware"], "settings": backup_settings(b),
             "messages": enc(m) if m else None, "texts": enc(store_read(b)), "overlay": enc(overlay_read(b)),
-            "overlay_texts": enc(store_read(b, MISC_OVTEXTS, b"OVT")), "clips": clips, "playlist": backup_playlist(b)}
+            "overlay_texts": enc(store_read(b, MISC_OVTEXTS, b"OVT")), "clips": clips, "playlist": backup_playlist(b),
+            "pet": enc(pet) if pet else None}
 
 
 def backup_parse(text):
@@ -3590,7 +3633,10 @@ def backup_parse(text):
             raise ValueError(f"its {what} are damaged") from None
     out = {"settings": j.get("settings") or {}, "messages": dec(j.get("messages"), "messages") or None,
            "texts": dec(j.get("texts"), "texts"), "overlay": dec(j.get("overlay"), "overlay texts"),
-           "overlay_texts": dec(j.get("overlay_texts"), "overlay texts"), "clips": []}
+           "overlay_texts": dec(j.get("overlay_texts"), "overlay texts"), "clips": [],
+           "pet": dec(j.get("pet"), "pet") or None}
+    if out["pet"] and not pet_whole(out["pet"]):
+        raise ValueError("its pet is damaged")
     m = out["messages"]
     if m and (len(m) < 64 or m[:4] != b"wang" or len(m) > 0x7C00 or len(m) != 64 + sum(struct.unpack(">8H", m[16:32])) * 11):
         raise ValueError("its messages are damaged")
@@ -3673,7 +3719,7 @@ def cmd_backup(a):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(d, f, indent=1, ensure_ascii=False)
     n = sum(c["type"] == "clock" for c in d["clips"])
-    print(f"{len(d['clips']) - n} clips, {n} clocks, messages, overlay and settings -> {path}")
+    print(f"{len(d['clips']) - n} clips, {n} clocks, messages, overlay{', settings and Pet Blob' if d['pet'] else ' and settings'} -> {path}")
     print("the Bluetooth PIN is in it, so keep it to yourself" if d["settings"]["pin"] is not None
           else "without the PIN: that can only be read over USB")
 
@@ -3687,6 +3733,20 @@ def cmd_restore(a):
     parts = a.only or BACKUP_PARTS
     b = open_one(a)
     backup_need(b)
+    pet = d["pet"] if "pet" in parts else None
+    if a.only and "pet" in parts and not pet:
+        sys.exit("restore: there's no pet in the backup")
+    if pet and fw_no(b.status()["firmware"]) < PET_FW:
+        if a.only:
+            sys.exit(f"restore: the pet needs firmware v{PET_FW} or later")
+        print(f"Pet Blob is left out: that needs firmware v{PET_FW} or later")
+        pet = None
+    if pet and not a.yes:
+        now = backup_pet(b)
+        if now and now[:23] + now[24:28] != pet[:23] + pet[24:28]:
+            print("the pet on the badge is replaced by the one in the backup")
+            if input("go on? [y/N] ").strip().lower() not in ("y", "yes"):
+                sys.exit("nothing was changed")
     if "clips" in parts:
         space, (keep, drop, add) = clip_space(b), backup_plan(backup_clips(b), d["clips"])
         need = sum(clip_blocks(c["len"]) for c in keep + add)
@@ -3738,6 +3798,9 @@ def cmd_restore(a):
         else:
             _texts(b, 5, b"", MISC_OVTEXTS, b"OVT")
         print("overlay: as in the backup")
+    if pet:
+        backup_pet_set(b, pet)
+        print("Pet Blob: as in the backup, and it goes on from there")
     if "settings" in parts:
         restart = backup_set(b, d["settings"])
         print("settings: as in the backup" + (" (but the PIN: that needs USB)" if isinstance(b, BleBadge) else ""))
@@ -4856,12 +4919,12 @@ def main():
                        "web app sent it, otherwise the pixels (firmware v38+)")
     s.add_argument("--toml", metavar="FILE", help="also write them as a config.toml for 'upload'")
     s.set_defaults(f=cmd_read)
-    s = sub.add_parser("backup", help="clips, clocks, playlist, messages, overlay and settings in one file (firmware v44+)")
+    s = sub.add_parser("backup", help="clips, clocks, playlist, messages, overlay, settings and Pet Blob in one file (firmware v44+)")
     s.add_argument("file", nargs="?", help="default: badge-backup-DATE.json"); s.set_defaults(f=cmd_backup)
     s = sub.add_parser("restore", help="put a backup back on the badge")
     s.add_argument("file")
     s.add_argument("--only", nargs="+", choices=BACKUP_PARTS, help="just these parts")
-    s.add_argument("-y", "--yes", action="store_true", help="don't ask before removing clips that aren't in the backup")
+    s.add_argument("-y", "--yes", action="store_true", help="don't ask before removing clips that aren't in the backup, or replacing the pet")
     s.set_defaults(f=cmd_restore)
     s = sub.add_parser("upload"); s.add_argument("file")
     s.add_argument("--font", choices=FONTS, default="thin"); s.set_defaults(f=cmd_upload)
