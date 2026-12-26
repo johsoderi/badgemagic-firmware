@@ -32,7 +32,7 @@ void cfg_desc_append(void *desc)
 
 	uint8_t *tmp = realloc(cfg_desc, newlen);
 	if (!tmp) {
-		printf("cfg_desc_append: out of memory\n");
+		PRINT("cfg_desc_append: out of memory\n");
 		return;
 	}
 	cfg_desc = tmp;

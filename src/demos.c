@@ -17,6 +17,7 @@
 #include "script.h"
 #include "userclip.h"
 #include "playlist.h"
+#include "pet.h"
 #if HW_KEY_COUNT == 4
 #include "auxbtn.h"
 #endif
@@ -24,7 +25,6 @@
 #include "CH58x_common.h"
 #include <string.h>
 
-extern volatile int grey_active;
 extern void return_to_menu(void);
 
 #define W		LED_COLS
@@ -53,6 +53,7 @@ static inline uint32_t rnd(void)
 
 /* -127..127, a full turn is 256 */
 static inline int isin(int a) { return sin8[a & 255]; }
+int vis_sin(int a) { return isin(a); }
 static inline int icos(int a) { return sin8[(a + 64) & 255]; }
 
 static inline int clamp255(int v) { return v < 0 ? 0 : (v > 255 ? 255 : v); }
@@ -1339,6 +1340,7 @@ static const struct demo demos[DEMO_COUNT] = {
 	[DEMO_MATRIX] = { matrix_init, matrix_frame, 40 },
 	[DEMO_LAVA]   = { lava_init,   lava_frame,   40 },
 	[DEMO_VIDEO]  = { video_init,  video_frame,  40, 1 },	/* ms: the clip's */
+	[DEMO_PET]        = { pet_init,     pet_frame,      50, 1 },
 };
 
 static int cur;
@@ -1397,6 +1399,8 @@ void demos_stop(void)
 
 static void demos_exit(void)
 {
+	if (cur == DEMO_PET)
+		pet_save();
 	demos_stop();
 	return_to_menu();
 }
@@ -1531,7 +1535,7 @@ static void overlay_place(void)
 	/* not over the text styles: KEY2 goes to the next message there, so
 	 * nothing could hide it */
 	overlay_on = overlay_shown && overlay_blob_len && overlay_w
-		     && !is_text_style(cur) && !key2_taken();
+		     && !is_text_style(cur) && cur != DEMO_PET && !key2_taken();
 }
 
 static void draw_time(int x, int y, int hh, int mm, int ss)
@@ -1670,7 +1674,7 @@ void demos_start(int which)
 		remember_mode(MODE_KIND_CLIP, vid_id);
 	else
 		remember_mode(MODE_KIND_DEMO, cur);
-	demos_shows = cur != DEMO_VIDEO ? is_text_style(cur) ? SHOWS_TEXT : SHOWS_DEMO
+	demos_shows = cur == DEMO_PET ? SHOWS_GAME : cur != DEMO_VIDEO ? is_text_style(cur) ? SHOWS_TEXT : SHOWS_DEMO
 		: uclip_kind(uclip_by_id(vid_id)) == CLIP_KIND_CLOCK ? SHOWS_CLOCK : SHOWS_CLIP;
 
 	uint16_t yr, mo, dy, hr, mn, sc;
@@ -1696,6 +1700,11 @@ void demos_start(int which)
 		: playlist_on ? playlist_skip : overlay_toggle);
 	btn_onLongPress(KEY1, cycle_brightness);
 	btn_onLongPress(KEY2, combo_off);
+	if (cur == DEMO_PET) {	/* both short presses are its own */
+		btn_onOnePress(KEY1, pet_pick);
+		btn_onOnePress(KEY2, pet_do);
+		btn_onLongPress(KEY1, demos_exit);
+	}
 #if HW_KEY_COUNT == 4
 	auxbtn_onOnePress(KEY3, demos_exit);
 	auxbtn_onOnePress(KEY4, demos_exit);

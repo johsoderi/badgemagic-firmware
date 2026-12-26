@@ -19,6 +19,7 @@ enum demo_id {
 	DEMO_MATRIX,
 	DEMO_LAVA,
 	DEMO_VIDEO,	/* the clip chosen with demos_start_clip() */
+	DEMO_PET,	/* pet.c; in the menu it's a game */
 	DEMO_COUNT
 };
 
@@ -28,6 +29,8 @@ enum demo_id {
 #include <stdint.h>
 #define VIS_MEM_SIZE	1240	/* text styles: acc + cov + state */
 extern uint32_t vis_mem[VIS_MEM_SIZE / 4];
+int vis_sin(int a);	/* -127..127, a full turn is 256 */
+extern volatile int grey_active;	/* the LEDs show fb_grey */
 
 /* write one column of grey levels (0..15, top row first) straight into the
  * LED driver's bit planes; whole columns at a time, so a refresh can at most

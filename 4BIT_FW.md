@@ -53,7 +53,7 @@ you pick from it (`MENU_LEVEL` in `src/main.c`), and follows the brightness.
 | My Clocks | clocks with a character in front: the built-in Cheezy, then yours |
 | Playlist | clips and clocks taking turns by themselves, see [below](#playlist) |
 | Demos | Mandel, Fire, Starfield, Lissajous, Life, Matrix, Lava Lamp, see [below](#demos) |
-| Games | Snake, Flappy, Pong |
+| Games | [Pet Blob](#pet-blob), Snake, Flappy, Pong |
 | Grayscale | Better: a grey looks the same however many LEDs are lit. Brighter: thin shapes get up to 1.7 times the light, so greys are less even. For everything with greys, and kept |
 | BT Pairing | makes the badge visible over Bluetooth. With Security on it shows the PIN, and holding the top button lets the next device in without it |
 | USB-Send | sends a clip or your own clock to another badge over a USB cable; the other one needs this firmware too (experimental: tested on two emulated badges, not yet on two real ones) |
@@ -93,6 +93,37 @@ The toolkit's Clock Mode, with its stopwatch, is left out.
 | Life<br>![Life](pictures/demo-life.gif) | Matrix<br>![Matrix](pictures/demo-matrix.gif) |
 | Lava Lamp<br>![Lava Lamp](pictures/demo-lava.gif) |  |
 
+### Pet Blob
+
+A pet to look after, from v78, in Games. It lives in the badge, whatever else the badge shows, and
+also while it's switched off.
+
+| | |
+|---|---|
+| It hatches after three minutes, or at once when you help<br>![An egg cracks and a baby hops out](pictures/pet-egg.gif) | The menu<br>![Feed, Play, Clean and Sleep next to the pet](pictures/pet-menu.gif) |
+| Digging for treasure<br>![Holes that glow brighter the nearer the treasure is](pictures/pet-dig.gif) | Neglected<br>![Pale, sweating, next to its droppings](pictures/pet-neglect.gif) |
+
+| | short press | hold |
+|---|---|---|
+| top button | the menu, and the next line in it: what the pet needs most comes first | back to the badge's menu |
+| bottom button | does it; without the menu: how the pet is (food, fun, energy, then its age and treasures) | switch off |
+
+- **Feed**: a meal fills a quarter. It's hungry again after 20 hours or so. It eats
+  as much as you give it, also when that's bad for it.
+- **Play**: something is buried in one of seven places, and it digs three times. A hole
+  is brighter the nearer it is; a dark one is four or more places off. There are six
+  treasures to collect, a snack, and an old boot.
+- **Clean**: it makes a mess every eight hours it's awake.
+- **Sleep**: it sleeps by itself from 22 to 7, if the badge knows the time.
+- It's a child after a day and grown up after five. What it becomes depends on how it was
+  looked after.
+- It can die: left alone, after about three days. A weekend is fine if it was fed before.
+  The three ways to go aren't pretty.
+- When the clock isn't to be trusted (`--:--:--`), only the time it's on show counts,
+  until the clock is set.
+
+The code is `src/pet.c`.
+
 ### Buttons
 
 The same in Classic, every text style, demo, clip and clock, and the playlist
@@ -114,7 +145,7 @@ Holding both for a second switches the badge off from anywhere, games too. The
 top button switches it on again.
 
 Presses made during boot are dropped. The badge remembers the mode it was in
-(a text style, a demo, a clip, a clock, the playlist) and boots straight back into it.
+(a text style, a demo, a clip, a clock, the playlist, the pet) and boots straight back into it.
 
 ## Clock
 
@@ -217,7 +248,7 @@ It's on by default, and an update from an earlier version switches it on once.
 
 Shown at boot after the startup animation, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware's version (`FW:4b076` is v76). The battery pulses
+its voltage and the firmware's version (`FW:4b078` is v78). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.
 
@@ -548,7 +579,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v76`, say: the web app shows it on
+The badge reports its version as `4bit-fw v78`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge.
 

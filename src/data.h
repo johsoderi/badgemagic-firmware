@@ -1,7 +1,8 @@
 #ifndef __DATA_H__
 #define __DATA_H__
 
-/* The last page: the playlist (playlist.c) at its start, the highscore at its end */
+/* The last page: the playlist (playlist.c) at its start, the pet (pet.c) at 0x7F80, the
+ * highscore at its end */
 #define LAST_PAGE_OFFSET         0x7F00
 #define HIGHSCORE_EEPROM_OFFSET  0x7FF8
 #define HIGHSCORE_MAGIC          0xA55A

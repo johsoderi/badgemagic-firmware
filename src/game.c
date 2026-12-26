@@ -7,6 +7,7 @@
 #include "button.h"
 #include "CH58x_common.h"
 #include "game.h"
+#include "demos.h"
 #include "data.h"
 #if HW_KEY_COUNT == 4
 #include "auxbtn.h"
@@ -38,7 +39,9 @@ typedef struct {
 } Position;
 
 static void game_exit(void);
-static Position snake[100];
+/* in the memory the demos use: it isn't needed while they are off */
+#define snake ((Position *)vis_mem)
+_Static_assert(100 * sizeof(Position) <= VIS_MEM_SIZE, "snake");
 static int snake_length;
 static Position food;
 

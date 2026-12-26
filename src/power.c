@@ -2,6 +2,7 @@
 #include <CH58x_common.h>
 
 #include "power.h"
+#include "pet.h"
 #include "button.h"
 #include "leddrv.h"
 #include "debug.h"
@@ -15,6 +16,7 @@ void poweroff()
 	PFIC_DisableIRQ(TMR0_IRQn);
 	leds_releaseall();
 
+	pet_save();
 	/* the time off starts from the crystal's time and is noted, see rtc.c */
 	rtc_poweroff();
 
@@ -162,17 +164,10 @@ int charging_status()
 	return GPIOA_ReadPortPin(CHARGE_STT_PIN) == 0;
 }
 
-#define ZERO_PERCENT_THRES      (3.3)
-#define _100_PERCENT_THRES      (4.2)
 #define ADC_MAX_VAL             (4096.0) // 12 bit
 #define ADC_MAX_VOLT            (2.1)   // Volt
 #define R1                      (182.0) // kOhm
 #define R2                      (100.0) // kOhm
-#define PERCENT_RANGE           (_100_PERCENT_THRES - ZERO_PERCENT_THRES)
-#define VOLT_DIV(v)             ((v) / (R1 + R2) * R2) // Voltage divider
-#define VOLT_DIV_INV(v)         ((v) / R2 * (R1 + R2)) // .. Inverse
-#define ADC2VOLT(raw)           ((raw) / ADC_MAX_VAL * ADC_MAX_VOLT)
-#define VOLT2ADC(volt)          ((volt) / ADC_MAX_VOLT * ADC_MAX_VAL)
 
 /* Battery voltage in mV from a batt_raw() value. uint32: raw * 592200
  * gets close to INT32_MAX at a full cell. */
@@ -183,14 +178,11 @@ int batt_raw2mv(int r)
 		* (uint32_t)(R1 + R2) / (uint32_t)R2 / (uint32_t)ADC_MAX_VAL);
 }
 
+/* 0 % is 3.3 V, 100 % is 4.2 V. Whole numbers (mV * 4096): the only decimal ones
+ * in the firmware were here, and cost 5 KB of flash. r * 5922 is r * 2100 mV * 2.82 */
 int batt_raw2percent(int r)
 {
-	float vadc = ADC2VOLT(r);
-	float vbat = VOLT_DIV_INV(vadc);
-	float strip = vbat - ZERO_PERCENT_THRES;
-	if (strip < PERCENT_RANGE) {
-		// Negative values meaning the battery is not connected or died
-		return (int)(strip / PERCENT_RANGE * 100.0);
-	}
-	return 100;
+	// Negative values meaning the battery is not connected or died
+	int p = (r * 5922 - 3300 * 4096) / (9 * 4096);
+	return p > 100 ? 100 : p;
 }

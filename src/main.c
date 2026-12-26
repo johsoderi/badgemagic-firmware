@@ -15,6 +15,7 @@
 #include "game.h"
 #include "flappy.h"
 #include "pong.h"
+#include "pet.h"
 #include "mandel.h"
 #include "fire.h"
 #include "demos.h"
@@ -973,14 +974,14 @@ static void enter_grey_submenu(void)
 	disp_grey_submenu();
 }
 
-// Games submenu: 0 = Snake, 1 = Flappy, 2 = Pong
-#define GAMES_COUNT 3
+// Games submenu: 0 = Pet Blob, 1 = Snake, 2 = Flappy, 3 = Pong
+#define GAMES_COUNT 4
 static int games_submenu_sel = 0;
 
 static void disp_games_submenu(void)
 {
     fb_clear();
-    static const char *labels[] = { "Snake", "Flappy", "Pong" };
+    static const char *labels[] = { "Pet Blob", "Snake", "Flappy", "Pong" };
 
     int page  = games_submenu_sel / 2;
     int item0 = page * 2;
@@ -1015,12 +1016,15 @@ static void games_submenu_select(void)
     stop_all_animation();
     switch (games_submenu_sel) {
         case 0:
-            game_start((uint16_t *)fb);
+            demos_start(DEMO_PET);
             break;
         case 1:
-            flappy_start((uint16_t *)fb);
+            game_start((uint16_t *)fb);
             break;
         case 2:
+            flappy_start((uint16_t *)fb);
+            break;
+        case 3:
             pong_start((uint16_t *)fb);
             break;
     }

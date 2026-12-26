@@ -12,7 +12,7 @@ void xbm2fb(xbm_t *xbm, uint16_t *fb, int col, int row)
 	int W = ALIGN_8BIT(xbm->w);
 	uint16_t *tmpfb = calloc(W, sizeof(*tmpfb));
 	if (!tmpfb) {
-		printf("xbm2fb: out of memory\n");
+		PRINT("xbm2fb: out of memory\n");
 		return;
 	}
 	if ((xbm->h + row) >= 0 && col >= 0) {
