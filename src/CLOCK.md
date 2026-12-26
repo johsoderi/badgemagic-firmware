@@ -2,7 +2,7 @@
 
 Read this before changing anything about the time. The code is `src/rtc.c`
 (`rtc.h` for the rest of the firmware), `persist_load()` in `src/main.c`, and
-`fwClock()` in `web/panel.src.html`. State: v76, 2026-12-25.
+`fwClock()` in `web/panel.src.html`. State: v76, 2026-12-26.
 
 ## In short
 
@@ -72,7 +72,15 @@ clock 0.10 s fast. One start again had the first calibration out (coarse 9), put
   the RTC lost 0.6 s until the one 6 s later put it right. Why isn't known; perhaps the
   oscillator hadn't settled. From v76 the speed is checked at switch-off as well
   (switching off within those 6 s hasn't been tried on a badge).
-- Not measured: more than 5 minutes, on battery, in the cold, other badges.
+- **A night**, 2026-12-25 to 26, the published v76, USB-C badge: the clock 14.97 s slow
+  (`clockcheck.py read`, before anything set it). Setting it then taught the badge
+  99.963 % (`rate_ppm` 999630), which puts the time off at about 11 h 15 min. The user
+  didn't note when it was switched off, or whether it was unplugged (the plan was to).
+  It showed dashes at the start, as it should: the speed wasn't learned yet.
+- So the speed differs a little from one time off to the next, 99.96 to 100.28 % with v76.
+  The learned speed can't correct for that. If a whole night ran at the fast end, that
+  would be a minute or two; one night is all that has been measured.
+- Not measured: a second night, with the learned speed; in the cold; other badges.
 
 ## How it works now
 
