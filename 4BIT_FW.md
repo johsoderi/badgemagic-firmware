@@ -26,7 +26,7 @@ patches. On top of that:
   clocks.
 - **Backup**: everything on the badge in one file, and back.
 - **Updates from the browser**, without opening the badge.
-- **A clock that keeps time**: crystal-accurate while the badge is on, and
+- **A clock that keeps better time**: crystal-accurate while the badge is on, and
   corrected for the time it was off.
 - **The same buttons everywhere**, and the badge boots into the mode it was
   last in.
