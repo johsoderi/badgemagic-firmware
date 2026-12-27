@@ -556,6 +556,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <div class="row" id="fwBakRow" hidden><button id="btnFwBak">Save a backup first</button><span class="hint grow">Then you can put it all back afterwards, with Restore.</span></div>
       <div id="fwStatHome"><div class="libBar" id="fwBar" hidden><i></i></div>
         <p class="hint" id="fwWhy" role="status"></p></div>
+      <p class="hint" id="fwLinux" hidden>On Linux, the badge needs a few udev rules first, or it can't be opened: <a href="https://github.com/johsoderi/badgemagic-firmware/blob/4bit-fw/LINUX.md" target="_blank" rel="noopener">The badge on Linux</a>.</p>
       <details class="linkbox howto" id="howTo">
         <summary>Finding your way around the badge <span class="hint">Buttons and menu</span></summary>
         <p>If the badge starts with a battery screen, any button skips it. Then it plays what it played last, your messages the first time. <b>Press the top button for the menu.</b></p>
@@ -583,7 +584,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
         </ul>
       </details>
       <details class="linkbox guide" id="fwGuide">
-        <summary>A badge with its original firmware? <span class="hint">First install, experimental</span></summary>
+        <summary>A badge with its original firmware? <span class="hint">First install</span></summary>
         <ol>
           <li><b>Is it the right badge?</b>
             <p>It needs 44 columns of LEDs, 2 buttons, and a chip marked <b>CH582M</b>, which you see in step 4. Many badges look the same but aren't. If it's another one, stop.</p></li>
@@ -1623,7 +1624,7 @@ async function connectUsb() {
   if (!navigator.hid) return log("WebHID isn't available here: use desktop Chrome or Edge", "*");
   const devs = await navigator.hid.requestDevice({ filters: [{ vendorId: VID, productId: PID }] });
   const d = devs.find(d => d.collections.some(c => c.usagePage === 0xff00)) || devs[0];
-  if (d) await attach(new HidLink(d)).catch(e => log("USB: " + e.message, "*"));
+  if (d) await attach(new HidLink(d)).catch(e => log("USB: " + e.message + (/open|denied|access/i.test(e.message) ? LINUX_NO : ""), "*"));
 }
 
 async function connectSerial() {
@@ -1732,6 +1733,7 @@ const FW_ROOM = 248 * 1024;            // then come the messages', the overlay's
 const FW_BOARDS = { 1: "usb-c", 2: "micro-usb" }, FW_BOARD_TEXT = { 1: "USB-C", 2: "micro-USB" };
 const FW_HOME = "https://johsoderi.github.io/badgemagic-firmware/firmware/";
 const FLASH_KB = 448;                   // all of it: the firmware, texts, overlay, clips and clocks. The bootloader is after it
+const LINUX = /Linux/.test(navigator.platform) && !/Android/.test(navigator.userAgent), LINUX_NO = LINUX ? ". If the system said no: Linux needs udev rules for the badge, see LINUX.md in the repository" : "";
 const BOOT_IDS = [{ vendorId: 0x4348, productId: 0x55e0 }, { vendorId: 0x1a86, productId: 0x55e0 }];
 const FW_BUTTON = "hold the button nearest USB for 2-3 s, until a single pixel is lit";
 const fw = { list: null, asked: false, file: null, board: null, seen: null, busy: "", part: 0, hurt: false, wiped: false, msg: "", clock: false };   // clock: just flashed, and its clock not set yet
@@ -1814,9 +1816,9 @@ function fwShow() {
   $("btnFwStock").textContent = fw.file ? "Install your file" : v ? `Install v${v}` : "Install";
   $("btnFwFile").disabled = !!fw.busy;
   $("fwBar").hidden = !fw.busy; $("fwBar").firstElementChild.style.width = fw.part * 100 + "%";
-  const micro = b === 2 && !no ? " This version hasn't been tried on a real micro-USB badge yet." : "";
-  $("fwWhy").textContent = fw.busy || (guide && [fw.msg, no2 || (fw.msg ? "" : "Now you can click Install, and go on with step 6." + micro)].filter(Boolean).join(" ")) || [fw.msg, no || (fw.msg ? "" : (self ? "Pick the badge in the list that opens, and keep it plugged in."
-    : `First ${FW_BUTTON}. Then click this within 10 seconds, and pick the badge in the list.`) + (clean ? " It takes 10 to 20 seconds. Clips, clocks, messages, overlay, settings, highscore and Bluetooth pairings are erased for good." : " It takes about 10 seconds. Clips, clocks, messages and settings stay.") + micro + (stock ? " If this badge still has its original firmware, see below instead." : "")
+  const untried = b === 1 ? " On a USB-C badge, a first install from this page has only been tested in an emulator." : "";
+  $("fwWhy").textContent = fw.busy || (guide && [fw.msg, no2 || (fw.msg ? "" : "Now you can click Install, and go on with step 6." + untried)].filter(Boolean).join(" ")) || [fw.msg, no || (fw.msg ? "" : (self ? "Pick the badge in the list that opens, and keep it plugged in."
+    : `First ${FW_BUTTON}. Then click this within 10 seconds, and pick the badge in the list.`) + (clean ? " It takes 10 to 20 seconds. Clips, clocks, messages, overlay, settings, highscore and Bluetooth pairings are erased for good." : " It takes about 10 seconds. Clips, clocks, messages and settings stay.") + (stock ? " If this badge still has its original firmware, see below instead." : "")
     + (/Win/.test(navigator.platform) ? " Windows needs the WinUSB driver for the badge's bootloader first, installed with Zadig." : ""))].filter(Boolean).join(" ");
 }
 
@@ -1961,7 +1963,7 @@ async function fwGo() {
     fw.msg = `Done: ${f.version} is on the badge, every byte checked, and it's restarting.${clean ? " Everything else on it was erased." : ""} If it stays dark, short C3 briefly without holding a button.`;
     log(`${f.version} flashed and checked${clean ? ", everything else erased" : ""}`, "badge");
   } catch (e) {
-    const why = e.message.replace(/\.$/, ""), none = !dev && e.name === "NotFoundError";
+    const why = e.message.replace(/\.$/, "") + (dev && !dev.opened && !fw.hurt ? LINUX_NO : ""), none = !dev && e.name === "NotFoundError";
     rebootPending = false; if (asked) isLost = true;
     fw.msg = fw.hurt ? `Stopped halfway${none ? "" : ": " + why}. The badge may have no working firmware now, but its bootloader is untouched. Click the button to try again; if the badge isn't in the list, power it up with the button nearest USB held.`
       : none ? (fw.wiped ? "No badge was picked." : "No badge was picked, and nothing was changed.") + (asked ? " It starts again by itself in a moment; if it stays dark, short C3 briefly." : ` If the list was empty, ${FW_BUTTON}, and try again.`)
@@ -1975,6 +1977,7 @@ async function fwGo() {
   }
 }
 $("btnFw").onclick = fwGo;
+$("fwLinux").hidden = !LINUX;
 $("btnFwFile").onclick = () => $("fwFile").click();
 $("fwFile").onchange = async e => {
   const f = e.target.files[0]; e.target.value = "";

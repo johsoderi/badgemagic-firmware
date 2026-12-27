@@ -9,6 +9,11 @@
 > places: the downloads, the build options for the two boards, the buttons and
 > the menu (no clock mode or stopwatch here), Bluetooth security, and how to
 > read the version (the web app, `badgetool.py status` or the charging screen).
+>
+> **Don't run `wchisp config reset` (0.3) on a micro-USB badge**, as told below:
+> it makes the badge restart for ever. The web app does the first install
+> without that, and repairs a badge it has happened to. On Linux, see
+> [LINUX.md](LINUX.md) first.
 
 Hardware details and information to build an open firmware for Bluetooth LED badges, compatible with [Badge Magic app](https://github.com/fossasia/badgemagic-app)
 

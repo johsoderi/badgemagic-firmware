@@ -4384,10 +4384,15 @@ def cmd_flash(a):
     # Factory badges ship with read-out protection on and debug off. 'config reset'
     # writes WCH's default option bytes (unprotected, debug enabled, reset pin on)
     # so the flash write and verify are allowed; nothing else on the chip changes.
-    subprocess.run([WCHISP, "config", "reset"])
+    # Not on a micro-USB badge: it has LEDs on the reset pin, and would restart for ever.
+    with open(fw, "rb") as f:
+        micro = b"4bit-fw board micro-usb" in f.read() or re.search("micro-?usb", os.path.basename(fw), re.I)
+    if not micro:
+        subprocess.run([WCHISP, "config", "reset"])
     r = subprocess.run([WCHISP, "flash", fw])
     if r.returncode != 0:
-        sys.exit("flash failed")
+        sys.exit("flash failed" + (": the first install on a micro-USB badge has to be made with the web app, "
+                                   "https://johsoderi.github.io/badgemagic-firmware/" if micro else ""))
     print("flashed; setting the clock once it is back ...")
     if wait_for_custom():
         b = Badge(next(x for x in find_badges() if x["kind"] == "custom"))

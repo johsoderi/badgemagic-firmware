@@ -31,8 +31,9 @@ patches. On top of that:
 - **The same buttons everywhere**, and the badge boots into the mode it was
   last in.
 
-Tested on two boards with a MacBook Pro: B1144C_240525 (USB-C, 2 buttons) and
-B1144_221028 (micro-USB, 2 buttons).
+Tested on two boards: B1144C_240525 (USB-C, 2 buttons) and B1144_221028
+(micro-USB, 2 buttons), with a Mac, and the web app's first install on a
+micro-USB badge with Linux.
 
 `tools/badgetool.py` is the PC side for everything here (see
 [badgetool](#badgetool) below), and the [web app](#web-app) does the same from
@@ -633,22 +634,22 @@ works. With wchisp the same is `wchisp erase` and `wchisp eeprom erase`, then
 `wchisp flash`.
 
 Windows needs the WinUSB driver for the bootloader (4348:55e0), which
-[Zadig](https://zadig.akeo.ie/) installs; Linux needs a udev rule that lets you
-open it.
+[Zadig](https://zadig.akeo.ie/) installs. Linux needs udev rules, for the bootloader
+and for the badge itself: see **[The badge on Linux](LINUX.md)**.
 
 With wchisp instead: `badgetool.py bootloader` or the button, then
 `wchisp flash build/badgemagic-ch582.bin`.
 
 **The first time** (over factory firmware), from the web app: on the **Badge**
 tab, open **A badge with its original firmware?** and follow the steps, with
-pictures of both boards. This is experimental: it does what wchisp does below,
-and has been tested against the chip's own bootloader code in an emulator, but
-not yet on a factory badge. The original firmware can't be saved or restored.
+pictures of both boards. It has been done on a factory micro-USB badge. On a
+USB-C one it has only been tested against the chip's own bootloader code, in an
+emulator. The original firmware can't be saved or restored.
 When flashing is done, the page shows a short guide to the buttons and the menu.
 
 **A micro-USB badge that keeps restarting** after its first install (it drops off
-USB again and again, and the LEDs only flash now and then) isn't broken. The page
-used to switch on the chip's reset pin, which that board also uses for LEDs, and
+USB again and again, and the LEDs only flash now and then) isn't broken. Until 27
+December 2026 the page switched on the chip's reset pin, which that board also uses for LEDs, and
 `wchisp config reset` (0.3) still does. Follow the same steps once more with the
 current page: it corrects the setting and flashes again.
 
