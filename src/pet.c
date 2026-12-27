@@ -85,7 +85,6 @@ _Static_assert(PURSE_EEPROM + sizeof(purse) <= HIGHSCORE_EEPROM_OFFSET, "last pa
 #define DEBT		35
 #define LOAN_MIN	(3 * 60)	/* day and night */
 #define LAST_MIN	30	/* more, once it has warned */
-#define SCRAPS		10	/* for nothing, when there's no money */
 
 static uint8_t loaded, started, dirty;
 static struct { struct pet_state pet; struct purse purse; } in;	/* a pet from a backup, */
@@ -314,7 +313,7 @@ static void catch_up(uint32_t now)
 /* ----------------------------------------------------------------- drawing */
 
 /* what's on now; all of it in vis_mem, which is cleared at the start */
-enum { HOME, HATCH, GROW, EAT, CLEAN, BET, HAND, SHOP, ASK, PAID, REMIND, DIE, GRAVE };
+enum { HOME, HATCH, GROW, EAT, CLEAN, BET, HAND, SHOP, ASK, PAID, REMIND, DIE, GRAVE, SLOTS };
 #define HANDMAX	12
 static struct show {
 	uint8_t cv[H][W];	/* the levels */
@@ -332,7 +331,9 @@ static struct show {
 	uint8_t natural;
 	uint16_t bet;
 	int16_t won;
+	uint8_t got, fresh, seed;	/* the slots: three of these; its first one */
 	uint32_t told;		/* the cash shows in the shop since */
+	uint32_t sure;		/* and it has asked */
 	uint32_t fin;		/* when the shark shows itself again */
 	uint32_t t0;		/* the scene began */
 	uint32_t key;		/* the last press */
@@ -608,8 +609,8 @@ static void dropping(int x, uint32_t t)
 		px(x + k + wave(t + k * 200, 1260) / 90, 6 - (t / 220 + k) % 3, L(3), 256);
 }
 
-static const char *const lines[] = { "Feed", "Play", "Clean", "Sleep", "Shop", "Pay" };
-enum { FEED, PLAY, MOP, REST, SHOPS, PAY };
+static const char *const lines[] = { "Feed", "Cards", "Slots", "Clean", "Sleep", "Shop", "Pay" };
+enum { FEED, PLAY, REELS, MOP, REST, SHOPS, PAY };
 
 /* paying the shark is there when there's enough to */
 static int nlines(void)
@@ -644,14 +645,14 @@ static void mop(int x, int y)		/* px */
 	}
 }
 
-/* the treasures, 7 x 7, and what they cost; sold back, half of it */
-static const struct { char name[6]; uint8_t price, b[7]; } things[NTREASURES] = {
-	{ "Gem",   80, { 0x1C, 0x3E, 0x7F, 0x7F, 0x3E, 0x1C, 0x08 } },
-	{ "Bone",  5,  { 0x03, 0x07, 0x0E, 0x1C, 0x38, 0x70, 0x60 } },
-	{ "Key",   10, { 0x00, 0x30, 0x48, 0x4F, 0x4B, 0x30, 0x00 } },
-	{ "Ring",  40, { 0x08, 0x1C, 0x22, 0x41, 0x41, 0x22, 0x1C } },
-	{ "Crown", 150, { 0x00, 0x49, 0x6B, 0x7F, 0x7F, 0x7F, 0x00 } },
-	{ "Star",  20, { 0x08, 0x1C, 0x7F, 0x3E, 0x3E, 0x77, 0x41 } },
+/* the treasures, 7 x 7, and what the shop gives for them */
+static const struct { char name[6]; uint8_t worth, b[7]; } things[NTREASURES] = {
+	{ "Gem",   40, { 0x1C, 0x3E, 0x7F, 0x7F, 0x3E, 0x1C, 0x08 } },
+	{ "Bone",  2,  { 0x03, 0x07, 0x0E, 0x1C, 0x38, 0x70, 0x60 } },
+	{ "Key",   5,  { 0x00, 0x30, 0x48, 0x4F, 0x4B, 0x30, 0x00 } },
+	{ "Ring",  20, { 0x08, 0x1C, 0x22, 0x41, 0x41, 0x22, 0x1C } },
+	{ "Crown", 75, { 0x00, 0x49, 0x6B, 0x7F, 0x7F, 0x7F, 0x00 } },
+	{ "Star",  10, { 0x08, 0x1C, 0x7F, 0x3E, 0x3E, 0x77, 0x41 } },
 };
 #define STEAK_PRICE	3
 #define STEAK		35
@@ -850,6 +851,10 @@ static void home(int t)
 		case MOP:
 			mop(x, 2);
 			break;
+		case REELS:
+			for (int i = 0; i < 9; i++)	/* three reels, 7 7 7 */
+				px(x + i / 3 * 2 + 1, 3 + i % 3 * 2, i % 3 == 1 ? L(15) : L(6), 256);
+			break;
 		case SHOPS:
 		case PAY:	/* a coin */
 			disc(x * 16 + 48, P(5.5), P(3.4), P(3.8), L(5), 256);
@@ -861,7 +866,7 @@ static void home(int t)
 		}
 		}
 		text(x + 8, 3, s->sel == REST && asleep ? "Wake" : s->sel == FEED && !purse.cash
-			? "Scrap" : lines[s->sel], L(13), 9);
+			? "Broke" : lines[s->sel], L(13), 9);
 		for (int i = 0; i < nlines(); i++)
 			px(25 + 3 * i, 10, i == s->sel ? L(14) : L(4), 256);
 	} else if (s->stats && now - s->key < 3000) {
@@ -906,7 +911,7 @@ static void eat(int t)
 	draw_pet(&p);
 	if (t < 3300)
 		meat(P(40) - (P(38) - (p.cx * 16 + (ages[p.age].w + p.wide) / 2)) * ease(t, 0, 800) / 256,
-		     P(7), (256 - n * 64) * (s->meal < MEAL ? 170 : s->meal > MEAL ? 330 : 256) >> 8);
+		     P(7), (256 - n * 64) * (s->meal > MEAL ? 330 : 256) >> 8);
 	for (int i = 0; i < 5 && chew; i++) {	/* crumbs */
 		int k = (t + i * 113) % 600;
 		px(p.cx + 6 + i + k / 170, 8 + (k - 200) / 130, L(9), 256 - k / 3);
@@ -997,8 +1002,8 @@ static void bet(int t)
 	if (s->stake == LEAVE) {
 		text(18, 3, "Leave", L(14), 9);
 	} else if (!purse.cash) {
-		text(17, 0, purse.debt ? "Win" : "Just", L(9), 9);
-		text(17, 6, purse.debt ? "$1" : "for fun", L(13), 9);
+		text(17, 0, "Win", L(9), 9);
+		text(17, 6, "$1", L(13), 9);
 	} else {
 		dollars(16, 0, s->stake == 2 ? "All " : "Bet ", stake(), L(14));
 		dollars(16, 6, "of ", purse.cash, L(6));
@@ -1043,8 +1048,8 @@ static void settle(void)	/* who won, and the money */
 	s->natural = me == 21 && s->nme == 2 && !its;
 	s->won = me > 21 ? -1 : he > 21 || me > he || s->natural ? 1
 		: me < he || (its && s->nme > 2) ? -1 : 0;
-	if (s->won > 0 && !s->bet)	/* a way out of debt; else it's for fun */
-		s->won = purse.debt > 0;
+	if (s->won > 0 && !s->bet)	/* broke: the way back */
+		s->won = 1;
 	else if (s->won > 0)
 		s->won = s->bet + (s->natural ? (s->bet + 1) / 2 : 0);
 	else if (s->won < 0)
@@ -1172,10 +1177,10 @@ static void hand(int t)
 			dollars(20, 3, win ? "+" : "-", abs(s->won), v);
 		}
 		if (t > (s->natural & 1 ? 4900 : 3500)) {
-			if (s->bet || purse.cash || purse.debt)
+			if (s->bet || purse.cash)
 				play();
-			else
-				sit();
+			else	/* it has turned the shark down already */
+				go(BET);
 		}
 		return;
 	}
@@ -1187,7 +1192,7 @@ static void hand(int t)
 	sum(0, total(s->he, all ? nhe : 1), !win && !push && on && s->ph == OVER ? L(15) : L(8));
 }
 
-/* ---- the shop: a steak, and the treasures; what you have can be sold */
+/* ---- the shop: a steak; and treasures can be sold there, not bought */
 
 static void feed(void)
 {
@@ -1196,49 +1201,212 @@ static void feed(void)
 	go(EAT);
 }
 
+/* ---- the slot machine: $1 a spin, and three of a treasure win it */
+
+enum { CASH = NTREASURES, CHERRY, NSYM };
+static const uint8_t money[NSYM - CASH][7] = {
+	{ 0x08, 0x3E, 0x68, 0x3E, 0x0B, 0x3E, 0x08 },
+	{ 0x0C, 0x14, 0x22, 0x77, 0x77, 0x77, 0x22 },
+};
+/* three of each, in 6000 spins; and two cherries. One that's there already is
+ * paid for, and then $0.90 of a dollar comes back in the long run */
+static const uint16_t odds[NSYM] = { 15, 120, 75, 30, 8, 48, 90, 300 };
+#define CHERRY2		720
+#define CASH_PAYS	10
+#define CHERRY_PAYS	3
+
+/* 7 x 7; y in 1/16 px */
+static void icon(int x, int y, int k, int v)
+{
+	const uint8_t *b = k < NTREASURES ? things[k].b : money[k - CASH];
+	for (int i = 0; i < 49; i++) {
+		int at = y + i / 7 * 16;
+		if (!(b[i / 7] >> (6 - i % 7) & 1))
+			continue;
+		px(x + i % 7, at >> 4, v - 7 * (i / 7), 256 - (at & 15) * 16);
+		px(x + i % 7, (at >> 4) + 1, v - 7 * (i / 7), (at & 15) * 16);
+	}
+}
+
+/* what it will be is known when it starts, and saved then: s->got is the
+ * symbol there are three of, NSYM = none */
+static void spin(void)
+{
+	int r = rnd(6000), k = 0;
+	uint8_t *m = s->me;
+	purse.cash--;
+	s->won = s->stake = s->fresh = 0;
+	while (k < NSYM && r >= odds[k])
+		r -= odds[k++];
+	if (k < NSYM) {
+		m[0] = m[1] = m[2] = k;
+	} else if (r < CHERRY2) {
+		m[0] = m[1] = m[2] = CHERRY;
+		m[rnd(3)] = rnd(CHERRY);
+		s->won = 1;
+	} else {
+		do
+			for (int i = 0; i < 3; i++)
+				m[i] = rnd(NSYM);
+		while ((m[0] == m[1] && m[1] == m[2])
+		       || (m[0] == CHERRY) + (m[1] == CHERRY) + (m[2] == CHERRY) > 1);
+	}
+	s->got = k;
+	if (k == CASH)
+		s->won = CASH_PAYS;
+	else if (k == CHERRY)
+		s->won = CHERRY_PAYS;
+	else if (k < NTREASURES && pet.finds >> k & 1)
+		s->won = things[k].worth;
+	else if (k < NTREASURES) {
+		pet.finds |= 1 << k;
+		s->fresh = 1;
+	}
+	earn(s->won);
+	pet.fun = lim(pet.fun + 5, 0, 100);
+	s->seed = rnd(NSYM);
+	/* two the same: the third takes its time */
+	s->bet = m[0] == m[1] ? 3000 : 2100;
+	phase(1);
+}
+
+/* the reels have stopped, and what it won has been seen */
+static int stopped(void)
+{
+	return uptime_ms() - s->t0 > s->bet + (s->won || s->fresh ? 1300 : 300);
+}
+
+static void slots(int t)
+{
+	struct look p = seated();
+	int e = t - s->bet, win = s->won || s->fresh;
+
+	if (!s->ph) {
+		if (!purse.cash) {
+			play();
+			return;
+		}
+		draw_pet(&p);
+		if (s->stake == LEAVE) {
+			text(18, 3, "Leave", L(14), 9);
+		} else {
+			dollars(16, 0, "Spin ", 1, L(14));
+			dollars(16, 6, "of ", purse.cash, L(6));
+		}
+		if (idle(20000))
+			sit();
+		return;
+	}
+	p.lid = 0;
+	if (e < 0) {
+		p.lx = 1;
+		p.small = s->bet > 2100 && t > 1500;	/* could it be ... */
+	} else if (win) {
+		p.mouth = 10;
+		p.mood = p.glow = 16;
+		p.droop = 0;
+		p.base -= t / 200 & 1;
+	} else {
+		p.droop = lim(p.droop, 6, 16);
+	}
+	draw_pet(&p);
+	if (win && e > 1300) {
+		int v = t / 250 & 1 ? L(15) : L(9);
+		if (s->got < NTREASURES) {
+			icon(14, P(2), s->got, L(15));
+			for (int i = 0; i < 4; i++)	/* it sparkles */
+				px(12 + (i * 7 + t / 300 * 5) % 11, (i * 5 + t / 300 * 3) % H, L(12),
+				   vis_sin((t % 300) * 128 / 300) * 2);
+			text(24, 0, things[s->got].name, L(13), 9);
+			if (s->fresh)
+				text(24, 6, "Won!", v, 9);
+			else
+				dollars(24, 6, "+", s->won, v);
+		} else {
+			dollars(20, 3, "+", s->won, v);
+		}
+		if (e > (s->got < NTREASURES ? 5500 : 3300))
+			go(SLOTS), s->ph = 0;
+		return;
+	}
+	for (int i = 0; i < 3; i++) {
+		int left = lim((i < 2 ? 900 + 600 * i : s->bet) - t, 0, 9999), x = 14 + 10 * i;
+		int off = (left < 400 ? left * left / 800 : left - 200) * 5 / 4;
+		int lit = !win || e < 0 || !(s->got < NSYM || s->me[i] == CHERRY) || t / 160 & 1;
+		for (int n = off / P(10); n <= off / P(10) + 1; n++)
+			icon(x, P(2) - off + n * P(10), n ? (n * 3 + i * 5 + s->seed) % NSYM : s->me[i],
+			     left > 400 ? L(9) : lit ? L(14) : L(7));
+	}
+	for (int i = 0; i < 4 * H; i++)		/* the frame; its lamps run when it wins */
+		px(12 + i / H * 10, i % H, win && e > 0 && (i % H + t / 80) % 4 == 0 ? L(14) : L(2.5), 256);
+	if (!win && e > 1500)
+		go(SLOTS), s->ph = 0;
+}
+
+#define SHOP_LEAVE	(NTREASURES + 1)
+static int owned(int i)		/* a line of the shop: 0 is the steak */
+{
+	return i && pet.finds >> (i - 1) & 1;
+}
+
 static void trade(void)
 {
-	int i = s->item - 1, price = i < 0 ? STEAK_PRICE : things[i].price;
-	if (uptime_ms() - s->t0 < 300)
+	uint32_t now = uptime_ms();
+	if (now - s->t0 < 300)
 		return;
-	if (i >= 0 && pet.finds >> i & 1) {
-		pet.finds &= ~(1 << i);
-		earn(price / 2);
-	} else if (purse.cash >= price) {
-		purse.cash -= price;
-		if (i < 0) {
+	if (s->item == SHOP_LEAVE) {
+		sit();
+		return;
+	}
+	if (!s->item) {
+		if (purse.cash >= STEAK_PRICE) {
+			purse.cash -= STEAK_PRICE;
 			pet.fun = lim(pet.fun + 15, 0, 100);
 			s->meal = STEAK;
 			feed();
 			return;
 		}
-		pet.finds |= 1 << i;
+	} else if (!s->sure || now - s->sure > 4000) {	/* it can't be bought back */
+		s->sure = now;
+		s->told = 0;
+		return;
+	} else {
+		pet.finds &= ~(1 << (s->item - 1));
+		earn(things[s->item - 1].worth);
+		s->item = 0;
 	}
-	s->told = uptime_ms();
+	s->sure = 0;
+	s->told = now;
 }
 
 static void shop(int t)
 {
-	int i = s->item - 1, own = i >= 0 && pet.finds >> i & 1;
-	int price = i < 0 ? STEAK_PRICE : own ? things[i].price / 2 : things[i].price;
+	int i = s->item - 1;
+	uint32_t now = uptime_ms();
 	struct look p = seated();
 	draw_pet(&p);
+	if (idle(10000))
+		sit();
+	if (s->item == SHOP_LEAVE) {
+		text(18, 3, "Leave", L(14), 9);
+		return;
+	}
+	if (s->told && now - s->told < 1300) {
+		text(24, 0, "Cash", L(8), 9);
+		dollars(24, 6, "", purse.cash, L(14));
+	} else if (i < 0) {
+		text(24, 0, t / 1300 & 1 ? "Buy" : "Steak", L(12), 9);
+		dollars(24, 6, "", STEAK_PRICE, purse.cash >= STEAK_PRICE ? L(14) : L(4));
+	} else {
+		int sure = s->sure && now - s->sure <= 4000;
+		text(24, 0, sure ? "Sure?" : t / 1300 & 1 ? "Sell" : things[i].name,
+		     sure && t / 250 & 1 ? L(15) : L(12), 9);
+		dollars(24, 6, "+", things[i].worth, L(14));
+	}
 	if (i < 0)
 		meat(P(16), P(5), 330);
 	else
-		for (int j = 0; j < 7; j++)
-			for (int k = 0; k < 7; k++)
-				if (things[i].b[j] >> (6 - k) & 1)
-					px(14 + k, 2 + j, (own ? L(14) : L(7)) - 7 * j, 256);
-	if (s->told && uptime_ms() - s->told < 1300) {
-		text(24, 0, "Cash", L(8), 9);
-		dollars(24, 6, "", purse.cash, L(14));
-	} else {
-		text(24, 0, t / 1300 & 1 ? own ? "Sell" : "Buy" : i < 0 ? "Steak" : things[i].name, L(12), 9);
-		dollars(24, 6, own ? "+" : "", price, own || purse.cash >= price ? L(14) : L(4));
-	}
-	if (idle(10000))
-		sit();
+		icon(14, P(2), i, L(14));
 }
 
 /* ---- the loan shark */
@@ -1809,7 +1977,7 @@ void pet_frame(void)
 		go(pet.seen == DEAD ? GRAVE : DIE), t = 0;
 	else if (s->scene == HOME && pet.stage > BABY && pet.seen < pet.stage)
 		go(GROW), t = 0;
-	else if ((s->scene == HOME || s->scene == BET) && purse.debt && ((!purse.due && !purse.warned)
+	else if ((s->scene == HOME || s->scene == BET || (s->scene == SLOTS && !s->ph)) && purse.debt && ((!purse.due && !purse.warned)
 		 || (s->scene == HOME && !s->menu && !s->stats && !asleep && uptime_ms() >= s->fin)))
 		go(REMIND), t = 0;
 
@@ -1821,6 +1989,7 @@ void pet_frame(void)
 	case BET:	bet(t); break;
 	case HAND:	hand(t); break;
 	case SHOP:	shop(t); break;
+	case SLOTS:	slots(t); break;
 	case ASK:	ask(t); break;
 	case PAID:	paid(t); break;
 	case REMIND:	remind(t); break;
@@ -1841,7 +2010,7 @@ void pet_frame(void)
 	}
 	/* it blanks the LEDs for a moment: not in the middle of something. But the
 	 * bet is saved while there are no cards yet: switching off doesn't undo it */
-	if (s->scene == HOME || s->scene == GRAVE || s->scene == BET
+	if (s->scene == HOME || s->scene == GRAVE || s->scene == BET || s->scene == SLOTS
 	    || (s->scene == HAND && s->ph == DEALING))
 		pet_save();
 
@@ -1881,7 +2050,7 @@ static int other_press(void)
 	}
 	s->key = now;
 	return pet.stage == DEAD || (s->scene != HOME && s->scene != BET && s->scene != HAND
-		&& s->scene != SHOP && s->scene != ASK);
+		&& s->scene != SHOP && s->scene != ASK && s->scene != SLOTS);
 }
 
 void pet_pick(void)
@@ -1899,8 +2068,16 @@ void pet_pick(void)
 		hit();
 		return;
 	case SHOP:
-		s->item = (s->item + 1) % (1 + NTREASURES);
-		s->told = 0;
+		do
+			s->item = (s->item + 1) % (SHOP_LEAVE + 1);
+		while (s->item && s->item != SHOP_LEAVE && !owned(s->item));
+		s->told = s->sure = 0;
+		return;
+	case SLOTS:
+		if (!s->ph)
+			s->stake = s->stake ? 0 : LEAVE;
+		else if (stopped())
+			go(SLOTS), s->ph = 0;
 		return;
 	case ASK:
 		answer(2);
@@ -1911,7 +2088,7 @@ void pet_pick(void)
 	} else {		/* what it needs most comes first */
 		s->sel = purse.warned && purse.debt && purse.cash >= purse.debt ? PAY
 			: asleep ? REST : pet.dirt > 2 ? MOP
-			: pet.food <= pet.fun && pet.food < 80 ? FEED
+			: pet.food <= pet.fun && pet.food < 80 ? purse.cash ? FEED : PLAY	/* to win some */
 			: pet.energy < 20 ? REST : pet.dirt ? MOP : PLAY;
 		s->menu = 1;
 		s->stats = 0;
@@ -1936,6 +2113,16 @@ void pet_do(void)
 	case SHOP:
 		trade();
 		return;
+	case SLOTS:
+		if (!s->ph && s->stake == LEAVE)
+			sit();
+		else if (!s->ph || stopped()) {
+			if (purse.cash)
+				spin();
+			else
+				s->ph = 0;
+		}
+		return;
 	case ASK:
 		answer(1);
 		return;
@@ -1953,19 +2140,27 @@ void pet_do(void)
 	dirty = 1;
 	switch (s->sel) {
 	case FEED:
-		s->meal = purse.cash ? MEAL : SCRAPS;
-		purse.cash -= purse.cash > 0;
+		if (!purse.cash) {	/* the menu stays, and says why */
+			s->menu = 1;
+			break;
+		}
+		purse.cash--;
+		s->meal = MEAL;
 		feed();
 		break;
 	case PLAY:
 		play();
+		break;
+	case REELS:
+		s->ph = s->stake = 0;
+		go(SLOTS);
 		break;
 	case MOP:
 		go(CLEAN);
 		break;
 	case SHOPS:
 		go(SHOP);
-		s->item = 0;
+		s->item = s->sure = 0;
 		s->told = s->t0;
 		break;
 	case PAY:

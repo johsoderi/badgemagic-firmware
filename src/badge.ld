@@ -151,6 +151,13 @@ SECTIONS
 		PROVIDE( _edata = .);
 	} >RAM AT>FLASH
 
+	/* only room in RAM: without NOLOAD its 7 KB of zeros are in the flash too */
+	.noinit (NOLOAD) :
+	{
+		. = ALIGN(4);
+		*(.noinit .noinit.*)
+	} >RAM
+
 	.bss :
 	{
 		. = ALIGN(4);

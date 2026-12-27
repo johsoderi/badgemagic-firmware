@@ -100,32 +100,37 @@ also while it's switched off.
 
 | | |
 |---|---|
-| It hatches after three minutes, or at once when you help<br>![An egg cracks and a baby hops out](pictures/pet-egg.gif) | The menu<br>![Feed, Play, Clean, Sleep and Shop next to the pet](pictures/pet-menu.gif) |
-| Blackjack, and the pet deals<br>![The pet goes bust with 25: $5 won](pictures/pet-blackjack.gif) | The shop<br>![A steak and treasures with their prices](pictures/pet-shop.gif) |
-| Out of money: somebody wants to help<br>![A shark with a hat comes up and offers $20](pictures/pet-shark.gif) | Neglected<br>![Pale, sweating, next to its droppings](pictures/pet-neglect.gif) |
+| It hatches after three minutes, or at once when you help<br>![An egg cracks and a baby hops out](pictures/pet-egg.gif) | The menu<br>![Feed, Cards, Slots, Clean, Sleep and Shop next to the pet](pictures/pet-menu.gif) |
+| Blackjack, and the pet deals<br>![The pet goes bust with 25: $5 won](pictures/pet-blackjack.gif) | Slots, and a treasure<br>![Three crowns](pictures/pet-slots.gif) |
+| The shop<br>![A steak for $3, and a ring sold for $20](pictures/pet-shop.gif) | Out of money: somebody wants to help<br>![A shark with a hat comes up and offers $20](pictures/pet-shark.gif) |
+| Neglected<br>![Pale, sweating, next to its droppings](pictures/pet-neglect.gif) |  |
 
 | | short press | hold |
 |---|---|---|
 | top button | the menu, and the next line in it: what the pet needs most comes first | back to the badge's menu |
 | bottom button | does it; without the menu: how the pet is (food, fun, energy, then its age and treasures, then the money) | switch off |
 
-- **Feed**: a meal costs $1 and fills a quarter. Without money there are scraps, which
-  fill less. It's hungry again after 20 hours or so. It eats
+- **Feed**: a meal costs $1 and fills a quarter. Without money there's no food: win some
+  at blackjack first. It's hungry again after 20 hours or so. It eats
   as much as you give it, also when that's bad for it.
-- **Play**: blackjack, from v85. The top button changes the bet ($1, $5, all of it, or
+- **Cards**: blackjack, from v85. The top button changes the bet ($1, $5, all of it, or
   **Leave**) and the bottom one deals. Then the top button takes a card and the bottom one stands. The
   pet takes cards up to 16 and stops at 17, a win pays the bet, and blackjack pays 3 to 2.
   There's no splitting or doubling. Playing cheers the pet up, whoever wins.
 - **Clean**: it makes a mess every eight hours it's awake. Each one cleaned up earns $1.
-- **Shop**: the top button shows the next thing, the bottom one buys it: a steak ($3), which
-  also cheers it up, and six treasures to collect ($5 to $150). A treasure you have can be
-  sold there for half its price.
-- **The money**: it starts with $10 and gets $3 a day. When it's all gone and you want to play, a
+- **Slots**: $1 a spin, from v88. Three of a treasure win it: a bone (1 spin in 50 or so), a
+  key (80), a star (125), a ring (200), a gem (400) or a crown (750). One you have already
+  pays what the shop gives for it. Three $ pay $10, three cherries $3 and two cherries $1.
+  In the long run you lose. The bottom button spins, the top one is for leaving.
+- **Shop**: a steak for $3, which also cheers it up. It buys treasures too ($2 for a bone, $75
+  for a crown), and asks before it does: the only way to get one back is to win it again.
+  **Leave** comes last.
+- **The money**: it starts with $10 and gets $3 a day. When it's all gone and you want to gamble, a
   shark offers a loan: $20 now, $35 back within three hours, also when the badge is off. The
-  bottom button takes it, the top one says no, and then you play for fun. **Pay** is in the
-  menu as soon as there's enough. If you lose the loan too, a hand won is worth $1, so there's
-  a way back. The time runs at night too. When the time is up it
-  warns you once more, on the badge, and gives you half an hour. Pay it.
+  bottom button takes it, the top one says no. Whenever you have nothing, a hand won at cards pays $1,
+  so there's always a way back. **Pay** is in the menu as soon as there's enough. The time
+  runs at night too. When it's up, the shark warns you once more, on the badge, and gives you
+  half an hour. Pay it.
 - **Sleep**: it sleeps by itself from 22 to 7, if the badge knows the time.
 - It's a child after a day and grown up after five. What it becomes depends on how it was
   looked after.
@@ -265,7 +270,7 @@ It's on by default, and an update from an earlier version switches it on once.
 
 Shown at boot after the startup animation, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware's version (`FW:4b086` is v86). The battery pulses
+its voltage and the firmware's version (`FW:4b089` is v89). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.
 
@@ -596,7 +601,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v86`, say: the web app shows it on
+The badge reports its version as `4bit-fw v89`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge.
 
