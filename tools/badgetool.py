@@ -3575,7 +3575,7 @@ def pet_age(d):
 
 def pet_same(a, b):
     """but for how far behind they are"""
-    return a[:23] + a[24:28] == b[:23] + b[24:28] and (min(len(a), len(b)) == PET_LEN or a[34:38] == b[34:38])
+    return a[:23] + a[24:28] == b[:23] + b[24:28] and (min(len(a), len(b)) == PET_LEN or a[34:38] + a[40:44] == b[34:38] + b[40:44])
 
 
 def _pet(b, step, payload=b""):
@@ -3602,7 +3602,7 @@ def backup_pet_set(b, want):
     (age, behind), (now, _) = pet_age(want), pet_age(got or bytes(PET_LEN))
     money = purse_of(want[PET_LEN:]) if len(want) > PET_LEN else None      # it may have had its allowance
     has = purse_of(got[PET_LEN:]) if money and got else None
-    if not got or money and (not has or has[1] != money[1] or has[0] < money[0]) or got[21] & want[21] != want[21] or got[1] < want[1] or want[1] and not age <= now <= age + behind + 3:
+    if not got or money and (not has or got[40:44] != want[40:44] or has[1] != money[1] or has[0] < money[0]) or got[21] & want[21] != want[21] or got[1] < want[1] or want[1] and not age <= now <= age + behind + 3:
         raise RuntimeError("the pet on the badge isn't as in the backup, try again")
 
 

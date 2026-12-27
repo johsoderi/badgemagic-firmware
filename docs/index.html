@@ -5186,7 +5186,7 @@ async function bakPetSet(l, want) {
   await petStep(l, 1, want); await sleep(1000);
   const got = await petStep(l, 0), now = got && at(got, 24);   // on show it has gone on living meanwhile
   // the same debt, and the same money or an allowance more
-  if (got && want.length > 32 && (got.length !== want.length || got[34] !== want[34] || petCash(got) < petCash(want))) throw new Error("the pet's money on the badge isn't as in the backup: try again");
+  if (got && want.length > 32 && (got.length !== want.length || got[34] !== want[34] || [40, 41, 42, 43].some(i => got[i] !== want[i]) || petCash(got) < petCash(want))) throw new Error("the pet's money on the badge isn't as in the backup: try again");
   if (!got || (got[21] & want[21]) !== want[21] || got[1] < want[1] || want[1] && !(now >= age && now <= age + at(want, 28) + 3)) throw new Error("the pet on the badge isn't as in the backup: try again");
 }
 async function bakRead(l, progress) {

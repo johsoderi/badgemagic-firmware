@@ -119,12 +119,12 @@ also while it's switched off.
   There's no splitting or doubling. Playing cheers the pet up, whoever wins.
 - **Clean**: it makes a mess every eight hours it's awake. Each one cleaned up earns $1.
 - **Slots**: $1 a spin, from v88. Three of a treasure win it: a bone (1 spin in 50 or so), a
-  key (80), a star (125), a ring (200), a gem (400) or a crown (750). One you have already
-  pays what the shop gives for it. Three $ pay $10, three cherries $3 and two cherries $1.
-  In the long run you lose. The bottom button spins, the top one is for leaving.
+  key (80), a star (125), a ring (200), a gem (400) or a crown (750). You can
+  have up to 32 of each (from v90); after that they pay what the shop gives for one. Three $
+  pay $10, three cherries $3 and two cherries $1. In the long run you lose. The bottom button spins, the top one is for leaving.
 - **Shop**: a steak for $3, which also cheers it up. It buys treasures too ($2 for a bone, $75
-  for a crown), and asks before it does: the only way to get one back is to win it again.
-  **Leave** comes last.
+  for a crown), and asks before it does. `x3` is how many you have. The only
+  way to get one back is to win it again. **Leave** comes last.
 - **The money**: it starts with $10 and gets $3 a day. When it's all gone and you want to gamble, a
   shark offers a loan: $20 now, $35 back within three hours, also when the badge is off. The
   bottom button takes it, the top one says no. Whenever you have nothing, a hand won at cards pays $1,
@@ -270,7 +270,7 @@ It's on by default, and an update from an earlier version switches it on once.
 
 Shown at boot after the startup animation, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware's version (`FW:4b089` is v89). The battery pulses
+its voltage and the firmware's version (`FW:4b090` is v90). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.
 
@@ -601,7 +601,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v89`, say: the web app shows it on
+The badge reports its version as `4bit-fw v90`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge.
 

@@ -62,7 +62,7 @@ static struct purse {
 	uint8_t warned;		/* the shark has said it's the last hour */
 	uint16_t cash;		/* $ */
 	uint16_t due;		/* minutes until the shark wants it */
-	uint32_t spare;
+	uint32_t more;		/* 5 bits a treasure: how many besides the first */
 } purse __attribute__((aligned(4)));
 #define PURSE_EEPROM	(PET_EEPROM + sizeof(pet))
 #define PURSE_MAGIC	0x24
@@ -1208,12 +1208,30 @@ static const uint8_t money[NSYM - CASH][7] = {
 	{ 0x08, 0x3E, 0x68, 0x3E, 0x0B, 0x3E, 0x08 },
 	{ 0x0C, 0x14, 0x22, 0x77, 0x77, 0x77, 0x22 },
 };
-/* three of each, in 6000 spins; and two cherries. One that's there already is
- * paid for, and then $0.90 of a dollar comes back in the long run */
+/* three of each, in 6000 spins; and two cherries. Sold, or paid for when
+ * there are too many, $0.90 of a dollar comes back in the long run */
 static const uint16_t odds[NSYM] = { 15, 120, 75, 30, 8, 48, 90, 300 };
 #define CHERRY2		720
 #define CASH_PAYS	10
 #define CHERRY_PAYS	3
+
+/* pet.finds has the ones there are, as before v90; purse.more the rest */
+#define MOST	32
+static int count(int k)
+{
+	return pet.finds >> k & 1 ? 1 + (purse.more >> 5 * k & 31) : 0;
+}
+
+static void add(int k, int n)		/* one more, or one less */
+{
+	n += count(k);
+	pet.finds &= ~(1 << k);
+	purse.more &= ~(31u << 5 * k);
+	if (n) {
+		pet.finds |= 1 << k;
+		purse.more |= (uint32_t)(n - 1) << 5 * k;
+	}
+}
 
 /* 7 x 7; y in 1/16 px */
 static void icon(int x, int y, int k, int v)
@@ -1256,10 +1274,10 @@ static void spin(void)
 		s->won = CASH_PAYS;
 	else if (k == CHERRY)
 		s->won = CHERRY_PAYS;
-	else if (k < NTREASURES && pet.finds >> k & 1)
+	else if (k < NTREASURES && count(k) == MOST)
 		s->won = things[k].worth;
 	else if (k < NTREASURES) {
-		pet.finds |= 1 << k;
+		add(k, 1);
 		s->fresh = 1;
 	}
 	earn(s->won);
@@ -1318,8 +1336,10 @@ static void slots(int t)
 				px(12 + (i * 7 + t / 300 * 5) % 11, (i * 5 + t / 300 * 3) % H, L(12),
 				   vis_sin((t % 300) * 128 / 300) * 2);
 			text(24, 0, things[s->got].name, L(13), 9);
-			if (s->fresh)
-				text(24, 6, "Won!", v, 9);
+			char b[8] = "x";
+			num(b + 1, count(s->got));
+			if (s->fresh)	/* and how many that makes */
+				text(24, 6, e / 1000 & 1 && count(s->got) > 1 ? b : "Won!", v, 9);
 			else
 				dollars(24, 6, "+", s->won, v);
 		} else {
@@ -1346,7 +1366,7 @@ static void slots(int t)
 #define SHOP_LEAVE	(NTREASURES + 1)
 static int owned(int i)		/* a line of the shop: 0 is the steak */
 {
-	return i && pet.finds >> (i - 1) & 1;
+	return i && count(i - 1);
 }
 
 static void trade(void)
@@ -1371,25 +1391,32 @@ static void trade(void)
 		s->told = 0;
 		return;
 	} else {
-		pet.finds &= ~(1 << (s->item - 1));
+		add(s->item - 1, -1);
 		earn(things[s->item - 1].worth);
-		s->item = 0;
+		if (!owned(s->item))
+			s->item = 0;
 	}
 	s->sure = 0;
 	s->told = now;
 }
 
-static void shop(int t)
+static void shop(int t)		/* the pet waits outside: there's no room */
 {
 	int i = s->item - 1;
 	uint32_t now = uptime_ms();
-	struct look p = seated();
-	draw_pet(&p);
 	if (idle(10000))
 		sit();
 	if (s->item == SHOP_LEAVE) {
-		text(18, 3, "Leave", L(14), 9);
+		text(12, 3, "Leave", L(14), 9);
 		return;
+	}
+	if (i < 0) {
+		meat(P(5), P(5), 330);
+	} else {
+		char b[8] = "x";
+		num(b + 1, count(i));
+		icon(1, P(2), i, L(14));
+		text(11, 3, b, L(9), 3);
 	}
 	if (s->told && now - s->told < 1300) {
 		text(24, 0, "Cash", L(8), 9);
@@ -1403,10 +1430,6 @@ static void shop(int t)
 		     sure && t / 250 & 1 ? L(15) : L(12), 9);
 		dollars(24, 6, "+", things[i].worth, L(14));
 	}
-	if (i < 0)
-		meat(P(16), P(5), 330);
-	else
-		icon(14, P(2), i, L(14));
 }
 
 /* ---- the loan shark */
