@@ -29,6 +29,7 @@
 #include "config.h"
 #include "rtc.h"
 #include "fontmini.h"
+#include "font4x6.h"
 #include "debug.h"
 
 #include "ble/setup.h"
@@ -1387,36 +1388,15 @@ static int wait_or_key(int ms, int *up)
 	return 0;
 }
 
-/* The characters the charging screen needs in the 4x6 font (X11 misc-fixed,
- * FONT_4X6 in badgetool.py): width, then columns, bit y = row y. None goes
- * below the line, so two lines and a gap are just the 11 rows. */
-static const struct { char c; uint8_t w, col[3]; } batt_font[] = {
-	{ '0', 3, { 0x0e, 0x15, 0x0e } },
-	{ '1', 3, { 0x12, 0x1f, 0x10 } },
-	{ '2', 3, { 0x12, 0x19, 0x16 } },
-	{ '3', 3, { 0x11, 0x15, 0x0b } },
-	{ '4', 3, { 0x07, 0x04, 0x1f } },
-	{ '5', 3, { 0x17, 0x15, 0x09 } },
-	{ '6', 3, { 0x0e, 0x15, 0x09 } },
-	{ '7', 3, { 0x19, 0x05, 0x03 } },
-	{ '8', 3, { 0x1a, 0x15, 0x0b } },
-	{ '9', 3, { 0x12, 0x15, 0x0e } },
-	{ '.', 1, { 0x10, 0x00, 0x00 } },
-	{ ':', 1, { 0x12, 0x00, 0x00 } },
-	{ 'F', 3, { 0x1f, 0x05, 0x01 } },
-	{ 'V', 3, { 0x0f, 0x18, 0x0f } },
-	{ 'W', 3, { 0x1f, 0x0c, 0x1f } },
-	{ 'b', 3, { 0x1f, 0x12, 0x0c } },
-};
-
+/* In the 4x6 font: two lines and a gap are just the 11 rows */
 static void batt_puts(const char *s, int col, int row)
 {
 	for (; *s; s++) {
-		for (unsigned k = 0; k < sizeof(batt_font) / sizeof(batt_font[0]); k++) {
-			if (batt_font[k].c != *s)
+		for (unsigned k = 0; k < FONT4X6_N; k++) {
+			if (font4x6[k].c != *s)
 				continue;
-			for (int i = 0; i < batt_font[k].w && col < LED_COLS; i++)
-				fb[col++] |= batt_font[k].col[i] << row;
+			for (int i = 0; i < font4x6[k].w && col < LED_COLS; i++)
+				fb[col++] |= font4x6[k].col[i] << row;
 			col++;
 			break;
 		}

@@ -114,6 +114,8 @@ From v94 the right edge shows what the two buttons do, next to them: the two cor
 follow each other are for the next choice, and the tick does it. At the table it's `H` and `s`
 (hit, stay), and the shark gets a tick for yes or an X for no.
 
+The time is in the corner where the pet isn't (from v96), once the clock is set.
+
 - **Feed**: a meal costs $1 and fills a quarter. Without money there's no food: win some
   at blackjack first. It's hungry again after 20 hours or so. It eats
   as much as you give it, also when that's bad for it.
@@ -276,7 +278,7 @@ It's on by default, and an update from an earlier version switches it on once.
 
 Shown at boot after the startup animation, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware's version (`FW:4b094` is v94). The battery pulses
+its voltage and the firmware's version (`FW:4b096` is v96). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.
 
@@ -607,7 +609,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v94`, say: the web app shows it on
+The badge reports its version as `4bit-fw v96`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge.
 

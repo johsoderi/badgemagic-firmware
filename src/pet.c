@@ -14,6 +14,7 @@
 #include "demos.h"
 #include "data.h"
 #include "fontmini.h"
+#include "font4x6.h"
 #include "leddrv.h"
 #include "rtc.h"
 #include "ISP583.h"
@@ -333,6 +334,8 @@ static struct show {
 	int16_t won;
 	uint8_t got, fresh, seed;	/* the slots: three of these; its first one */
 	uint8_t top, low;	/* what the buttons do now; 0: nothing */
+	uint8_t left;		/* the clock is on that side */
+	uint32_t moved;		/* since */
 	uint32_t told;		/* the cash shows in the shop since */
 	uint32_t sure;		/* and it has asked */
 	uint32_t fin;		/* when the shark shows itself again */
@@ -796,6 +799,34 @@ static void bar(int y, int v, int max)	/* 24 px: the last one in grey */
 			px(19 + x, y + j, L(1) + lim(n, 0, 16) * L(12) / 16, 256);
 }
 
+/* the time, dim, in the corner it isn't in: they change sides */
+static void corner_clock(uint32_t now)
+{
+	int m = clock_min() % 1440, h = m / 60;
+	if (!clock_min())		/* not set */
+		return;
+	m %= 60;
+	char b[6] = { '0' + h / 10, '0' + h % 10, ':', '0' + m / 10, '0' + m % 10 };
+	if (s->left ? s->x < 21 : s->x > 22) {
+		s->left = !s->left;
+		s->moved = now;
+	}
+	int k = lim(now - s->moved, 0, 600), left = k < 300 ? !s->left : s->left;
+	int v = (asleep ? L(5) : L(7)) * abs(k - 300) / 300;
+	int x = left ? 0 : W - 17;	/* digits are 3 wide, the colon 1 */
+	for (int i = 0; i < 17 * 5; i++)	/* nothing rises into it */
+		px(x + i % 17, i / 17, 0, 256);
+	for (int i = 0; i < 5; i++)
+		for (int n = 0; n < FONT4X6_N; n++) {
+			if (font4x6[n].c != b[i])
+				continue;
+			for (int j = 0; j < font4x6[n].w * 5; j++)
+				if (font4x6[n].col[j / 5] >> j % 5 & 1)
+					px(x + j / 5, j % 5, v, 256);
+			x += font4x6[n].w + 1;
+		}
+}
+
 static void home(int t)
 {
 	uint32_t now = uptime_ms();
@@ -809,6 +840,8 @@ static void home(int t)
 			dropping(41 - 5 * i, now + 300 * i);
 			right -= i ? 5 : 3;
 		}
+	if (!slim)
+		corner_clock(now);
 	struct look p = normal();
 	int left = (ages[pet.stage].w + p.wide) / 32 + 1;
 	if (right > W - left)
@@ -850,7 +883,8 @@ static void home(int t)
 		static const uint8_t star[] = { 3, 1, 8, 4, 14, 1, 33, 2, 38, 6, 41, 1, 29, 5 };
 		if (!slim)
 			for (int i = 0; i < 14; i += 2)
-				px(star[i], star[i + 1], 40 + wave(now + i * 370, 2100 + i * 90) / 4, 256);
+				if (star[i + 1] > 5 || (s->left ? star[i] > 18 : star[i] < 26))
+					px(star[i], star[i + 1], 40 + wave(now + i * 370, 2100 + i * 90) / 4, 256);
 		p.lid = 16;
 		p.mood = 5;
 		p.glow = 3 + wave(now, 3000) / 60;
@@ -861,7 +895,8 @@ static void home(int t)
 		for (int i = 0; i < 3; i++) {	/* z */
 			static const uint32_t z[] = { 7, 2, 7 };
 			int k = (now + i * 1000) % 3000;
-			bits(s->x + 5 + k / 330, 5 - k / 430, z, 3, 3, vis_sin(k * 128 / 3000) * L(9) / 127);
+			/* not into the clock */
+			bits(s->x + (!s->left && s->x > 10 ? -7 - k / 330 : 5 + k / 330), 5 - k / 430, z, 3, 3, vis_sin(k * 128 / 3000) * L(9) / 127);
 		}
 	if (!asleep && pet.food < 15 && !slim)
 		sweat(s->x + 4, now);
