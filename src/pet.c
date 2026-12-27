@@ -678,12 +678,12 @@ static void mop(int x, int y)		/* px */
 
 /* the treasures, 7 x 7, and what the shop gives for them */
 static const struct { char name[6]; uint8_t worth, b[7]; } things[NTREASURES] = {
-	{ "Gem",   40, { 0x1C, 0x3E, 0x7F, 0x7F, 0x3E, 0x1C, 0x08 } },
-	{ "Bone",  2,  { 0x03, 0x07, 0x0E, 0x1C, 0x38, 0x70, 0x60 } },
-	{ "Key",   5,  { 0x00, 0x30, 0x48, 0x4F, 0x4B, 0x30, 0x00 } },
-	{ "Ring",  20, { 0x08, 0x1C, 0x22, 0x41, 0x41, 0x22, 0x1C } },
-	{ "Crown", 75, { 0x00, 0x49, 0x6B, 0x7F, 0x7F, 0x7F, 0x00 } },
-	{ "Star",  10, { 0x08, 0x1C, 0x7F, 0x3E, 0x3E, 0x77, 0x41 } },
+	{ "Gem",   80, { 0x1C, 0x3E, 0x7F, 0x7F, 0x3E, 0x1C, 0x08 } },
+	{ "Bone",  4,  { 0x06, 0x07, 0x0F, 0x1C, 0x78, 0x70, 0x30 } },
+	{ "Key",   10, { 0x00, 0x30, 0x48, 0x4F, 0x4B, 0x30, 0x00 } },
+	{ "Ring",  40, { 0x08, 0x1C, 0x22, 0x41, 0x41, 0x22, 0x1C } },
+	{ "Crown", 150, { 0x00, 0x49, 0x6B, 0x7F, 0x7F, 0x7F, 0x00 } },
+	{ "Star",  20, { 0x08, 0x1C, 0x7F, 0x3E, 0x3E, 0x77, 0x41 } },
 };
 #define STEAK_PRICE	3
 #define STEAK		35
@@ -1002,6 +1002,7 @@ static void eat(int t)
 	}
 }
 
+#define CLEAN_PAYS	5	/* each */
 static void clean(int t)
 {
 	struct look p = normal();
@@ -1019,9 +1020,9 @@ static void clean(int t)
 	for (int i = 0; i < 4 && x < 34 && t < 1500 + 9999 * !pet.dirt; i++)	/* it sparkles */
 		px(18 + i * 7, 2 + i * 5 % 8, L(8) + wave(t + i * 170, 500) / 2, 256);
 	if (t > 1500 && pet.dirt)	/* it pays */
-		dollars(24, 3, "+", pet.dirt, L(14));
+		dollars(24, 3, "+", CLEAN_PAYS * pet.dirt, L(14));
 	if (t > (pet.dirt ? 2900 : 2100)) {
-		earn(pet.dirt);
+		earn(CLEAN_PAYS * pet.dirt);
 		pet.dirt = 0;
 		pet.flies = 0;
 		pet.gut = 0;
@@ -1290,10 +1291,10 @@ static const uint8_t money[][7] = {
 	{ 0x0C, 0x14, 0x22, 0x77, 0x77, 0x77, 0x22 },
 	{ 0x06, 0x0C, 0x18, 0x3E, 0x0C, 0x18, 0x10 },
 };
-/* three of each, in 6000 spins; and two cherries. Sold, or paid for when
- * there are too many, $0.95 of a dollar comes back in the long run */
-static const uint16_t odds[NSYM] = { 16, 130, 80, 32, 8, 50, 93, 315 };
-#define CHERRY2		800
+/* three of each, in 6000 spins; and two cherries. $0.51 of a dollar comes back
+ * as money, and $1.01 as treasures, once they're sold */
+static const uint16_t odds[NSYM] = { 16, 130, 80, 32, 8, 50, 100, 360 };
+#define CHERRY2		960
 #define CASH_PAYS	10
 #define CHERRY_PAYS	3
 
