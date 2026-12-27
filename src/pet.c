@@ -799,6 +799,20 @@ static void bar(int y, int v, int max)	/* 24 px: the last one in grey */
 			px(19 + x, y + j, L(1) + lim(n, 0, 16) * L(12) / 16, 256);
 }
 
+/* the 4x6 font: 5 rows, digits 3 wide */
+static void small(int x, int y, const char *t, int v)
+{
+	for (; *t; t++)
+		for (const struct font4x6 *g = font4x6; g < font4x6 + FONT4X6_N; g++) {
+			if (g->c != *t)
+				continue;
+			for (int j = 0; j < g->w * 5; j++)
+				if (g->col[j / 5] >> j % 5 & 1)
+					px(x + j / 5, y + j % 5, v, 256);
+			x += g->w + 1;
+		}
+}
+
 /* the time, dim, in the corner it isn't in: they change sides */
 static void corner_clock(uint32_t now)
 {
@@ -816,23 +830,23 @@ static void corner_clock(uint32_t now)
 	int x = left ? 0 : W - 17;	/* digits are 3 wide, the colon 1 */
 	for (int i = 0; i < 17 * 5; i++)	/* nothing rises into it */
 		px(x + i % 17, i / 17, 0, 256);
-	for (int i = 0; i < 5; i++)
-		for (int n = 0; n < FONT4X6_N; n++) {
-			if (font4x6[n].c != b[i])
-				continue;
-			for (int j = 0; j < font4x6[n].w * 5; j++)
-				if (font4x6[n].col[j / 5] >> j % 5 & 1)
-					px(x + j / 5, j % 5, v, 256);
-			x += font4x6[n].w + 1;
-		}
+	small(x, 0, b, v);
 }
+
+static void remind(int t);
 
 static void home(int t)
 {
 	uint32_t now = uptime_ms();
 	int slim = s->menu || s->stats;
-	if (slim && now - s->key > (s->menu ? 6000 : 9000))
+	if (slim && now - s->key > (s->menu ? 6000 : 9000)) {
+		if (s->stats && purse.debt) {	/* and then what it owes */
+			go(REMIND);
+			remind(0);
+			return;
+		}
 		slim = s->menu = s->stats = 0;
+	}
 
 	int right = 37;		/* it keeps clear of its droppings */
 	if (!slim)
@@ -1158,7 +1172,7 @@ static void sum(int y, int n, int v)
 {
 	char b[8];
 	num(b, n);
-	text(n < 10 ? 41 : 37, y, b, v, 2);
+	small(n < 10 ? 41 : 37, y, b, v);
 }
 
 static void hand(int t)

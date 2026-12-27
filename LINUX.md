@@ -5,10 +5,10 @@ updates the firmware on Linux too, and connects to the badge over USB. What's
 different is that Linux doesn't let programs use a USB device until a rule says
 so. That is set up once, and takes a minute.
 
-The first install has been done on Linux, on a micro-USB badge. The rules below
-are written from the badge's USB ids and haven't been tried on every
-distribution: if they don't work on yours, see
-[When it doesn't work](#when-it-doesnt-work).
+The first install has been done on Linux, on a micro-USB badge, with rules like
+the ones below for connecting and flashing. The one for badgetool and the one
+for the bootloader's other id (`1a86`) haven't been tried yet. If something
+doesn't work, see [When it doesn't work](#when-it-doesnt-work).
 
 ## 1. The rules
 
@@ -23,12 +23,12 @@ Paste this in a terminal:
 ```sh
 sudo tee /etc/udev/rules.d/70-badgemagic.rules >/dev/null <<'EOF'
 # LED badge, running: WebHID, Web Serial, and badgetool
-KERNEL=="hidraw*", ATTRS{idVendor}=="0416", ATTRS{idProduct}=="5020", MODE="0660", TAG+="uaccess"
-SUBSYSTEM=="tty", ATTRS{idVendor}=="0416", ATTRS{idProduct}=="5020", MODE="0660", TAG+="uaccess"
-SUBSYSTEM=="usb", ATTR{idVendor}=="0416", ATTR{idProduct}=="5020", MODE="0660", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="0416", ATTRS{idProduct}=="5020", GROUP="dialout", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0416", ATTRS{idProduct}=="5020", GROUP="dialout", MODE="0660", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0416", ATTR{idProduct}=="5020", GROUP="dialout", MODE="0660", TAG+="uaccess"
 # LED badge, in its bootloader: flashing, with WebUSB or wchisp
-SUBSYSTEM=="usb", ATTR{idVendor}=="4348", ATTR{idProduct}=="55e0", MODE="0660", TAG+="uaccess"
-SUBSYSTEM=="usb", ATTR{idVendor}=="1a86", ATTR{idProduct}=="55e0", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="4348", ATTR{idProduct}=="55e0", GROUP="dialout", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="1a86", ATTR{idProduct}=="55e0", GROUP="dialout", MODE="0660", TAG+="uaccess"
 EOF
 sudo udevadm control --reload-rules
 ```
@@ -37,9 +37,12 @@ Then unplug the badge and plug it in again.
 
 `uaccess` gives the devices to whoever is logged in at the computer. It needs
 systemd (or elogind), which most distributions have. Without it, or over SSH,
-put `GROUP="dialout"` instead of `TAG+="uaccess"` on every line, add yourself to
-that group with `sudo usermod -aG dialout $USER`, and log out and in. On Arch
-the group is called `uucp`.
+the group `dialout` has access too: add yourself with
+`sudo usermod -aG dialout $USER`, and log out and in. On Arch the group is
+called `uucp`: change it in the rules.
+
+`ID_MM_DEVICE_IGNORE` keeps ModemManager from trying the badge's serial port as
+a modem when it's plugged in.
 
 The file's number has to be below 73, or `uaccess` does nothing.
 

@@ -138,7 +138,8 @@ The time is in the corner where the pet isn't (from v96), once the clock is set.
   shark offers a loan: $20 now, $35 back within three hours, also when the badge is off. The
   bottom button takes it, the top one says no. Whenever you have nothing, a hand won at cards pays $1,
   so there's always a way back. **Pay** is in the menu as soon as there's enough. The time
-  runs at night too. When it's up, the shark warns you once more, on the badge, and gives you
+  runs at night too. While you owe, the bottom button shows the debt and the time left after
+  everything else (from v97). When it's up, the shark warns you once more, on the badge, and gives you
   half an hour. Pay it.
 - **Sleep**: it sleeps by itself from 22 to 7, if the badge knows the time.
 - It's a child after a day and grown up after five. What it becomes depends on how it was
@@ -279,7 +280,7 @@ It's on by default, and an update from an earlier version switches it on once.
 
 Shown at boot after the startup animation, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware's version (`FW:4b096` is v96). The battery pulses
+its voltage and the firmware's version (`FW:4b097` is v97). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.
 
@@ -610,7 +611,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v96`, say: the web app shows it on
+The badge reports its version as `4bit-fw v97`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge.
 
