@@ -1840,21 +1840,24 @@ async function blMeet(dev) {
   if (id[0] !== 0x82 || id[1] !== 0x16) throw new Error(`that's another chip (${hexOf(id)}), not the badge's CH582`);
   const c = await blAsk(dev, "reading its settings", BL.READ_CONFIG, [0x1f, 0]), uid = c.slice(18, 26), w = i => uid[i] | uid[i + 1] << 8;
   if (uid.length !== 8 || (w(0) + w(2) + w(4) & 0xffff) !== w(6)) throw new Error("its chip id doesn't add up: try again");
-  // the chip's settings: 45 0f ff 4f on a badge from the factory, 4f 3f 0f 45 after the first install
-  const factory = c[10] === 0x45;
-  if (!factory && c[10] !== 0x4f) throw new Error(`the chip has settings this page doesn't know (${hexOf(c.slice(2, 14))})`);
+  // the chip's settings: 45 0f ff 4f on a badge from the factory, 47 3f 0f 45 after the first install. Up to
+  // v96 that was 4f, like wchisp 0.3's 'config reset': bit 3 makes PB23 a reset pin, see blReset
+  const factory = c[10] === 0x45, resetPin = !!(c[10] & 8);
+  if (!factory && (c[10] & ~8) !== 0x47) throw new Error(`the chip has settings this page doesn't know (${hexOf(c.slice(2, 14))})`);
   // data goes over scrambled with a key made from the chip id
   const sum = uid.reduce((a, b) => a + b & 255, 0), key = new Uint8Array(8).fill(sum);
   key[7] = sum + id[0] & 255;
-  return { key, factory };
+  return { key, factory, resetPin };
 }
-// The first install: the chip maker's default settings, as 'wchisp config reset' writes
-// them. The bootloader erases the start of the old firmware along with it.
+// The first install: settings that let the chip be written. The bootloader erases the start of
+// the old firmware along with it, and only changes them after a real power-on. What 'wchisp config
+// reset' (0.3) writes is this with 0x4f first: that also makes PB23 a reset pin, and the micro-USB
+// board has LEDs on it, so its firmware restarted itself as soon as it lit them.
 async function blReset(dev) {
-  const r = await blAsk(dev, "changing its settings", BL.WRITE_CONFIG, [7, 0, 255, 255, 255, 255, 255, 255, 255, 255, 0x4f, 0xff, 0x0f, 0xd5], 5000);
+  const r = await blAsk(dev, "changing its settings", BL.WRITE_CONFIG, [7, 0, 255, 255, 255, 255, 255, 255, 255, 255, 0x47, 0xff, 0x0f, 0xd5], 5000);
   if (r[0] !== 0) throw new Error(`changing its settings: refused (${hexOf(r)})`);
   const c = await blAsk(dev, "reading its settings", BL.READ_CONFIG, [7, 0]);
-  if (hexOf(c.slice(2, 14)) !== "ff ff ff ff ff ff ff ff 4f 3f 0f 45") throw new Error(`its settings didn't change as they should (${hexOf(c.slice(2, 14))})`);
+  if (hexOf(c.slice(2, 14)) !== "ff ff ff ff ff ff ff ff 47 3f 0f 45") throw new Error(`its settings didn't change (${hexOf(c.slice(2, 14))}). They only can right after the power has been cut: unplug it, short C3 as in the steps, and try again`);
 }
 async function blKey(dev, key) {
   const r = await blAsk(dev, "agreeing on the key", BL.KEY, new Array(30).fill(0));
@@ -1883,10 +1886,10 @@ async function blFlash(dev, f, stockOk, clean) {
   const show = (what, from, to) => p => say(`${what} ${Math.floor(p * 100)} %. Keep it plugged in.`, from + (to - from) * p);
   const kb = Math.ceil(f.data.length / 4096) * 4;   // the flash is erased 4 KB at a time
   if (kb * 1024 > FW_ROOM) throw new Error("it would reach the badge's messages");
-  const { key, factory } = await blMeet(dev);
+  const { key, factory, resetPin } = await blMeet(dev), repair = resetPin && f.board !== 1;   // USB-C has no LEDs on PB23
   if (factory && !stockOk) { $("fwGuide").open = true; throw new Error("it still has its original firmware. Follow the steps for that, and tick the box in step 2"); }
   await blKey(dev, key);
-  if (factory) { say("Unlocking the chip. Keep it plugged in.", .02); fw.hurt = true; await blReset(dev); await blKey(dev, key); }
+  if (factory || repair) { say(`${factory ? "Unlocking the chip" : "Repairing the chip's settings"}. Keep it plugged in.`, .02); fw.hurt = true; await blReset(dev); await blKey(dev, key); }
   if (clean) { say("Erasing messages and settings. Keep it plugged in.", .02); fw.wiped = true; await blWipe(dev); }
   say(`Erasing ${clean ? "the old firmware, clips and clocks" : "the old firmware"}. Keep it plugged in.`, .03); fw.hurt = true;
   const gone = await blAsk(dev, "erasing", BL.ERASE, u32le(clean ? FLASH_KB : kb), 15000);

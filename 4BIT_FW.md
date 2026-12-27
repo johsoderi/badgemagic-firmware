@@ -646,7 +646,14 @@ and has been tested against the chip's own bootloader code in an emulator, but
 not yet on a factory badge. The original firmware can't be saved or restored.
 When flashing is done, the page shows a short guide to the buttons and the menu.
 
-With wchisp: power the badge up from nothing with
+**A micro-USB badge that keeps restarting** after its first install (it drops off
+USB again and again, and the LEDs only flash now and then) isn't broken. The page
+used to switch on the chip's reset pin, which that board also uses for LEDs, and
+`wchisp config reset` (0.3) still does. Follow the same steps once more with the
+current page: it corrects the setting and flashes again.
+
+With wchisp, **USB-C badges only** (on a micro-USB one, `config reset` in wchisp 0.3
+causes the restarts above): power the badge up from nothing with
 the button nearest USB held, by unplugging the battery or briefly shorting C3,
 then within ~10 s:
 
