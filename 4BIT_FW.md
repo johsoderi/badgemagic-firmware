@@ -265,7 +265,7 @@ It's on by default, and an update from an earlier version switches it on once.
 
 Shown at boot after the startup animation, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware's version (`FW:4b085` is v85). The battery pulses
+its voltage and the firmware's version (`FW:4b086` is v86). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.
 
@@ -596,7 +596,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v85`, say: the web app shows it on
+The badge reports its version as `4bit-fw v86`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge.
 

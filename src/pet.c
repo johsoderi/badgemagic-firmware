@@ -1329,7 +1329,7 @@ static void ask(int t)		/* there's no money: it comes to help */
 			dollars(12, 0, "+", LOAN, t / 300 & 1 ? L(15) : L(11));
 		} else {
 			dollars(12, 0, "-", DEBT, L(13));
-			text(13, 5, "3 h", L(13), 3);
+			text(13, 5, "3h", L(13), 3);
 		}
 	}
 	if (s->ph == 1 && t < 600)
@@ -1392,10 +1392,13 @@ static void remind(int t)	/* it lets itself be seen */
 			dirty = 1;
 		}
 		dollars(17, 0, "Owe ", purse.debt, L(9));
-		if (purse.due > 60)
-			strcpy(num(b, (purse.due + 59) / 60), " h");
-		else
-			strcpy(num(b, purse.due), " min");
+		char *e = b;
+		if (purse.due >= 60) {
+			e = num(b, purse.due / 60);
+			*e++ = 'h';
+			*e++ = ' ';
+		}
+		strcpy(num(e, purse.due % 60), "m");
 		text(17, 6, b, t / 300 & 1 ? L(15) : L(9), 12);
 	}
 	if (t > 9000) {
