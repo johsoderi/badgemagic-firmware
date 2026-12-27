@@ -100,25 +100,37 @@ also while it's switched off.
 
 | | |
 |---|---|
-| It hatches after three minutes, or at once when you help<br>![An egg cracks and a baby hops out](pictures/pet-egg.gif) | The menu<br>![Feed, Play, Clean and Sleep next to the pet](pictures/pet-menu.gif) |
-| Digging for treasure<br>![Holes that glow brighter the nearer the treasure is](pictures/pet-dig.gif) | Neglected<br>![Pale, sweating, next to its droppings](pictures/pet-neglect.gif) |
+| It hatches after three minutes, or at once when you help<br>![An egg cracks and a baby hops out](pictures/pet-egg.gif) | The menu<br>![Feed, Play, Clean, Sleep and Shop next to the pet](pictures/pet-menu.gif) |
+| Blackjack, and the pet deals<br>![The pet goes bust with 25: $5 won](pictures/pet-blackjack.gif) | The shop<br>![A steak and treasures with their prices](pictures/pet-shop.gif) |
+| Out of money: somebody wants to help<br>![A shark with a hat comes up and offers $20](pictures/pet-shark.gif) | Neglected<br>![Pale, sweating, next to its droppings](pictures/pet-neglect.gif) |
 
 | | short press | hold |
 |---|---|---|
 | top button | the menu, and the next line in it: what the pet needs most comes first | back to the badge's menu |
-| bottom button | does it; without the menu: how the pet is (food, fun, energy, then its age and treasures) | switch off |
+| bottom button | does it; without the menu: how the pet is (food, fun, energy, then its age and treasures, then the money) | switch off |
 
-- **Feed**: a meal fills a quarter. It's hungry again after 20 hours or so. It eats
+- **Feed**: a meal costs $1 and fills a quarter. Without money there are scraps, which
+  fill less. It's hungry again after 20 hours or so. It eats
   as much as you give it, also when that's bad for it.
-- **Play**: something is buried in one of seven places, and it digs three times. A hole
-  is brighter the nearer it is; a dark one is four or more places off. There are six
-  treasures to collect, a snack, and an old boot.
-- **Clean**: it makes a mess every eight hours it's awake.
+- **Play**: blackjack, from v85. The top button changes the bet ($1, $5, all of it, or
+  **Leave**) and the bottom one deals. Then the top button takes a card and the bottom one stands. The
+  pet takes cards up to 16 and stops at 17, a win pays the bet, and blackjack pays 3 to 2.
+  There's no splitting or doubling. Playing cheers the pet up, whoever wins.
+- **Clean**: it makes a mess every eight hours it's awake. Each one cleaned up earns $1.
+- **Shop**: the top button shows the next thing, the bottom one buys it: a steak ($3), which
+  also cheers it up, and six treasures to collect ($5 to $150). A treasure you have can be
+  sold there for half its price.
+- **The money**: it starts with $10 and gets $3 a day. When it's all gone and you want to play, a
+  shark offers a loan: $20 now, $35 back within three hours, also when the badge is off. The
+  bottom button takes it, the top one says no, and then you play for fun. **Pay** is in the
+  menu as soon as there's enough. If you lose the loan too, a hand won is worth $1, so there's
+  a way back. The time runs at night too. When the time is up it
+  warns you once more, on the badge, and gives you half an hour. Pay it.
 - **Sleep**: it sleeps by itself from 22 to 7, if the badge knows the time.
 - It's a child after a day and grown up after five. What it becomes depends on how it was
   looked after.
 - It can die: left alone, after about three days. A weekend is fine if it was fed before.
-  The three ways to go aren't pretty.
+  The four ways to go aren't pretty.
 - When the clock isn't to be trusted (`--:--:--`), only the time it's on show counts,
   until the clock is set.
 
@@ -224,7 +236,7 @@ web app keeps its place.
 ## Backup
 
 Everything you put on the badge in one file: clips, clocks, playlist, messages,
-overlay, settings and, from v80, Pet Blob. **Backup** on the web app's Badge tab, or:
+overlay, settings and, from v80, Pet Blob (from v85 with its money). **Backup** on the web app's Badge tab, or:
 
     python badgetool.py backup my-badge.json
     python badgetool.py restore my-badge.json     # --only clips messages overlay settings pet
@@ -236,7 +248,8 @@ devices aren't.
 
 A restored pet goes on from where it was when the backup was made, however long
 ago that is, and takes the place of the one on the badge (badgetool asks first).
-A backup without a pet leaves the badge's alone.
+A backup without a pet leaves the badge's alone. A pet from a v80 backup has no money
+in it, and starts with $10.
 
 ## The startup animation
 
@@ -252,7 +265,7 @@ It's on by default, and an update from an earlier version switches it on once.
 
 Shown at boot after the startup animation, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware's version (`FW:4b080` is v80). The battery pulses
+its voltage and the firmware's version (`FW:4b085` is v85). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.
 
@@ -583,7 +596,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v80`, say: the web app shows it on
+The badge reports its version as `4bit-fw v85`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge.
 
@@ -729,7 +742,7 @@ Misc commands added on this branch:
 | 18 | `GO`: restart into the chip's bootloader, for an update; USB only, no reply |
 | 19 | the greys: 0 better, 1 brighter |
 | 20 | the playlist: step 0 read, 1 set (seconds u16, n, n clip ids), 2 play; details in `src/playlist.c` |
-| 21 | Pet Blob, for backups: step 0 read, 1 set (32 bytes); details in `src/pet.c` |
+| 21 | Pet Blob, for backups: step 0 read, 1 set (32 bytes, and from v85 12 more: its money); details in `src/pet.c` |
 
 A command longer than 60 bytes takes several USB packets, and one from another
 tab or program in between ruins it. So the web app and badgetool send clips and

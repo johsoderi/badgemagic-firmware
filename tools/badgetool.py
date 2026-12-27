@@ -3493,6 +3493,7 @@ def cmd_bootloader(a):
 BACKUP_FORMAT = "4bit-fw badge backup"
 BACKUP_PARTS = ("clips", "messages", "overlay", "settings", "pet")
 PET_FW, PET_LEN = 80, 32
+PURSE_FW, PURSE_LEN = 81, 12        # its money: after the pet, and apart from it in the file
 # setting: its name in status(), and the command that sets it
 BACKUP_SET = {
     "brightness": ("brightness", lambda v: bytes([CMD_MISC, MISC_BRIGHTNESS, v])),
@@ -3546,18 +3547,35 @@ def backup_playlist_set(b, want):
 
 def pet_whole(d):
     """a pet as the badge has it (struct pet_state in src/pet.c)"""
-    if len(d) != PET_LEN or d[0] != 0x47:
-        return False
+    return len(d) == PET_LEN and d[0] == 0x47 and _pet_check(d, 23)
+
+
+def purse_whole(d):
+    """its money (struct purse)"""
+    return len(d) == PURSE_LEN and d[0] == 0x24 and _pet_check(d, 1) and purse_of(d)[0] <= 999
+
+
+def _pet_check(d, at):
     c = 0x96
     for i, v in enumerate(d):
-        if i != 23:
+        if i != at:
             c = (c << 1 & 0xFF | c >> 7) ^ v
-    return c == d[23]
+    return c == d[at]
+
+
+def purse_of(d):
+    """-> ($ it has, $ it owes)"""
+    return struct.unpack("<H", d[4:6])[0], d[2]
 
 
 def pet_age(d):
     """-> (minutes old, minutes it still has to catch up)"""
     return struct.unpack("<II", d[24:32])
+
+
+def pet_same(a, b):
+    """but for how far behind they are"""
+    return a[:23] + a[24:28] == b[:23] + b[24:28] and (min(len(a), len(b)) == PET_LEN or a[34:38] == b[34:38])
 
 
 def _pet(b, step, payload=b""):
@@ -3567,20 +3585,24 @@ def _pet(b, step, payload=b""):
     st = struct.unpack("b", r[4:5])[0]
     if st:
         raise RuntimeError(f"the badge refused the pet ({st})")
-    return r[8:8 + PET_LEN] if r[5] else None
+    return bytes(r[8:8 + PET_LEN + (PURSE_LEN if r[6] == PURSE_LEN else 0)]) if r[5] else None
 
 
 def backup_pet(b):
-    """None: there isn't one, or older firmware"""
+    """the pet and, from v81, its money; None: there isn't one, or older firmware"""
     return _pet(b, 0) if fw_no(b.status()["firmware"]) >= PET_FW else None
 
 
 def backup_pet_set(b, want):
+    if fw_no(b.status()["firmware"]) < PURSE_FW:
+        want = want[:PET_LEN]
     _pet(b, 1, want)
     time.sleep(1.0)
     got = _pet(b, 0)            # on show it has gone on living meanwhile
     (age, behind), (now, _) = pet_age(want), pet_age(got or bytes(PET_LEN))
-    if not got or got[21] & want[21] != want[21] or got[1] < want[1] or want[1] and not age <= now <= age + behind + 3:
+    money = purse_of(want[PET_LEN:]) if len(want) > PET_LEN else None      # it may have had its allowance
+    has = purse_of(got[PET_LEN:]) if money and got else None
+    if not got or money and (not has or has[1] != money[1] or has[0] < money[0]) or got[21] & want[21] != want[21] or got[1] < want[1] or want[1] and not age <= now <= age + behind + 3:
         raise RuntimeError("the pet on the badge isn't as in the backup, try again")
 
 
@@ -3610,7 +3632,8 @@ def backup_read(b):
             "firmware": b.status()["firmware"], "settings": backup_settings(b),
             "messages": enc(m) if m else None, "texts": enc(store_read(b)), "overlay": enc(overlay_read(b)),
             "overlay_texts": enc(store_read(b, MISC_OVTEXTS, b"OVT")), "clips": clips, "playlist": backup_playlist(b),
-            "pet": enc(pet) if pet else None}
+            "pet": enc(pet[:PET_LEN]) if pet else None,
+            "pet_money": enc(pet[PET_LEN:]) if pet and len(pet) > PET_LEN else None}
 
 
 def backup_parse(text):
@@ -3637,6 +3660,11 @@ def backup_parse(text):
            "pet": dec(j.get("pet"), "pet") or None}
     if out["pet"] and not pet_whole(out["pet"]):
         raise ValueError("its pet is damaged")
+    money = dec(j.get("pet_money"), "pet")
+    if out["pet"] and money:
+        if not purse_whole(money):
+            raise ValueError("its pet's money is damaged")
+        out["pet"] += money
     m = out["messages"]
     if m and (len(m) < 64 or m[:4] != b"wang" or len(m) > 0x7C00 or len(m) != 64 + sum(struct.unpack(">8H", m[16:32])) * 11):
         raise ValueError("its messages are damaged")
@@ -3743,7 +3771,7 @@ def cmd_restore(a):
         pet = None
     if pet and not a.yes:
         now = backup_pet(b)
-        if now and now[:23] + now[24:28] != pet[:23] + pet[24:28]:
+        if now and not pet_same(now, pet):
             print("the pet on the badge is replaced by the one in the backup")
             if input("go on? [y/N] ").strip().lower() not in ("y", "yes"):
                 sys.exit("nothing was changed")

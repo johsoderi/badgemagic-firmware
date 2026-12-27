@@ -659,7 +659,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
 const COLS = 44, ROWS = 11;
 const VID = 0x0416, PID = 0x5020;
 const CMD_POWER = 1, CMD_STREAM_SET = 2, CMD_STREAM_BM = 3, CMD_BLE = 4, CMD_SAVE = 6, CMD_MISC = 8;
-const MISC_SPLASH = 0, MISC_BRIGHTNESS = 1, MISC_TIME = 2, MISC_BATTERY = 3, MISC_STATUS = 4, MISC_GREY = 19, GREY_FW = 53, MISC_PLAYLIST = 20, PL_FW = 67, PL_MAX = 50, MISC_PET = 21, PET_FW = 80;
+const MISC_SPLASH = 0, MISC_BRIGHTNESS = 1, MISC_TIME = 2, MISC_BATTERY = 3, MISC_STATUS = 4, MISC_GREY = 19, GREY_FW = 53, MISC_PLAYLIST = 20, PL_FW = 67, PL_MAX = 50, MISC_PET = 21, PET_FW = 80, PURSE_FW = 81;
 const MISC_CHARGING = 5;  // firmware 1.3.0: charging screen seconds, 0 = off, 255 = until a button
 const MISC_SLOT = 9;  // firmware 1.5.0: show slot N now / which slots are filled
 // firmware 1.7.0: Bluetooth link settings, in Bluetooth units (intervals 1.25 ms,
@@ -5164,23 +5164,29 @@ async function bakPlaylistSet(l, want) {
   const p = await plStep(l, 1, plBytes(want.seconds, ids));
   if (p.secs !== want.seconds || p.ids.join() !== ids.join()) throw new Error("the playlist on the badge isn't as in the backup: try again");
 }
-// Pet Blob, 32 bytes as the badge has it (struct pet_state in src/pet.c); null: there isn't one
-function petWhole(d) {
-  if (d.length !== 32 || d[0] !== 0x47) return false;
-  let c = 0x96; d.forEach((v, i) => { if (i !== 23) c = ((c << 1 | c >> 7) & 0xff) ^ v; });
-  return c === d[23];
+// Pet Blob as the badge has it, 32 bytes, and from v81 its money, 12 (struct pet_state and purse in src/pet.c);
+// null: there isn't one. In the file they're apart: versions from before the money can read it too
+function petCheck(d, at) {
+  let c = 0x96; d.forEach((v, i) => { if (i !== at) c = ((c << 1 | c >> 7) & 0xff) ^ v; });
+  return c === d[at];
 }
+const petWhole = d => d.length === 32 && d[0] === 0x47 && petCheck(d, 23);
+const petCash = d => d[36] | d[37] << 8;
+const purseWhole = d => d.length === 12 && d[0] === 0x24 && petCheck(d, 1) && (d[4] | d[5] << 8) <= 999;
 async function petStep(l, k, payload = []) {
   const r = await l.query([CMD_MISC, MISC_PET, k, ...payload], "PET"), st = (r[4] << 24) >> 24;
   if (r[3] !== k) throw new Error("the badge answered out of step");
   if (st) throw new Error(`the badge refused the pet (${st})`);
-  return r[5] ? r.slice(8, 40) : null;
+  return r[5] ? r.slice(8, r[6] === 12 ? 52 : 40) : null;
 }
 const bakPet = l => fwNo(status.firmware) >= PET_FW ? petStep(l, 0) : null;
 async function bakPetSet(l, want) {
   const at = (d, o) => (d[o] | d[o + 1] << 8 | d[o + 2] << 16 | d[o + 3] << 24) >>> 0, age = at(want, 24);
+  if (fwNo(status.firmware) < PURSE_FW) want = want.slice(0, 32);
   await petStep(l, 1, want); await sleep(1000);
   const got = await petStep(l, 0), now = got && at(got, 24);   // on show it has gone on living meanwhile
+  // the same debt, and the same money or an allowance more
+  if (got && want.length > 32 && (got.length !== want.length || got[34] !== want[34] || petCash(got) < petCash(want))) throw new Error("the pet's money on the badge isn't as in the backup: try again");
   if (!got || (got[21] & want[21]) !== want[21] || got[1] < want[1] || want[1] && !(now >= age && now <= age + at(want, 28) + 3)) throw new Error("the pet on the badge isn't as in the backup: try again");
 }
 async function bakRead(l, progress) {
@@ -5199,7 +5205,8 @@ async function bakRead(l, progress) {
     settings: { brightness: st.brightness, grayscale: st.grey, splash_ms: st.splashMs, charging_screen_s: st.chargingScreenS, ble_always_on: st.bleAlwaysOn, ble_name: st.bleName,
       ble_security: st.bleSecurity, pin: st.pin ?? null,
       link: k ? { conn_min: k.connMin, conn_max: k.connMax, latency: k.latency, timeout: k.timeout, adv_min: k.advMin, adv_max: k.advMax, tx_dbm: k.txDbm } : null },
-    messages: messages && toB64(messages), texts: toB64(texts), overlay: toB64(overlay), overlay_texts: toB64(ovTexts), clips, playlist: await bakPlaylist(l), pet: pet && toB64(pet) };
+    messages: messages && toB64(messages), texts: toB64(texts), overlay: toB64(overlay), overlay_texts: toB64(ovTexts), clips, playlist: await bakPlaylist(l), pet: pet && toB64(pet.slice(0, 32)),
+    pet_money: pet && pet.length > 32 ? toB64(pet.slice(32)) : null };
 }
 // the file's text -> what's in it, with bytes for base64, or throws what's wrong with it
 function bakParse(text) {
@@ -5211,6 +5218,11 @@ function bakParse(text) {
   const b = { made: j.made, firmware: String(j.firmware || ""), messages: j.messages ? bytes(j.messages, "messages") : null, texts: bytes(j.texts, "texts"),
     overlay: bytes(j.overlay, "overlay texts"), ovTexts: bytes(j.overlay_texts, "overlay texts"), settings: j.settings || {}, playlist: j.playlist || null, pet: j.pet ? bytes(j.pet, "pet") : null, clips: [] };
   if (b.pet && !petWhole(b.pet)) throw new Error("its pet is damaged");
+  if (b.pet && j.pet_money) {
+    const m = bytes(j.pet_money, "pet");
+    if (!purseWhole(m)) throw new Error("its pet's money is damaged");
+    b.pet = new Uint8Array([...b.pet, ...m]);
+  }
   if (b.playlist && !(b.playlist.seconds >= 3 && b.playlist.seconds <= 3600 && Array.isArray(b.playlist.items) && b.playlist.items.length <= PL_MAX)) throw new Error("its playlist is damaged");
   if (b.messages) {
     const m = b.messages; let n = 0;

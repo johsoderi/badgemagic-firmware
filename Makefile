@@ -22,7 +22,7 @@ OPT = -Os
 #######################################
 # What the badge reports (status over USB and Bluetooth, the web app): count it
 # up for every build that goes onto a badge. At most 18 characters are shown.
-FW_BUILD = 80
+FW_BUILD = 85
 VERSION = 4bit-fw v$(FW_BUILD)
 # The upstream version this is based on (with badgemagic-toolkit 1.7.1). It's in
 # the USB serial number, which stays the same from build to build: browsers
@@ -104,6 +104,7 @@ src/mandel.c \
 src/fire.c \
 src/demos.c \
 src/pet.c \
+src/div64.c \
 src/rtc.c \
 src/fontmini.c \
 src/userclip.c \
@@ -185,6 +186,9 @@ CFLAGS += -DHW_KEY_COUNT=$(KEY_COUNT)
 
 CFLAGS += -DFW_BUILD=$(FW_BUILD) -DVERSION='"$(VERSION)"' -DVERSION_ABBR='"$(VERSION_ABBR)"'
 CFLAGS += -DCLK_OSC32K=2
+
+# The biggest ones share the code that saves registers: 1.4 KB less
+$(BUILD_DIR)/src/pet.o $(BUILD_DIR)/src/demos.o: CFLAGS += -msave-restore
 
 # Generate dependency information
 CFLAGS += -MMD -MP
