@@ -26,7 +26,9 @@ static uint8_t *const data_ep_in = data_ep_buf + 64;
 
 static void (*on_write)(uint8_t *buf, uint16_t len);
 
-/* CDC Communication interface */
+/* CDC Communication interface. The data endpoints are in it too, instead of in a
+ * CDC data interface of their own. macOS makes no serial port for that, so the
+ * web app hides USB Serial there: see 4BIT_FW.md, "USB HID and USB Serial". */
 static USB_ITF_DESCR acm_if_desc = {
 	.bLength = sizeof(USB_ITF_DESCR),
 	.bDescriptorType = USB_DESCR_TYP_INTERF,

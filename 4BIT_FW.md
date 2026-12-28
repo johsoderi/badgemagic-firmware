@@ -779,6 +779,21 @@ Live, playing a GIF on the badge:
 GitHub Pages serves) with the fonts taken from `tools/badgetool.py`, so both
 render the same pixels.
 
+### USB HID and USB Serial
+
+Two ways to the badge over the same cable. **USB HID** is the one to use: it
+works with every firmware, and reconnects by itself when the page is loaded
+again. **USB Serial** uses the badge's serial (COM) port instead, as a fallback
+if HID doesn't work.
+
+The web app hides USB Serial on a Mac, because the browser would find no port
+there. A USB serial port normally has two interfaces, one for control and one
+for data. The badge has all of it in the first one
+(`src/usb/composite/cdc-serial.c`), and macOS then sees the badge but makes no
+`/dev/cu.*` port for it (checked with v110). A second interface would probably
+cure it, but changes how the badge shows up on every system, so it would have
+to be tested on Windows and Linux too.
+
 ### Bluetooth in the browser
 
 | Browser | Bluetooth from a web page |

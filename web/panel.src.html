@@ -2357,6 +2357,10 @@ $("btnOff").onclick = () => run("power off", async l => {
   await l.close(); link = null; custom = false; status = {}; rebootPending = false; stopLive(); refreshUi();
 });
 $("btnUsb").onclick = () => connectUsb().catch(e => e.name !== "NotFoundError" && log(e.message, "*"));
+// Not on a Mac: the badge describes its serial port as one USB interface, without the
+// separate data interface of the standard, and macOS then makes no port. The browser's
+// list would always be empty. USB HID does the same there. See 4BIT_FW.md, "USB HID and USB Serial"
+$("btnSerial").hidden = /Mac/.test(navigator.platform);
 $("btnSerial").onclick = () => connectSerial().catch(e => e.name !== "NotFoundError" && log(e.message, "*"));
 $("btnBle").onclick = () => connectBle().catch(e => e.name !== "NotFoundError" && log(e.message, "*"));
 $("btnDisc").onclick = detach;
