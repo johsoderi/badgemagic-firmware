@@ -933,9 +933,9 @@ for each build that goes onto a badge.</p>
 <h3 id="ov-flash">Flash</h3>
 <p><b>Updating a badge that already has this firmware:</b> open the
 <a href="https://johsoderi.github.io/badgemagic-firmware/" target="_blank" rel="noopener">web app</a> in Chrome, Edge or
-Brave on a computer, connect over USB, and on the <b>Badge</b> tab click
+Brave on a computer, or Chrome on Android, connect over USB, and on the <b>Badge</b> tab click
 <b>Update</b>. Pick the badge in the list that opens and keep it plugged in for
-the 10 seconds it takes. Clips, clocks, messages and settings stay, and the page
+the 10 seconds it takes (longer from a phone). Clips, clocks, messages and settings stay, and the page
 sets the badge&#x27;s clock when it&#x27;s back. It checks
 every byte, and can be tried again if it is interrupted. Should the
 badge not restart into its bootloader by itself, hold the button nearest USB for
@@ -986,7 +986,7 @@ python tools/badgetool.py text "Hello" --font dandy --speed 6
 python tools/badgetool.py time</pre>
 <h3 id="ov-web-app">Web app</h3>
 <p><b><a href="https://johsoderi.github.io/badgemagic-firmware/" target="_blank" rel="noopener">https://johsoderi.github.io/badgemagic-firmware/</a></b> — no install: open it in
-Chrome, Edge or Brave and connect over USB (desktop, and as an experiment Android) or
+Chrome, Edge or Brave and connect over USB (desktop and <a href="#ov-usb-from-android">Android</a>) or
 Bluetooth (desktop and Android; some browsers need a setting for it, see below). It is the
 toolkit&#x27;s web panel (<code>web/panel.src.html</code>), extended for this branch:</p>
 <ul><li>every badgetool font, chosen per message</li><li>on connect: the clock set to the millisecond, and the messages and the
@@ -1031,15 +1031,19 @@ for data. The badge has all of it in the first one
 cure it, but changes how the badge shows up on every system, so it would have
 to be tested on Windows and Linux too.</p>
 <h4 id="ov-usb-from-android">USB from Android</h4>
-<p>New: tried on one phone so far (Android 9, Chrome 138, with the setting below). Chrome on Android has neither WebHID nor, on most
-phones, a serial port for the badge (USB Serial&#x27;s list was empty when tried). It has WebUSB, which may not touch the HID interface
-but may use the one the serial port is in, so there the web app shows one button, <b>USB</b>, and
-talks straight to the serial port&#x27;s endpoints. It&#x27;s for everything USB does on a computer, and needs no
-newer firmware. Connect the badge with a USB-C or OTG cable, tap <b>USB</b>, pick the badge and answer yes when
-the phone asks. After unplugging it may ask again.</p>
-<p>If the browser doesn&#x27;t get the port, the web app shows what it said. Close other tabs and apps that use the
-badge, unplug it and try again. Chrome before version 140 needs a setting: open
-<code>chrome://flags/#automatic-usb-detach</code>, choose Enabled and restart Chrome. Bluetooth still works, for all but Live and flashing.</p>
+<p>In Chrome on Android there is one USB button, <b>USB</b>. Connect the badge with a USB-C or OTG cable, tap
+<b>USB</b>, pick the badge and answer yes when the phone asks. After unplugging it may ask again. It&#x27;s meant for
+everything USB does on a computer, and needs no newer firmware. Updating the badge works too, only
+slower: leave it plugged in until it&#x27;s done.</p>
+<p><b>Chrome before version 140 needs a setting</b>, and Android 9 stops at Chrome 138: open
+<code>chrome://flags/#automatic-usb-detach</code> in a new tab, choose Enabled and restart Chrome.</p>
+<p>If it doesn&#x27;t connect, the web app shows what the browser said, in red. Close other tabs and apps that use the
+badge, unplug it and try again. Bluetooth still works, for all but Live and flashing.</p>
+<p>Tried on one phone so far, an Android 9 with Chrome 138: connecting, Live, and updating a badge that already
+had this firmware. Installing it over the original firmware hasn&#x27;t been tried from a phone.</p>
+<p>Chrome on Android has no WebHID, and USB Serial&#x27;s list was empty when tried. It has WebUSB, which may not
+touch the HID interface but may use the one the serial port is in, so the web app talks straight to that
+one&#x27;s endpoints.</p>
 <h4 id="ov-bluetooth-in-the-browser">Bluetooth in the browser</h4>
 <div class="wide"><table><tr><th>Browser</th><th>Bluetooth from a web page</th></tr><tr><td>Chrome, Edge (Windows, Mac), Chrome (Android)</td><td>on from the start</td></tr><tr><td>Brave</td><td>off: open <code>brave://flags/#brave-web-bluetooth-api</code>, choose Enabled, Relaunch</td></tr><tr><td>Chrome, Chromium, Edge on Linux</td><td>experimental and off: open <code>chrome://flags/#enable-web-bluetooth</code> (<code>edge://…</code> in Edge), choose Enabled, Relaunch</td></tr><tr><td>Opera, Vivaldi on a computer</td><td>reported not to work, with no known setting: use Chrome or Edge</td></tr><tr><td>Firefox, Safari</td><td>not supported</td></tr><tr><td>iPhone, iPad</td><td>not in ordinary browsers; the app Bluefy has it, but the web app isn&#x27;t tested in it</td></tr></table></div>
 <p>The Bluetooth button says what to do when the browser refuses. Only Brave on a
@@ -2548,7 +2552,7 @@ function fwShow() {
   if (clean) btn.textContent = "Erase all, " + (fw.file ? "flash your file" : v ? `install v${v}` : "install");
   if (clean) btn.classList.remove("primary");   // red text instead
   btn.classList.toggle("danger", clean); $("fwClean").disabled = !!fw.busy; $("fwCleanRow").hidden = guide; $("fwBakRow").hidden = guide || !clean || !!fw.busy || !link; $("btnFwBak").disabled = !!bakWhy();
-  const no = fw.busy ? "" : !navigator.usb ? "This browser can't flash the badge: use Chrome, Edge or Brave on a computer."
+  const no = fw.busy ? "" : !navigator.usb ? "This browser can't flash the badge: use Chrome, Edge or Brave on a computer, or Chrome on Android."
     : lv.on ? "Stop Live first."
     : uploading ? "An upload is running."
     : link && !usb ? FW_USB
@@ -3066,7 +3070,7 @@ $("btnUsb").onclick = () => connectUsb().catch(e => e.name !== "NotFoundError" &
 // list would always be empty. USB HID does the same there. See 4BIT_FW.md, "USB HID and USB Serial"
 // On Android the list is empty too, and USB there is WebUSB (VIA_WEBUSB)
 $("btnSerial").hidden = /Mac/.test(navigator.platform) || VIA_WEBUSB;
-if (VIA_WEBUSB) { $("btnUsb").textContent = "USB"; $("btnUsb").title = "over the cable. New for Android: not every phone may allow it"; }
+if (VIA_WEBUSB) { $("btnUsb").textContent = "USB"; $("btnUsb").title = "over the cable"; }
 $("btnSerial").onclick = () => connectSerial().catch(e => e.name !== "NotFoundError" && logBad(e.message));
 $("btnBle").onclick = () => connectBle().catch(e => e.name !== "NotFoundError" && logBad(e.message));
 $("btnDisc").onclick = detach;

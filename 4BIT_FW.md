@@ -687,9 +687,9 @@ for each build that goes onto a badge.
 
 **Updating a badge that already has this firmware:** open the
 [web app](https://johsoderi.github.io/badgemagic-firmware/) in Chrome, Edge or
-Brave on a computer, connect over USB, and on the **Badge** tab click
+Brave on a computer, or Chrome on Android, connect over USB, and on the **Badge** tab click
 **Update**. Pick the badge in the list that opens and keep it plugged in for
-the 10 seconds it takes. Clips, clocks, messages and settings stay, and the page
+the 10 seconds it takes (longer from a phone). Clips, clocks, messages and settings stay, and the page
 sets the badge's clock when it's back. It checks
 every byte, and can be tried again if it is interrupted. Should the
 badge not restart into its bootloader by itself, hold the button nearest USB for
@@ -753,7 +753,7 @@ command (`--no-clock-sync` skips it). `--help` lists every command, and
 ## Web app
 
 **<https://johsoderi.github.io/badgemagic-firmware/>** — no install: open it in
-Chrome, Edge or Brave and connect over USB (desktop, and as an experiment Android) or
+Chrome, Edge or Brave and connect over USB (desktop and [Android](#usb-from-android)) or
 Bluetooth (desktop and Android; some browsers need a setting for it, see below). It is the
 toolkit's web panel (`web/panel.src.html`), extended for this branch:
 
@@ -822,16 +822,23 @@ to be tested on Windows and Linux too.
 
 ### USB from Android
 
-New: tried on one phone so far (Android 9, Chrome 138, with the setting below). Chrome on Android has neither WebHID nor, on most
-phones, a serial port for the badge (USB Serial's list was empty when tried). It has WebUSB, which may not touch the HID interface
-but may use the one the serial port is in, so there the web app shows one button, **USB**, and
-talks straight to the serial port's endpoints. It's for everything USB does on a computer, and needs no
-newer firmware. Connect the badge with a USB-C or OTG cable, tap **USB**, pick the badge and answer yes when
-the phone asks. After unplugging it may ask again.
+In Chrome on Android there is one USB button, **USB**. Connect the badge with a USB-C or OTG cable, tap
+**USB**, pick the badge and answer yes when the phone asks. After unplugging it may ask again. It's meant for
+everything USB does on a computer, and needs no newer firmware. Updating the badge works too, only
+slower: leave it plugged in until it's done.
 
-If the browser doesn't get the port, the web app shows what it said. Close other tabs and apps that use the
-badge, unplug it and try again. Chrome before version 140 needs a setting: open
-`chrome://flags/#automatic-usb-detach`, choose Enabled and restart Chrome. Bluetooth still works, for all but Live and flashing.
+**Chrome before version 140 needs a setting**, and Android 9 stops at Chrome 138: open
+`chrome://flags/#automatic-usb-detach` in a new tab, choose Enabled and restart Chrome.
+
+If it doesn't connect, the web app shows what the browser said, in red. Close other tabs and apps that use the
+badge, unplug it and try again. Bluetooth still works, for all but Live and flashing.
+
+Tried on one phone so far, an Android 9 with Chrome 138: connecting, Live, and updating a badge that already
+had this firmware. Installing it over the original firmware hasn't been tried from a phone.
+
+Chrome on Android has no WebHID, and USB Serial's list was empty when tried. It has WebUSB, which may not
+touch the HID interface but may use the one the serial port is in, so the web app talks straight to that
+one's endpoints.
 
 ### Bluetooth in the browser
 

@@ -1996,7 +1996,7 @@ function fwShow() {
   if (clean) btn.textContent = "Erase all, " + (fw.file ? "flash your file" : v ? `install v${v}` : "install");
   if (clean) btn.classList.remove("primary");   // red text instead
   btn.classList.toggle("danger", clean); $("fwClean").disabled = !!fw.busy; $("fwCleanRow").hidden = guide; $("fwBakRow").hidden = guide || !clean || !!fw.busy || !link; $("btnFwBak").disabled = !!bakWhy();
-  const no = fw.busy ? "" : !navigator.usb ? "This browser can't flash the badge: use Chrome, Edge or Brave on a computer."
+  const no = fw.busy ? "" : !navigator.usb ? "This browser can't flash the badge: use Chrome, Edge or Brave on a computer, or Chrome on Android."
     : lv.on ? "Stop Live first."
     : uploading ? "An upload is running."
     : link && !usb ? FW_USB
@@ -2514,7 +2514,7 @@ $("btnUsb").onclick = () => connectUsb().catch(e => e.name !== "NotFoundError" &
 // list would always be empty. USB HID does the same there. See 4BIT_FW.md, "USB HID and USB Serial"
 // On Android the list is empty too, and USB there is WebUSB (VIA_WEBUSB)
 $("btnSerial").hidden = /Mac/.test(navigator.platform) || VIA_WEBUSB;
-if (VIA_WEBUSB) { $("btnUsb").textContent = "USB"; $("btnUsb").title = "over the cable. New for Android: not every phone may allow it"; }
+if (VIA_WEBUSB) { $("btnUsb").textContent = "USB"; $("btnUsb").title = "over the cable"; }
 $("btnSerial").onclick = () => connectSerial().catch(e => e.name !== "NotFoundError" && logBad(e.message));
 $("btnBle").onclick = () => connectBle().catch(e => e.name !== "NotFoundError" && logBad(e.message));
 $("btnDisc").onclick = detach;
