@@ -822,15 +822,16 @@ to be tested on Windows and Linux too.
 
 ### USB from Android
 
-New and not yet proven on a real phone. Chrome on Android has neither WebHID nor, on most
+New: tried on one phone so far (Android 9, Chrome 138, with the setting below). Chrome on Android has neither WebHID nor, on most
 phones, a serial port for the badge (USB Serial's list was empty when tried). It has WebUSB, which may not touch the HID interface
 but may use the one the serial port is in, so there the web app shows one button, **USB**, and
 talks straight to the serial port's endpoints. It's for everything USB does on a computer, and needs no
 newer firmware. Connect the badge with a USB-C or OTG cable, tap **USB**, pick the badge and answer yes when
 the phone asks. After unplugging it may ask again.
 
-If the phone keeps the serial port to itself, the browser can't have it, and the web app says so.
-Bluetooth still works then, for all but Live and flashing.
+If the browser doesn't get the port, the web app shows what it said. Close other tabs and apps that use the
+badge, unplug it and try again. Chrome before version 140 needs a setting: open
+`chrome://flags/#automatic-usb-detach`, choose Enabled and restart Chrome. Bluetooth still works, for all but Live and flashing.
 
 ### Bluetooth in the browser
 

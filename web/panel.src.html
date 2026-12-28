@@ -60,7 +60,7 @@ details.linkbox summary { cursor: pointer; padding: 4px 0; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .grow { flex: 1; }
 .pill { font-size: 12px; padding: 3px 9px; border-radius: 99px; background: #20232a; color: var(--dim); }
-#bleHelp { border-color: var(--warn); margin: 10px 0; } #bleHelp button { margin-left: 6px; }
+#bleHelp { border-color: var(--accent); margin: 10px 0; } #bleHelp button { margin-left: 6px; }
 .pill.ok { color: var(--ok); } .pill.warn { color: var(--warn); } .pill.bad { color: #fff; background: var(--accent); }
 #matrix { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px; }
 #ovPad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px;
@@ -118,6 +118,7 @@ button.busy:disabled { opacity: 1; }
 .tab[hidden], #clipSrc[hidden], #lvSrc[hidden], .cliprow[hidden] { display: none; }
 .tab > * { min-width: 0; }
 #lastLog { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.4em; }
+#lastLog.bad { color: var(--accent); white-space: normal; overflow-wrap: anywhere; } #bleHelpText { color: var(--accent); overflow-wrap: anywhere; }
 .repoList { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; align-items: end; }
 .repoItem { background: #1c1f25; border-radius: 8px; padding: 10px; display: grid; gap: 6px; }
 .repoItem canvas { width: 100%; background: #120b0a; border-radius: 6px; }
@@ -743,14 +744,16 @@ function withTimeout(p, ms, what) {
 function hex(s) { const a = new Uint8Array(s.length / 2); for (let i = 0; i < a.length; i++) a[i] = parseInt(s.substr(i * 2, 2), 16); return a; }
 function logOnly(msg) { const l = $("log"); l.textContent = new Date().toLocaleTimeString() + "  " + msg + "\n" + l.textContent; }
 function log(msg, tab) { logOnly(msg); note(msg, tab); }
+function logBad(msg) { logOnly(msg); note(msg, "*", true); }   // no connection, or a lost one: red, and in full
 // The line above the tabs: the newest message about the open tab, or about the
 // connection ("*", on every tab). One that was seen is gone when its tab is left.
 let curTab = "messages", noteN = 0;
 const notes = {};
-function note(msg, tab = curTab) { notes[tab] = { msg, n: ++noteN }; noteShow(); }
+function note(msg, tab = curTab, bad = false) { notes[tab] = { msg, bad, n: ++noteN }; noteShow(); }
 function noteShow() {
   const a = notes[curTab], b = notes["*"];
-  $("lastLog").textContent = (a && (!b || a.n > b.n) ? a : b)?.msg || "";
+  const m = a && (!b || a.n > b.n) ? a : b;
+  $("lastLog").textContent = m?.msg || ""; $("lastLog").classList.toggle("bad", !!m?.bad);
 }
 
 // ---------------------------------------------------------------- fonts (ports of badgetool.py)
@@ -1424,14 +1427,46 @@ class WebUsbLink extends SerialLink {
   constructor(dev) { super(dev); this.kind = "webusb"; }
   get name() { return this.dev.productName || "USB badge"; }
   async open() {
-    const d = this.dev;
-    if (!d.opened) await withTimeout(d.open(), 20000, "opening it");   // the phone may ask first
-    if (!d.configuration) await d.selectConfiguration(1);
+    let d = this.dev;
+    const start = async () => {
+      if (!d.opened) await withTimeout(d.open(), 20000, "opening it");   // the phone may ask first
+      if (!d.configuration) await d.selectConfiguration(1);
+    };
+    await start();
     const bulk = i => ["in", "out"].map(dir => i.alternate.endpoints.find(e => e.type === "bulk" && e.direction === dir));
-    const i = d.configuration.interfaces.find(i => [0x02, 0x0a, 0xff].includes(i.alternate.interfaceClass) && bulk(i).every(Boolean));
-    if (!i) throw new Error("this badge's firmware has nothing a phone can talk to over USB");
+    const find = () => d.configuration.interfaces.find(i => [0x02, 0x0a, 0xff].includes(i.alternate.interfaceClass) && bulk(i).every(Boolean));
+    let i = find();
+    if (!i) {
+      // Until a badge that was just plugged in has been opened, Chrome only knows what Android
+      // says is in it, and an Android 9 left the serial port out. Opening it made Chrome read the
+      // badge itself, but this page keeps the old list. A frame of its own gets the new one
+      await d.close().catch(() => {});
+      if (WebUsbLink.frame) WebUsbLink.frame.remove();
+      const f = WebUsbLink.frame = document.createElement("iframe"); f.hidden = true; document.body.append(f);
+      const again = (await f.contentWindow.navigator.usb.getDevices()).find(isBadgeUsb);
+      if (again) { d = this.dev = this.port = again; await start(); i = find(); }
+    }
+    if (!i) {
+      const has = d.configuration ? d.configuration.interfaces.map(i => `${i.interfaceNumber}: class ${i.alternate.interfaceClass}, ${i.alternate.endpoints.map(e => e.type + " " + e.direction + " " + e.endpointNumber).join(", ") || "no endpoints"}`).join("; ") : "nothing";
+      await d.close().catch(() => {});
+      throw new Error(`The browser doesn't see the badge's USB port. Leave the badge plugged in, reload this page and tap USB again. What it sees: ${has}`);
+    }
+    // Chrome takes it from Android's own driver by itself from version 140; in 134-139 that's
+    // a setting that is off (an Android 8 or 9 stops at 138). A second
+    // try on a fresh connection, for one that was still letting go of it
     try { await d.claimInterface(i.interfaceNumber); }
-    catch (e) { throw new Error(`the phone keeps the badge's serial port to itself, so the browser can't use it (${e.message}). Bluetooth works for all but Live and flashing`); }
+    catch {
+      try {
+        await d.close(); await sleep(500); await withTimeout(d.open(), 20000, "opening it");
+        if (!d.configuration) await d.selectConfiguration(1);
+        await d.claimInterface(i.interfaceNumber);
+      } catch (e) {
+        await withTimeout(d.close(), 1000, "USB close").catch(() => {});
+        const old = +(/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] < 140;
+        const v = /(?:Chrome|Firefox|SamsungBrowser)\/\d+/g, x = new Error(`The browser didn't get the badge's USB port. ${old ? "Android's own driver probably has it, and this version of Chrome only takes it over if it's told to: update Chrome to 140 or later, or if this phone can't, open the address below in a new tab, choose Enabled for “Automatically detach USB kernel drivers”, restart Chrome and tap USB again." : "Something else on the phone may have it: close other tabs and apps that use the badge, unplug it, plug it in and tap USB again."} Bluetooth works meanwhile, for all but Live and flashing. The browser said: ${e.name}: ${e.message} (${(navigator.userAgent.match(v) || ["unknown browser"]).join(", ")})`);
+        x.name = "NetworkError"; if (old) x.flag = "chrome://flags/#automatic-usb-detach"; throw x;
+      }
+    }
     [this.epIn, this.epOut] = bulk(i).map(e => e.endpointNumber); this.itf = i.interfaceNumber;
     this.pump();
   }
@@ -1657,7 +1692,7 @@ async function lost(reason) {
   if (!link || rebootPending) return;
   const l = link;
   link = null; custom = false; status = {}; isLost = true; stopLive(); lvStop("The badge was lost.");
-  log("badge lost: " + reason, "*");
+  logBad("badge lost: " + reason);
   refreshUi();
   try { await l.close(); } catch {}
   if (watch) autoReconnect();
@@ -1700,7 +1735,7 @@ async function autoReconnect(force) {
       try { await reconnect(); } catch { await sleep(5000); }
     }
   } finally { reconnecting = false; refreshUi(); }
-  if (!link && isLost) log("still gone; switch it on / back in range and hit Reconnect", "*");
+  if (!link && isLost) logBad("still gone; switch it on / back in range and hit Reconnect");
   return !!link;
 }
 
@@ -1715,20 +1750,25 @@ async function detach() {
 
 async function connectUsb() {
   if (VIA_WEBUSB) {
-    const d = await navigator.usb.requestDevice({ filters: [{ vendorId: VID, productId: PID }] });
-    return attach(new WebUsbLink(d)).catch(e => log("USB: " + (/denied/i.test(e.message) ? "the phone wasn't allowed to use the badge. Tap USB again, and answer yes when it asks" : e.message), "*"));
+    bleHelp("");
+    let d;
+    try { d = await navigator.usb.requestDevice({ filters: [{ vendorId: VID, productId: PID }] }); }
+    catch (e) { return logBad(e.name === "NotFoundError" ? "No badge was picked" : "USB: " + e.message); }
+    if (attaching) return logBad("still busy with the last try: wait a moment and tap USB again");
+    // in the box, as the line above the tabs is cut off on a phone
+    return attach(new WebUsbLink(d)).catch(e => bleHelp(/denied/i.test(e.message) ? "The browser wasn't allowed to use the badge. Tap USB again, and answer yes when the phone asks." : e.message, e.flag));
   }
-  if (!navigator.hid) return log("This browser can't use USB: use Chrome or Edge, on a computer or an Android phone", "*");
+  if (!navigator.hid) return logBad("This browser can't use USB: use Chrome or Edge, on a computer or an Android phone");
   const devs = await navigator.hid.requestDevice({ filters: [{ vendorId: VID, productId: PID }] });
   const d = devs.find(d => d.collections.some(c => c.usagePage === 0xff00)) || devs[0];
-  if (d) await attach(new HidLink(d)).catch(e => log("USB: " + e.message + (/open|denied|access/i.test(e.message) ? LINUX_NO : ""), "*"));
+  if (d) await attach(new HidLink(d)).catch(e => logBad("USB: " + e.message + (/open|denied|access/i.test(e.message) ? LINUX_NO : "")));
 }
 
 async function connectSerial() {
-  if (!navigator.serial) return log("Web Serial isn't available here: use desktop Chrome or Edge", "*");
+  if (!navigator.serial) return logBad("Web Serial isn't available here: use desktop Chrome or Edge");
   const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: VID, usbProductId: PID }] });
-  await attach(new SerialLink(port)).catch(e => log("serial: " + e.message +
-    " — a port that can be opened on Windows needs firmware 1.3.0 or later", "*"));
+  await attach(new SerialLink(port)).catch(e => logBad("serial: " + e.message +
+    " — a port that can be opened on Windows needs firmware 1.3.0 or later"));
 }
 
 async function connectBle() {
@@ -1806,7 +1846,7 @@ if (navigator.hid) {
     if (lastDev && lastDev.kind !== "usb" && !(fw.clock && lastDev.kind === "ble")) return;  // don't hijack a Bluetooth or serial session (a flash ended it)
     await sleep(1000);
     if (link) return;
-    await attach(new HidLink(d)).catch(err => log("USB: " + err.message, "*"));
+    await attach(new HidLink(d)).catch(err => logBad("USB: " + err.message));
     if (rebootPending && custom) {
       await run("time", l => l.ng(timePayload())).catch(() => {});
       log("back up, clock restored", "*");
@@ -1830,12 +1870,12 @@ if (VIA_WEBUSB) {
     if (lastDev && lastDev.kind !== "webusb" && !fw.clock) return;
     await sleep(1000);
     if (link) return;
-    await attach(new WebUsbLink(e.device)).catch(err => log("USB: " + err.message, "*"));
+    await attach(new WebUsbLink(e.device)).catch(err => logBad("USB: " + err.message));
     if (rebootPending && custom) log("back up, clock restored", "*");   // connecting sets it
     rebootPending = false;
   });
   navigator.usb.addEventListener("disconnect", e => {
-    if (link && link.kind === "webusb" && link.dev === e.device) lost("USB badge unplugged");
+    if (link && link.kind === "webusb" && isBadgeUsb(e.device)) lost("USB badge unplugged");
   });
   if (!JUST_GUIDE) navigator.usb.getDevices().then(ds => {
     const d = ds.find(isBadgeUsb);
@@ -1850,7 +1890,7 @@ if (navigator.serial) {
     if (i.usbVendorId !== VID || i.usbProductId !== PID) return;
     await sleep(1000);
     if (link) return;
-    await attach(new SerialLink(e.target)).catch(err => log("serial: " + err.message, "*"));
+    await attach(new SerialLink(e.target)).catch(err => logBad("serial: " + err.message));
     if (rebootPending && custom) {
       await run("time", l => l.ng(timePayload())).catch(() => {});
       log("back up, clock restored", "*");
@@ -2468,15 +2508,15 @@ $("btnOff").onclick = () => run("power off", async l => {
   log("badge switched off (top button switches it on)", "*");
   await l.close(); link = null; custom = false; status = {}; rebootPending = false; stopLive(); refreshUi();
 });
-$("btnUsb").onclick = () => connectUsb().catch(e => e.name !== "NotFoundError" && log(e.message, "*"));
+$("btnUsb").onclick = () => connectUsb().catch(e => e.name !== "NotFoundError" && logBad(e.message));
 // Not on a Mac: the badge describes its serial port as one USB interface, without the
 // separate data interface of the standard, and macOS then makes no port. The browser's
 // list would always be empty. USB HID does the same there. See 4BIT_FW.md, "USB HID and USB Serial"
 // On Android the list is empty too, and USB there is WebUSB (VIA_WEBUSB)
 $("btnSerial").hidden = /Mac/.test(navigator.platform) || VIA_WEBUSB;
 if (VIA_WEBUSB) { $("btnUsb").textContent = "USB"; $("btnUsb").title = "over the cable. New for Android: not every phone may allow it"; }
-$("btnSerial").onclick = () => connectSerial().catch(e => e.name !== "NotFoundError" && log(e.message, "*"));
-$("btnBle").onclick = () => connectBle().catch(e => e.name !== "NotFoundError" && log(e.message, "*"));
+$("btnSerial").onclick = () => connectSerial().catch(e => e.name !== "NotFoundError" && logBad(e.message));
+$("btnBle").onclick = () => connectBle().catch(e => e.name !== "NotFoundError" && logBad(e.message));
 $("btnDisc").onclick = detach;
 $("btnTrafReset").onclick = () => traffic.reset();
 $("btnTrafLog").onclick = () => {
@@ -2484,7 +2524,7 @@ $("btnTrafLog").onclick = () => {
   $("btnTrafLog").classList.toggle("on", traffic.showLog); traffic.render();
 };
 // on Android it may have to be allowed again, which takes the browser's list
-$("btnRe").onclick = () => (lastDev && lastDev.kind === "webusb" ? navigator.usb.getDevices().then(ds => ds.some(isBadgeUsb) ? reconnect() : connectUsb()) : reconnect()).catch(e => { log("reconnect: " + e.message, "*"); refreshUi(); });
+$("btnRe").onclick = () => (lastDev && lastDev.kind === "webusb" ? navigator.usb.getDevices().then(ds => ds.some(isBadgeUsb) ? reconnect() : connectUsb()) : reconnect()).catch(e => { logBad("reconnect: " + e.message); refreshUi(); });
 $("btnWatch").onclick = () => {
   watch = !watch; misses = 0; store.set("watch", watch); refreshUi();
   log("keep-alive " + (watch ? "on" : "off"), "*");
