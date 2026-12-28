@@ -1,3 +1,4 @@
+#include "demos.h"
 #include "pong.h"
 #include "plug.h"
 #include "leddrv.h"
@@ -47,7 +48,7 @@ static int cpu_y;
 
 
 
-extern void return_to_menu(void);
+extern void return_to_list(int shows);
 
 static void draw_pixel(int x, int y, int on)
 {
@@ -104,7 +105,7 @@ static void pong_exit(uint8_t player_won)
     tmos_stop_task(pong_taskid, EVT_PADDLE_UP);
     tmos_stop_task(pong_taskid, EVT_PADDLE_DOWN);
     show_result(player_won);
-    return_to_menu();
+    return_to_list(SHOWS_GAME);
 }
 
 /* CPU AI 

@@ -1,3 +1,4 @@
+#include "demos.h"
 #include "flappy.h"
 #include "plug.h"
 #include "leddrv.h"
@@ -43,7 +44,7 @@ static int   score;
 static int   tick_ms;
 static Pipe  pipes[2];
 
-extern void return_to_menu(void);
+extern void return_to_list(int shows);
 
 static void draw_pixel(int x, int y, int on)
 {
@@ -98,7 +99,7 @@ static void flappy_die(void)
     game_puts(buf, 26, 0);
 
     DelayMs(3000);
-    return_to_menu();
+    return_to_list(SHOWS_GAME);
 }
 
 static void game_tick(void)

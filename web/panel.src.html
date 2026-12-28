@@ -182,8 +182,8 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
     <button role="tab" id="tabBtn-badge" aria-controls="tab-badge" data-tab="badge">Badge</button>
     <button role="tab" id="tabBtn-messages" aria-controls="tab-messages" data-tab="messages">Messages</button>
     <button role="tab" id="tabBtn-overlay" aria-controls="tab-overlay" data-tab="overlay">Overlay</button>
-    <button role="tab" id="tabBtn-clips" aria-controls="tab-clips" data-tab="clips">My Clips</button>
-    <button role="tab" id="tabBtn-clocks" aria-controls="tab-clocks" data-tab="clocks">My Clocks</button>
+    <button role="tab" id="tabBtn-clips" aria-controls="tab-clips" data-tab="clips">Clips</button>
+    <button role="tab" id="tabBtn-clocks" aria-controls="tab-clocks" data-tab="clocks">Clocks</button>
     <button role="tab" id="tabBtn-playlist" aria-controls="tab-playlist" data-tab="playlist">Playlist</button>
     <button role="tab" id="tabBtn-live" aria-controls="tab-live" data-tab="live">Live</button>
     <button role="tab" id="tabBtn-repo" aria-controls="tab-repo" data-tab="repo">Content repo</button>
@@ -249,7 +249,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <span class="hint">taking turns every</span><input type="number" id="ovEvery" min="1" max="255"><span class="hint">s</span>
       <span class="hint grow" id="ovHint"></span>
     </div>
-    <p class="hint">Drag a text on the picture to place it; part of it can hang off the edge. <code>{time}</code> is a live clock (mini font). On the badge the bottom button shows and hides the overlay. It's not shown in Classic and Fancy Text. (For the 4bit-fw firmware, v40 or later.)</p>
+    <p class="hint">Drag a text on the picture to place it; part of it can hang off the edge. <code>{time}</code> is a live clock (mini font). On the badge the bottom button shows and hides the overlay. It's not shown in Classic and FancyTxt. (For the 4bit-fw firmware, v40 or later.)</p>
   </section>
   </div>
 
@@ -257,7 +257,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
   <section class="card">
     <div id="clipsView">
     <div class="row" style="margin-bottom:8px">
-      <h2 class="grow" style="margin:0">My Clips <span class="hint" style="text-transform:none;letter-spacing:0">videos and GIFs</span></h2>
+      <h2 class="grow" style="margin:0">Clips <span class="hint" style="text-transform:none;letter-spacing:0">videos and GIFs</span></h2>
       <span class="why" id="clipImpWhy"></span>
       <button id="btnClipImp" title="clip files (.h), as Export and badgetool make them">Import from file</button>
       <input type="file" id="clipImpFile" accept=".h" multiple hidden>
@@ -281,7 +281,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <button id="btnClipFile">Video or GIF…</button>
       <input type="file" id="clipFile" accept="video/*,image/gif,image/webp,image/png,image/apng" hidden>
       <span class="why" id="clipWhy"></span>
-      <button id="btnClipSend" class="primary" disabled>Upload to My Clips</button>
+      <button id="btnClipSend" class="primary" disabled>Upload to Clips</button>
     </div>
     <canvas id="clipSrc" width="640" height="160" hidden></canvas>
     <div class="cliprow" id="clipView" hidden>
@@ -310,7 +310,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
   <section class="card">
     <div id="clocksView">
     <div class="row" style="margin-bottom:8px">
-      <h2 class="grow" style="margin:0">My Clocks <span class="hint" style="text-transform:none;letter-spacing:0">a character in front of the time</span></h2>
+      <h2 class="grow" style="margin:0">Clocks <span class="hint" style="text-transform:none;letter-spacing:0">a character in front of the time</span></h2>
       <span class="why" id="clockImpWhy"></span>
       <button id="btnClockImp" title="clock files (.h), as Export and badgetool make them">Import from file</button>
       <input type="file" id="clockImpFile" accept=".h" multiple hidden>
@@ -325,7 +325,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <div class="hint" id="clockSpace"></div>
       <div id="clockList"></div>
     </div>
-    <p class="hint">Click a clock to see it. They share the 192 KB with My Clips.</p>
+    <p class="hint">Click a clock to see it. They share the 192 KB with Clips.</p>
     </div>
     <div id="clocksEdit" hidden>
     <div class="row" style="margin-bottom:8px">
@@ -335,7 +335,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <button id="btnSprFile" title="one or more pictures">Sprites…</button>
       <input type="file" id="sprFile" accept="image/png,image/gif,image/webp,image/bmp" multiple hidden>
       <span class="why" id="sprWhy"></span>
-      <button id="btnSprSend" class="primary" disabled>Upload to My Clocks</button>
+      <button id="btnSprSend" class="primary" disabled>Upload to Clocks</button>
     </div>
     <div id="spritePal"></div>
     <div class="cliprow">
@@ -365,7 +365,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <label class="chk grp" title="the sheet's shades spread evenly from dark to bright: for sheets with a few close shades (two light greys, say)"><input type="checkbox" id="sprEven">even shades</label>
     </div>
     <div class="cliprow">
-      <label class="chk grp" title="without a clock it's a clip, and goes to My Clips"><input type="checkbox" id="sprClock">clock behind it</label>
+      <label class="chk grp" title="without a clock it's a clip, and goes to Clips"><input type="checkbox" id="sprClock">clock behind it</label>
       <label class="chk grp"><input type="checkbox" id="sprSecs">seconds</label>
       <span class="grp">font <select id="sprClockFont"></select></span>
       <span class="grp">clock top <input type="number" id="sprClockTop" min="0" max="40" value="2"></span>
@@ -406,7 +406,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       </table>
     </details>
     <div class="cliprow"><code class="hint" id="sprCli"></code></div>
-    <p class="hint">With <b>clock behind it</b> off it's a clip, and goes to My Clips. One on the badge with the same name is replaced. Rotate 90 or 270 is for a badge held on its side, for sprites taller than 11 px. The badge keeps the script and the sprites it uses, so it can be read back and changed. A <b>?</b> is a sprite of the sheet that isn't on the badge: open the sheet to use it.</p>
+    <p class="hint">With <b>clock behind it</b> off it's a clip, and goes to Clips. One on the badge with the same name is replaced. Rotate 90 or 270 is for a badge held on its side, for sprites taller than 11 px. The badge keeps the script and the sprites it uses, so it can be read back and changed. A <b>?</b> is a sprite of the sheet that isn't on the badge: open the sheet to use it.</p>
     </div>
   </section>
   </div>
@@ -566,7 +566,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
           <tr><th></th><th>Top button<br><span class="hint">away from USB</span></th><th>Bottom button<br><span class="hint">next to USB</span></th></tr>
           <tr><th colspan="3">In the menu</th></tr>
           <tr><td>Press</td><td>Up</td><td>Down</td></tr>
-          <tr><td>Hold</td><td><b>Open</b> the line with the square</td><td>Back to the main menu</td></tr>
+          <tr><td>Hold</td><td><b>Open</b> the line in the middle</td><td>Back to the main menu</td></tr>
           <tr><th colspan="3">While something plays</th></tr>
           <tr><td>Press</td><td><b>Menu</b></td><td>Next message; next one in the playlist; in demos, clips and clocks: overlay on or off, or what the clock does on a press</td></tr>
           <tr><td>Hold</td><td>Brightness, 4 levels</td><td>Switch off</td></tr>
@@ -575,13 +575,11 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
         <p><b>What's in the menu</b></p>
         <ul>
           <li><b>Classic</b>: your messages, as the original firmware shows them</li>
-          <li><b>Fancy Text</b>: the same messages in nine animated styles</li>
-          <li><b>My Clips</b> and <b>My Clocks</b>: what you upload from the tabs here, and a clock that's built in</li>
+          <li><b>FancyTxt</b>: the same messages in nine animated styles</li>
+          <li><b>Clips</b> and <b>Clocks</b>: what you upload from the tabs here, and a clock that's built in</li>
           <li><b>Playlist</b>: those take turns by themselves; set it up in the Playlist tab</li>
           <li><b>Demos</b> and <b>Games</b>: fire, starfield, Pet Blob to look after, Snake, Pong and more</li>
-          <li><b>Grayscale</b>: <b>Better</b> shows the greys truest, <b>Brighter</b> gives thin shapes more light</li>
-          <li><b>BT Pairing</b> and <b>Security</b>: connect a phone, and choose if it needs a PIN</li>
-          <li><b>USB-Send</b>: send a clip or clock to another badge, with a USB cable between them (experimental)</li>
+          <li><b>Connect</b>: <b>BT Pairing</b> to connect a phone, <b>Security</b> to choose if it needs a PIN, and <b>USB-Send</b> to send a clip or clock to another badge, with a USB cable between them (experimental)</li>
           <li><b>Off</b></li>
         </ul>
       </details>
@@ -677,7 +675,7 @@ const LINK_REFUSED = { 0xff: "connection interval out of range", 0xfe: "latency 
   0xfb: "advertising interval out of range", 0xfa: "bad radio power", 0xf0: "payload too short" };
 const MISC_SECURITY = 6, MISC_PIN = 7, MISC_FORGET_BONDS = 8;  // firmware 1.4.0, USB only
 const MODES = ["Menu", "Classic", "BT Pairing", "Clock", "Game", "Off"];
-const SHOWS = [null, "Game", "Demo", "Fancy Text", "Clip", "Clock", "Playlist"];   // firmware v48: what mode 4 is; SHOWS_* in demos.h
+const SHOWS = [null, "Game", "Demo", "FancyTxt", "Clip", "Clock", "Playlist"];   // firmware v48: what mode 4 is; SHOWS_* in demos.h
 const SLOT_MODES = ["left", "right", "up", "down", "center", "fast", "drop", "curtain", "laser"];
 const APP_FONT = __APPFONT__;
 const LUCAS = hex("__LUCAS__");
@@ -3028,7 +3026,7 @@ async function clipSpace(l) {
   const { st, r } = await clipStep(l, 5);
   return st ? null : { version: r[0], blocks: r[1], free: r[2], run: r[3], clips: r[4], clocks: r[5], tidying: !!r[6] };
 }
-// n: the nth in My Clips, 0x80 + n: in My Clocks, the built-in one first (0xFF: the only
+// n: the nth in Clips, 0x80 + n: in Clocks, the built-in one first (0xFF: the only
 // one of firmware v41-v43), undefined: the one of an older firmware
 async function clipInfo(l, n) {
   const { st, r } = await clipStep(l, 4, n === undefined ? [] : [n]);
@@ -3325,8 +3323,8 @@ function libShow(now) {
     $("libBar").hidden = !sp;
     if (sp) for (const id of ["libBar", "clockBar"]) $(id).firstElementChild.style.width = `${(sp.blocks - sp.free) * 100 / sp.blocks}%`;
     $("libSpace").textContent = (lib.clips.length ? "" : "No clips on the badge yet. ")
-      + (sp ? free + (clk ? `, ${clk} KB used by My Clocks` : "") : lib.clips.length ? "On the badge (firmware before v41 keeps one clip):" : "");
-    $("clockSpace").textContent = sp ? free + (clp ? `, ${clp} KB used by My Clips` : "") + (oneClock(sp) ? ". This firmware keeps one clock of yours; v44 keeps several" : "") : "";
+      + (sp ? free + (clk ? `, ${clk} KB used by Clocks` : "") : lib.clips.length ? "On the badge (firmware before v41 keeps one clip):" : "");
+    $("clockSpace").textContent = sp ? free + (clp ? `, ${clp} KB used by Clips` : "") + (oneClock(sp) ? ". This firmware keeps one clock of yours; v44 keeps several" : "") : "";
   }
   if (lib && libWant) {   // just uploaded: that one shows
     const c = libOf(libWant.kind).filter(c => c.name === libWant.name).pop();
@@ -3625,7 +3623,7 @@ setInterval(() => {
 let uploading = null;    // { btn, pct } while a clip goes up
 const NOT_CUSTOM = "the badge doesn't answer like the 4bit-fw firmware: connect again, or flash it";
 const kindTab = kind => kind === KIND_CLOCK ? "clocks" : "clips";
-const uploadLabel = kind => kind === KIND_CLOCK ? "Upload to My Clocks" : "Upload to My Clips";
+const uploadLabel = kind => kind === KIND_CLOCK ? "Upload to Clocks" : "Upload to Clips";
 // what the sprites make: a clock when there is one behind them (firmware before v41 only knows clips)
 const sprKind = () => $("sprClock").checked && !(lib && !lib.space) ? KIND_CLOCK : KIND_CLIP;
 const sprNameDef = () => sprKind() === KIND_CLOCK ? "Clock" : "Sprite";
@@ -3685,7 +3683,7 @@ async function uploadClip(btn, l, c) {
     return n;
   } finally { uploading = null; await libLoad(l); refreshUploads(); }
 }
-const clipWhere = kind => lib && !lib.space ? "last in Demos" : kind === KIND_CLOCK ? "in My Clocks" : "in My Clips";
+const clipWhere = kind => lib && !lib.space ? "last in Demos" : kind === KIND_CLOCK ? "in Clocks" : "in Clips";
 $("btnClipSend").onclick = () => run("clip", async l => {
   if (!clip || uploading) return;
   const name = clipNameNow();
@@ -3702,7 +3700,7 @@ function clipRecorded(frames, ms, fps, rot) {
   $("clipName").value = name; $("clipFps").value = fps; $("clipStart").value = 0; $("clipSecs").value = ""; $("clipInvert").checked = false;
   clipFramed(); clipMake();
   editOpen(KIND_CLIP, "Recording from Live");
-  if (curTab === "live") showTab("clips"); else log(`"${name}" from Live is in My Clips, to trim and upload`);
+  if (curTab === "live") showTab("clips"); else log(`"${name}" from Live is in Clips, to trim and upload`);
 }
 let clipDone = false;   // what's in the editor was uploaded: the next new clip starts empty
 $("btnClipNew").onclick = () => {
@@ -5033,10 +5031,10 @@ function lvStop(msg = "", told = false) {
 function lvLeft() { if (!lv.on && !lv.rec && lv.src && lv.src.kind !== "file") lvClose(); }
 addEventListener("pagehide", () => { if (lv.on && link) { lv.on = false; link.ng([CMD_STREAM_SET, 1]).catch(() => {}); } });
 
-// --- recording: the pictures as they're shown, kept at an even pace. Ending it opens them in My Clips' editor
+// --- recording: the pictures as they're shown, kept at an even pace. Ending it opens them in Clips' editor
 function lvRecStart() {
   if (lv.rec || !lv.src) return;
-  if (clipSrc && clipSrc.type === "recording" && !clipDone && !confirm("Your last recording is in My Clips and wasn't uploaded. Drop it, and record a new one?")) return;
+  if (clipSrc && clipSrc.type === "recording" && !clipDone && !confirm("Your last recording is in Clips and wasn't uploaded. Drop it, and record a new one?")) return;
   const fps = +$("lvRecFps").value;
   lv.rec = { fps, ms: Math.round(1000 / fps), frames: [], bytes: 0, at: 0, rot: lv.view.rot };
   if (lv.src.v && lv.src.v.ended) lv.src.v.play().catch(() => {});
@@ -5069,10 +5067,10 @@ async function lvRecEnd(msg = "") {
 function lvRecShow() {
   const r = lv.rec, b = $("btnLvRec"), text = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
   text("btnLvRec", r ? "Stop recording" : "Record a clip"); b.disabled = !r && !lv.src; b.classList.toggle("primary", !!r);
-  b.title = r ? "ends the recording and opens it in My Clips, to name, trim and upload" : lv.src ? "record what the badge preview shows, with or without the badge" : "choose what to show first";
+  b.title = r ? "ends the recording and opens it in Clips, to name, trim and upload" : lv.src ? "record what the badge preview shows, with or without the badge" : "choose what to show first";
   $("lvRecFps").disabled = $("lvRot").disabled = !!r;
   $("lvRot").title = r ? "not while recording: a clip has one direction" : "turn the picture a quarter clockwise on the badge: 90 and 270 for a badge held on its side";
-  if (!r) return text("lvRecHint", lv.src ? "To play later without the computer. It opens in My Clips when you stop." : "");
+  if (!r) return text("lvRecHint", lv.src ? "To play later without the computer. It opens in Clips when you stop." : "");
   const s = Math.floor(r.frames.length * r.ms / 1000), room = lib && lib.space ? lib.space.free * 4 : 0, kb = clipBlocks(r.bytes) * 4;
   text("lvRecHint", `● ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}, ${kb} KB` + (!lib || !lib.space ? "" : kb > room ? `: more than the ${room} KB free on the badge, so trim it or remove something after` : ` of ${room} KB free`));
 }

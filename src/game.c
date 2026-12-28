@@ -33,7 +33,7 @@ static Direction   cur_dir, next_dir;
 static uint16_t    score;
 static int         speed_ms;
 
-extern void return_to_menu(void);
+extern void return_to_list(int shows);
 typedef struct {
     int x;
     int y;
@@ -228,7 +228,7 @@ static void init_game(void) {
 static void game_exit(void)
 {
     tmos_stop_task(game_taskid, GAME_TICK);
-    return_to_menu();
+    return_to_list(SHOWS_GAME);
 }
 
 void game_init(void)

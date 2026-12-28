@@ -14,9 +14,9 @@ patches. On top of that:
   keeps all 16.
 - **Text styles**: the stored messages shown in nine animated styles.
 - **Demos**: visuals that run on the badge.
-- **My Clips**: 192 KB for clips you upload yourself, made from a video, a GIF
+- **Clips**: 192 KB for clips you upload yourself, made from a video, a GIF
   or a sprite sheet.
-- **My Clocks**: clocks with a character in front of the time, who does what a
+- **Clocks**: clocks with a character in front of the time, who does what a
   script says: jump on every ten seconds, say, or at the press of a button. Comes
   with Cheezy, a wedge of cheese; add more with your own sprites and script.
 - **Live**: a video, your camera, your screen or sound, streamed from the web app
@@ -41,25 +41,41 @@ a browser.
 
 ## Menu
 
+The line in the middle is the one you open. Above and below are half of the lines
+before and after it, and it rolls when you move on; from v108. The lists inside
+look the same, most without pictures.
+
 The menu uses a 3x5 font, proportional, in title case. It is dimmer than what
 you pick from it (`MENU_LEVEL` in `src/main.c`), and follows the brightness.
 
-![Going down the menu, two lines at a time](pictures/menu.gif)
+![The menu rolls from line to line, each with its picture](pictures/menu.gif)
 
 | Entry | What's in it |
 |---|---|
 | Classic | the stored messages with their own animation (as stock) |
-| Fancy Text | the text styles below |
-| My Clips | the clips you uploaded |
-| My Clocks | clocks with a character in front: the built-in Cheezy, then yours |
-| Playlist | clips and clocks taking turns by themselves, see [below](#playlist) |
+| FancyTxt | the text styles below |
+| Clips | the clips you uploaded |
+| Clocks | clocks with a character in front: the built-in Cheezy, then yours |
 | Demos | Mandel, Fire, Starfield, Lissajous, Life, Matrix, Lava Lamp, see [below](#demos) |
 | Games | [Pet Blob](#pet-blob), Snake, Flappy, Pong |
-| Grayscale | Better: a grey looks the same however many LEDs are lit. Brighter: thin shapes get up to 1.7 times the light, so greys are less even. For everything with greys, and kept |
+| Playlist | clips and clocks taking turns by themselves, see [below](#playlist) |
+| Connect | BT Pairing, USB-Send and Security, see below |
+| Off | switches the badge off |
+
+In Connect:
+
+| Entry | What's in it |
+|---|---|
 | BT Pairing | makes the badge visible over Bluetooth. With Security on it shows the PIN, and holding the top button lets the next device in without it |
 | USB-Send | sends a clip or your own clock to another badge over a USB cable; the other one needs this firmware too (experimental: tested on two emulated badges, not yet on two real ones) |
 | Security | on: Bluetooth devices have to pair with a 6-digit PIN, see [src/BLEsecurity.md](src/BLEsecurity.md) |
-| Off | switches the badge off |
+
+Leaving something takes you back to the list it's in.
+
+How greys are lit is under Settings in the web app, or `badgetool.py grayscale
+better|brighter` (until v103 it was in the menu too). Better: a grey looks the same
+however many LEDs are lit. Brighter: thin shapes get up to 1.7 times the light, so
+greys are less even. It's for everything with greys.
 
 The toolkit's Clock Mode, with its stopwatch, is left out.
 
@@ -161,14 +177,14 @@ The same in Classic, every text style, demo, clip and clock, and the playlist
 
 | | short press | hold |
 |---|---|---|
-| top button (away from USB) | back to the menu | brightness (4 levels) |
+| top button (away from USB) | back to the list it's in, or the main menu | brightness (4 levels) |
 | bottom button (next to USB) | next message; in the playlist: the next one; in demos, clips and clocks: overlay on/off; in a clock with an `on press`: that | switch off |
 
 In the menu:
 
 | | short press | hold |
 |---|---|---|
-| top button | up | open the line with the square |
+| top button | up | open the line in the middle |
 | bottom button | down | back to the main menu |
 
 Holding both for a second switches the badge off from anywhere, games too. The
@@ -204,7 +220,7 @@ to 15 % off. This branch keeps the time differently:
 ## Overlay
 
 Text or a live clock on top of the demos, clips and clocks (not in Classic and
-Fancy Text, where the bottom button goes to the next message):
+FancyTxt, where the bottom button goes to the next message):
 
 ![A live clock with an outline, over the Lava Lamp](pictures/overlay.gif)
 
@@ -233,7 +249,7 @@ read it back as text.
 
 ## Playlist
 
-My Clips, then My Clocks, each for 30 seconds, round and round; or a list of your own, 3 seconds to an hour each. **Playlist** in the badge's menu
+Clips, then Clocks, each for 30 seconds, round and round; or a list of your own, 3 seconds to an hour each. **Playlist** in the badge's menu
 starts it, and it's remembered over power-off like everything else. A clip
 always plays to its end before the change. The bottom button goes to the next
 one, the top button to the menu.
@@ -283,7 +299,7 @@ It's on by default, and an update from an earlier version switches it on once.
 
 Shown at boot after the startup animation, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware's version (`FW:4b103` is v103). The battery pulses
+its voltage and the firmware's version (`FW:4b108` is v108). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.
 
@@ -311,7 +327,7 @@ on it. After 3.5 seconds the badge goes on with what it was doing.
 ## The first messages
 
 A badge that never had messages (after a clean install, say) starts with two
-of its own, in Fancy Text's Wave: "4-bit FW by johsoderi" and
+of its own, in FancyTxt's Wave: "4-bit FW by johsoderi" and
 "https://qr.ax/badge". They are stored like any others, so an app reads them
 back, changes them or removes them. They are made by `tools/default_msgs.py`.
 
@@ -331,12 +347,12 @@ kinds as a `config.toml` for `upload`: text with its font, or the exact
 pixels (`center = false`). The texts live in their own 4 KB of flash
 (0x3F000), apart from the messages, so no other app overwrites them.
 
-## My Clips
+## Clips
 
 The badge has 192 KB for clips (0x40000-0x6FFFF, in 4 KB blocks; the firmware
 is limited to 248 KB by `src/badge.ld`), and they survive a firmware update.
 How many fit depends on what's in them: a few seconds usually take 4 to 12 KB.
-Each shows up in My Clips under its name (up to 11 characters). One with the
+Each shows up in Clips under its name (up to 11 characters). One with the
 same name is replaced; a new name is added. When there's room but in pieces,
 the clips are moved together first. A power cut in the middle of that can cost
 the clip being moved, never the others.
@@ -383,7 +399,7 @@ on the badge:
 *This is just an example, you provide your own sprite sheet.*
 
 With `--clock` there is a live clock behind them, and it goes to
-[My Clocks](#my-clocks):
+[Clocks](#clocks):
 
 - **Layout:** hours over minutes, and seconds under them with
   `--clock-seconds`, two digits a line, centred across the stage. On a badge
@@ -525,13 +541,13 @@ A mistake is told with its line. The badge works out every picture from the
 time of day, so it is always in step with its clock; `src/script.h` describes
 the bytes it plays, `src/script.c` plays them.
 
-## My Clocks
+## Clocks
 
 Sprites with the clock behind them have their own list in the menu. First comes
 the built-in one: Cheezy, a wedge of cheese who runs, skids, ducks and jumps on
 every ten seconds, and hops when you press the bottom button
 (`tools/mkjumpy.py` draws it). Yours follow, as many as fit in the 192 KB they
-share with My Clips; one takes 4 to 8 KB, usually:
+share with Clips; one takes 4 to 8 KB, usually:
 
     python badgetool.py clock                     # what's on the badge
     python badgetool.py clock --show Cheezy       # its settings and script (--sprites: those too)
@@ -555,10 +571,10 @@ any badge:
 
     python badgetool.py clip --export "Waves"     # -> waves.h; without a name, all of them
     python badgetool.py clock --export Robot
-    python badgetool.py clip waves.h              # a clock goes to My Clocks
+    python badgetool.py clip waves.h              # a clock goes to Clocks
 
 In the web app, **Export** saves the file and **Copy** copies its text, to paste
-into Pastebin, say. **Import from file** in My Clips and My Clocks puts such
+into Pastebin, say. **Import from file** in Clips and Clocks puts such
 files on the badge, several at once if you like, and asks before replacing one
 with the same name.
 
@@ -633,7 +649,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v103`, say: the web app shows it on
+The badge reports its version as `4bit-fw v108`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge.
 
@@ -723,28 +739,28 @@ toolkit's web panel (`web/panel.src.html`), extended for this branch:
 - sprites: load a sheet or single pictures and write the [script](#scripts): a
   click on a sprite puts its number in, a mistake is told with its line. The
   preview runs like the badge, and jumps to any time or event, slower if you like
-- My Clips: what's on the badge, playing as it does there (the first one, or
+- Clips: what's on the badge, playing as it does there (the first one, or
   the one you click), with sizes and free space, **New clip**, **Import from
   file** (one or more [`.h` files](#clip-and-clock-files)), export, remove, change the
   name (the badge needs room for a second copy while it does), and
   edit the script of clips made from sprites
 - clips and clocks from a [content repo](#content-repos)
-- My Clocks: the same for the clocks, **Import from file** too. **New clock**
+- Clocks: the same for the clocks, **Import from file** too. **New clock**
   opens the script editor with the built-in one to start from
 - **Live** (over USB): a video or GIF, the camera, a screen or window, or
   bars that follow the microphone, on the badge as it happens. Framed like a clip,
   and everything can be changed while it's on. It goes on when another tab or window is in front.
   Any button on the badge ends it, and so does closing the page (after 3 s);
   the badge goes back to what it was showing. **Record a clip** keeps what's shown,
-  to trim and upload to My Clips
+  to trim and upload to Clips
 - Playlist: which clips and clocks take turns, in what order and how long
 - Backup on the Badge tab: everything on the badge in one file, and back
 - sending keeps the texts on the badge, in the same format badgetool uses
 - **Update** on the Badge tab: [flashes the newest firmware](#flash), or a file
 
-My Clips:
+Clips:
 
-![The My Clips tab, playing one of three clips](pictures/web-clips.png)
+![The Clips tab, playing one of three clips](pictures/web-clips.png)
 
 Live, playing a GIF on the badge:
 

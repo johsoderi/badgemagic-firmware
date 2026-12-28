@@ -55,19 +55,18 @@ enum MODES {
     MODES_COUNT,
 };
 
+static uint8_t last_kind = 0xFF, last_id = 0xFF;
 static int menu_cursor=0;
+static int games_submenu_sel, demos_submenu_sel, clips_submenu_sel, connect_submenu_sel;
 static const char *menu_labels[] = {
 	"Classic",
-	"Fancy Text",
-	"My Clips",
-	"My Clocks",
-	"Playlist",
+	"FancyTxt",	/* what fits beside the picture */
+	"Clips",
+	"Clocks",
 	"Demos",
 	"Games",
-	"Grayscale",
-	"BT Pairing",
-	"USB-Send",
-	"Security",
+	"Playlist",
+	"Connect",
 	"Off"
 };
 enum {
@@ -75,13 +74,10 @@ enum {
 	MENU_IDX_TEXT,
 	MENU_IDX_CLIPS,
 	MENU_IDX_CLOCKS,
-	MENU_IDX_PLAYLIST,
 	MENU_IDX_DEMOS,
 	MENU_IDX_GAMES,
-	MENU_IDX_GREY,
-	MENU_IDX_BLE,
-	MENU_IDX_SEND,
-	MENU_IDX_SECURITY,
+	MENU_IDX_PLAYLIST,
+	MENU_IDX_CONNECT,
 	MENU_IDX_OFF,
 	MENU_ITEMS_COUNT
 };
@@ -183,8 +179,8 @@ static void playlist_tick(void);
 static void playlist_requests(void);
 static void after_rx();
 static void disp_menu();
-static void menu_up();
-static void menu_down();
+static void roll_draw(void);
+static volatile uint8_t roll_on;	/* the menu's picture is in fb_grey, see roll_draw() */
 void return_to_menu();
 static void stream_sync();
 static void enter_games_submenu(void);
@@ -193,7 +189,8 @@ static void enter_clips_submenu(int kind);
 #define LIST_SEND 2	/* not a kind: all clips, then your own clocks, to send */
 static void enter_text_submenu(void);
 static void enter_security_submenu();
-static void enter_grey_submenu(void);
+static void enter_connect_submenu(void);
+static void return_to_connect(void);
 static void bt_pairing_bypass();
 
 __HIGH_CODE
@@ -260,6 +257,11 @@ static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
 			tmos_msg_deallocate(pMsg);
 		}
 		return (events ^ SYS_EVENT_MSG);
+	}
+
+	if ((events & ANI_NEXT_STEP) && roll_on && mode == MENU) {
+		roll_draw();
+		return events ^ ANI_NEXT_STEP;
 	}
 
 	if(events & ANI_NEXT_STEP) {
@@ -617,7 +619,7 @@ static void fb_puts(char *s, int len, int col, int row)
 /* menu text: the mini font (the games keep font3x5), spaced by width
  * like badgetool does: blank columns trimmed, one between letters, a space
  * 2 px. Returns the width drawn (without the gap after). */
-static int fb_putchar_small(char c, int col, int row)
+static int putchar_small(uint16_t *to, char c, int col, int row)
 {
     if (c == ' ')
         return 2;
@@ -631,17 +633,22 @@ static int fb_putchar_small(char c, int col, int row)
         x1--;
     for (int i = x0; i <= x1; i++, col++) {
         if (col >= LED_COLS) break;
-        fb[col] = (fb[col] & ~(0x1f << row)) | (g[i] << row);
+        to[col] = (to[col] & ~(0x1f << row)) | (g[i] << row);
     }
     return x1 - x0 + 1;
 }
 
-static void fb_puts_small(char *s, int len, int col, int row)
+static void puts_small(uint16_t *to, const char *s, int len, int col, int row)
 {
     while (*s && len--) {
-        col += fb_putchar_small(*s, col, row) + (*s != ' ');
+        col += putchar_small(to, *s, col, row) + (*s != ' ');
         s++;
     }
+}
+
+static void fb_puts_small(char *s, int len, int col, int row)
+{
+    puts_small((uint16_t *)fb, s, len, col, row);
 }
 
 /* The pairing PIN, so whoever holds the badge can pair a new device */
@@ -657,46 +664,175 @@ static void disp_passkey(uint32_t code)
 	fb_puts(buf, 6, 4, 2);   // 6 x 6 cols, centered on 44 cols, row 2
 }
 
-/* the chosen line: a 3x3 square with a hole, in the middle of the letters' five rows */
-static void menu_mark(int row)
+/* The menus: the chosen line is in the middle, with half of the ones before and
+ * after it above and below, dimmer. It rolls to the next one. Lists go round;
+ * one of two lines doesn't, it would show the same one twice. */
+#define ROLL_MS		160
+#define ROLL_FRAME_T	(20000 / 625)
+#define ROLL_DIM	4	/* the lines above and below: level */
+#define ROLL_NAME	12	/* letters */
+static struct {
+	const char *(*name)(int i);
+	int *sel;
+	int n;
+	const uint16_t (*icons)[9];	/* or NULL */
+	int from;		/* 1/256 lines it had left to go at t0 */
+	uint32_t t0;
+} roll;
+
+/* 9 x 9, to the left of the lines in the main menu and Connect: columns, bit 0 = top */
+static const uint16_t menu_icons[MENU_ITEMS_COUNT][9] = {
+	{ 0x1ff, 0x101, 0x101, 0x101, 0x1ff, 0x000, 0x0ba, 0x044, 0x038 },	/* Classic */
+	{ 0x008, 0x008, 0x01c, 0x07f, 0x01c, 0x048, 0x0e8, 0x042, 0x000 },	/* FancyTxt */
+	{ 0x1ff, 0x101, 0x101, 0x17d, 0x139, 0x139, 0x111, 0x101, 0x1ff },	/* Clips */
+	{ 0x07c, 0x082, 0x101, 0x101, 0x11d, 0x111, 0x111, 0x082, 0x07c },	/* Clocks */
+	{ 0x060, 0x0f8, 0x1bc, 0x110, 0x13f, 0x11e, 0x1bc, 0x0f8, 0x060 },	/* Demos */
+	{ 0x0fc, 0x0f6, 0x062, 0x036, 0x03e, 0x02e, 0x076, 0x0fe, 0x0fc },	/* Games */
+	{ 0x15f, 0x14e, 0x144, 0x140, 0x14a, 0x14a, 0x14a, 0x14a, 0x14a },	/* Playlist */
+	{ 0x044, 0x0e4, 0x1f4, 0x044, 0x044, 0x044, 0x05f, 0x04e, 0x044 },	/* Connect */
+	{ 0x078, 0x084, 0x102, 0x100, 0x11f, 0x100, 0x102, 0x084, 0x078 },	/* Off */
+};
+
+static const uint16_t connect_icons[][9] = {
+	{ 0x000, 0x044, 0x028, 0x010, 0x1ff, 0x0aa, 0x044, 0x000, 0x000 },	/* BT Pairing */
+	{ 0x1ff, 0x101, 0x139, 0x139, 0x038, 0x0fe, 0x07c, 0x038, 0x010 },	/* USB-Send */
+	{ 0x000, 0x0f8, 0x0ff, 0x0f9, 0x099, 0x0f9, 0x0ff, 0x0f8, 0x000 },	/* Security */
+};
+/* the screen of Classic's phone, dimmer */
+static const uint16_t phone_screen[9] = { 0x000, 0x0fe, 0x0fc, 0x0fe, 0x000, 0x000, 0x000, 0x000, 0x000 };
+
+/* Lights up a line's columns, its top at y in 1/256 rows: in between two rows
+ * the light is shared. bright: per row, 1/16 levels */
+static void roll_put(uint8_t lv[LED_COLS][LED_ROWS], const uint16_t *cols, int x, int n, int y, const uint8_t *bright)
 {
-	for (int c = 0; c < 3; c++)
-		fb[c] |= (c == 1 ? 5 : 7) << (row + 1);
+	int y0 = y >> 8, part = y & 255;
+	for (int c = 0; c < n; c++)
+		for (int r = 0; cols[c] >> r; r++) {
+			if (!(cols[c] >> r & 1))
+				continue;
+			for (int k = 0; k < 2; k++) {
+				int row = y0 + r + k;
+				if (row < 0 || row >= LED_ROWS)
+					continue;
+				int l = lv[x + c][row] + (bright[row] * (k ? part : 256 - part) >> 8);
+				lv[x + c][row] = l > MENU_LEVEL * 16 ? MENU_LEVEL * 16 : l;
+			}
+		}
+}
+
+static int roll_left(void)
+{
+	int ms = uptime_ms() - roll.t0, r = ms >= ROLL_MS || ms < 0 ? 0 : (ROLL_MS - ms) * 256 / ROLL_MS;
+	return roll.from * (r * r >> 8) * r / 65536;	/* fast at first, lands softly */
+}
+
+static void roll_draw(void)
+{
+	uint8_t lv[LED_COLS][LED_ROWS];		/* 1/16 levels */
+	int off = roll_left();
+
+	memset(lv, 0, sizeof(lv));
+	for (int k = -3; k <= 3; k++) {
+		int i = *roll.sel + k, d = k * 256 - off;
+		/* just half a letter of the next ones: 4 rows, and the tail of a g */
+		int y = 3 * 256 + d * (d > 0 ? 6 : 5);
+		if (roll.n > 2)
+			i = (i + 3 * roll.n) % roll.n;
+		if (i < 0 || i >= roll.n || y <= -5 * 256 || y >= LED_ROWS * 256)
+			continue;
+		uint16_t line[LED_COLS];
+		uint8_t bright[LED_ROWS];
+		const char *s = roll.name(i);
+		if (!s)
+			continue;
+		memset(line, 0, sizeof(line));
+		puts_small(line, s, ROLL_NAME, roll.icons ? 10 : 4, 0);
+		for (int r = 0; r < LED_ROWS; r++)
+			bright[r] = (r >= 3 && r <= 7 ? MENU_LEVEL : (r == 2 || r == 8) && d > -128 && d < 128
+					? (MENU_LEVEL + ROLL_DIM) / 2 : ROLL_DIM) * 16;
+		roll_put(lv, line, 0, LED_COLS, y, bright);
+		if (!roll.icons)
+			continue;
+		y = 256 + d * LED_ROWS;
+		memset(bright, MENU_LEVEL * 16, sizeof(bright));
+		roll_put(lv, roll.icons[i], 0, 9, y, bright);
+		if (roll.icons == menu_icons && i == MENU_IDX_ANIMATION) {
+			memset(bright, ROLL_DIM * 16, sizeof(bright));
+			roll_put(lv, phone_screen, 0, 9, y, bright);
+		}
+	}
+	for (int x = 0; x < LED_COLS; x++) {
+		uint16_t p[4] = { 0 };
+		for (int r = 0; r < LED_ROWS; r++) {
+			int l = (lv[x][r] + 8) >> 4;
+			for (int b = 0; b < 4; b++)
+				p[b] |= (l >> b & 1) << r;
+		}
+		for (int b = 0; b < 4; b++)
+			fb_grey[b][x] = p[b];
+	}
+	roll_on = 1;
+	if (off)
+		tmos_start_task(common_taskid, ANI_NEXT_STEP, ROLL_FRAME_T);
+}
+
+static void roll_show(const char *(*name)(int i), int *sel, int n)
+{
+	roll.name = name;
+	roll.sel = sel;
+	roll.n = n;
+	roll.icons = sel == &menu_cursor ? menu_icons : sel == &connect_submenu_sel ? connect_icons : NULL;
+	roll.from = 0;
+	roll_draw();
+}
+
+static void roll_step(int by)
+{
+	if (!roll.sel)		/* still starting */
+		return;
+	int was = *roll.sel, left = roll_left();
+	*roll.sel = (was + by + roll.n) % roll.n;
+	if (roll.n <= 2)
+		by = *roll.sel - was;
+	left -= by * 256;	/* a press on the way there: on from where it is */
+	roll.from = left > 512 ? 512 : left < -512 ? -512 : left;
+	roll.t0 = uptime_ms();
+	roll_draw();
+}
+
+/* KEY1 (top) up, KEY2 (by the USB port) down */
+static void roll_up(void)
+{
+	roll_step(-1);
+}
+
+static void roll_down(void)
+{
+	roll_step(1);
+}
+
+/* A list: up and down, choosing, and back to where it's from */
+static void roll_keys(void (*up)(void), void (*down)(void), void (*select)(void), void (*back)(void))
+{
+	btn_onOnePress(KEY1, up);
+	btn_onOnePress(KEY2, down);
+#if HW_KEY_COUNT == 4
+	auxbtn_onOnePress(KEY3, select);
+	auxbtn_onOnePress(KEY4, back);
+#else
+	btn_onLongPress(KEY1, select);
+	btn_onLongPress(KEY2, back);
+#endif
+}
+
+static const char *menu_name(int i)
+{
+	return menu_labels[i];
 }
 
 static void disp_menu()
 {
-    fb_clear();
-
-    int page = menu_cursor / 2;
-    int item0 = page * 2;
-    int item1 = page * 2 + 1;
-
-    // top item
-    if (menu_cursor == item0)
-        menu_mark(0);
-    fb_puts_small((char *)menu_labels[item0],
-                  strlen(menu_labels[item0]), 4, 0);
-
-    // bottom item
-    if (item1 < MENU_ITEMS_COUNT) {
-        if (menu_cursor == item1)
-            menu_mark(6);
-        fb_puts_small((char *)menu_labels[item1],
-                      strlen(menu_labels[item1]), 4, 6);
-    }
-}
-
-static void menu_up(){
-	menu_cursor--;
-    if (menu_cursor < 0) menu_cursor = MENU_ITEMS_COUNT - 1;
-    disp_menu();
-}
-
-static void menu_down(){
-	menu_cursor++;
-	if(menu_cursor > MENU_ITEMS_COUNT - 1) menu_cursor = 0;
-	disp_menu();
+	roll_show(menu_name, &menu_cursor, MENU_ITEMS_COUNT);
 }
 
 static void enter_bt_pairing()
@@ -705,10 +841,10 @@ static void enter_bt_pairing()
 	ble_security_bypass_end();
 	/* KEY1 short press used to stay on menu_up, which redrew the menu
 	 * while BLE_NEXT_STEP kept drawing the BT animation over it. */
-	btn_onOnePress(KEY1, return_to_menu);
+	btn_onOnePress(KEY1, return_to_connect);
 	btn_onOnePress(KEY2, NULL);
 	btn_onLongPress(KEY1, NULL);
-	btn_onLongPress(KEY2, return_to_menu);
+	btn_onLongPress(KEY2, return_to_connect);
 	ble_enable_advertise();
 	if (badge_cfg.ble_security) {
 #if HW_KEY_COUNT == 4
@@ -721,9 +857,9 @@ static void enter_bt_pairing()
 	} else {
 		start_ble_animation();
 #if HW_KEY_COUNT == 4
-		auxbtn_onOnePress(KEY4, return_to_menu);
+		auxbtn_onOnePress(KEY4, return_to_connect);
 #else
-		btn_onLongPress(KEY1, return_to_menu);
+		btn_onLongPress(KEY1, return_to_connect);
 #endif
 	}
 }
@@ -842,15 +978,14 @@ static void playlist_requests(void)
 }
 
 static void menu_select(){
+    /* a list starts at the top; FancyTxt's on the style used last */
+    games_submenu_sel = demos_submenu_sel = clips_submenu_sel = connect_submenu_sel = 0;
     switch (menu_cursor) {
         case MENU_IDX_ANIMATION:
             remember_mode(MODE_KIND_ANIMATION, 0);
             mode = NORMAL;
             mode_setup_normal();	/* sets the keys too */
             break;
-        case MENU_IDX_BLE:
-			enter_bt_pairing();
-			break;
         case MENU_IDX_CLIPS:
             enter_clips_submenu(CLIP_KIND_CLIP);
             break;
@@ -859,9 +994,6 @@ static void menu_select(){
             break;
         case MENU_IDX_PLAYLIST:
             playlist_start();
-            break;
-        case MENU_IDX_SEND:
-            enter_clips_submenu(LIST_SEND);
             break;
         case MENU_IDX_GAMES:
             enter_games_submenu();
@@ -872,11 +1004,8 @@ static void menu_select(){
         case MENU_IDX_DEMOS:
             enter_demos_submenu();
             break;
-        case MENU_IDX_GREY:
-            enter_grey_submenu();
-            break;
-        case MENU_IDX_SECURITY:
-            enter_security_submenu();
+        case MENU_IDX_CONNECT:
+            enter_connect_submenu();
             break;
         case MENU_IDX_OFF:
             mode = POWER_OFF;
@@ -887,22 +1016,9 @@ static void menu_select(){
 
 static int security_submenu_sel = 0;  // 0 = ENABLE, 1 = DISABLE 
 
-static void disp_security_submenu()
+static const char *security_name(int i)
 {
-    fb_clear();
-    if (security_submenu_sel == 0)
-        menu_mark(0);
-    else
-        menu_mark(6);
-
-    fb_puts_small("Enable", 6, 4, 0);
-    fb_puts_small("Disable", 7, 4, 6);
-}
-
-static void security_submenu_nav()
-{
-    security_submenu_sel ^= 1;
-    disp_security_submenu();
+    return i ? "Disable" : "Enable";
 }
 
 static void security_submenu_select()
@@ -910,16 +1026,16 @@ static void security_submenu_select()
     badge_cfg.ble_security = (security_submenu_sel == 0) ? 1 : 0;
     cfg_writeflash_def(&badge_cfg);
     ble_security_changed();
-    return_to_menu();
+    return_to_connect();
 }
 
 static void bt_pairing_bypass()
 {
     ble_security_bypass();      // let the next client in without pairing
 #if HW_KEY_COUNT == 4
-    auxbtn_onOnePress(KEY4, return_to_menu);  // restore KEY4 to normal
+    auxbtn_onOnePress(KEY4, return_to_connect);  // restore KEY4 to normal
 #else
-    btn_onLongPress(KEY1, return_to_menu);    // restore KEY1 long-press to normal
+    btn_onLongPress(KEY1, return_to_connect);    // restore KEY1 long-press to normal
 #endif
     start_ble_animation();      // drop PIN display, show BT animation
 }
@@ -929,93 +1045,49 @@ static void enter_security_submenu()
     stop_all_animation();
     // cursor starts on current state
     security_submenu_sel = badge_cfg.ble_security ? 0 : 1;
-    btn_onOnePress(KEY1, security_submenu_nav);   // navigate up/down
-    btn_onOnePress(KEY2, security_submenu_nav);   // navigate up/down
-#if HW_KEY_COUNT == 4
-    auxbtn_onOnePress(KEY3, security_submenu_select);  // confirm
-    auxbtn_onOnePress(KEY4, return_to_menu);           // cancel
-#else
-    btn_onLongPress(KEY1, security_submenu_select);    // confirm
-    btn_onLongPress(KEY2, return_to_menu);              // cancel
-#endif
-    disp_security_submenu();
+    roll_keys(roll_up, roll_down, security_submenu_select, return_to_connect);
+    roll_show(security_name, &security_submenu_sel, 2);
 }
 
-/* Grayscale submenu: how the greys are lit, see leddrv.h */
-static int grey_submenu_sel;
-
-static void disp_grey_submenu(void)
+/* Connect: with another badge or a phone. All of it comes back here. */
+static const char *connect_name(int i)
 {
-	fb_clear();
-	menu_mark(grey_submenu_sel == GREY_BETTER ? 0 : 6);
-	fb_puts_small("Better", 6, 4, 0);
-	fb_puts_small("Brighter", 8, 4, 6);
+	static const char *labels[] = { "BT Pairing", "USB-Send", "Security" };
+	return labels[i];
 }
 
-static void grey_submenu_nav(void)
+static void connect_submenu_select(void)
 {
-	grey_submenu_sel ^= 1;
-	disp_grey_submenu();
+	if (connect_submenu_sel == 0) {
+		enter_bt_pairing();
+	} else if (connect_submenu_sel == 1) {
+		clips_submenu_sel = 0;
+		enter_clips_submenu(LIST_SEND);
+	} else {
+		enter_security_submenu();
+	}
 }
 
-static void grey_submenu_select(void)
-{
-	badge_cfg.grey_brighter = grey_submenu_sel | (cfg_plug_shown() ? 0 : CFG_PLUG_OFF);
-	cfg_writeflash_def(&badge_cfg);
-	return_to_menu();
-}
-
-static void enter_grey_submenu(void)
+static void enter_connect_submenu(void)
 {
 	stop_all_animation();
-	/* the cursor starts on the current one */
-	grey_submenu_sel = cfg_brighter();
-	btn_onOnePress(KEY1, grey_submenu_nav);
-	btn_onOnePress(KEY2, grey_submenu_nav);
-#if HW_KEY_COUNT == 4
-	auxbtn_onOnePress(KEY3, grey_submenu_select);
-	auxbtn_onOnePress(KEY4, return_to_menu);
-#else
-	btn_onLongPress(KEY1, grey_submenu_select);
-	btn_onLongPress(KEY2, return_to_menu);
-#endif
-	disp_grey_submenu();
+	roll_keys(roll_up, roll_down, connect_submenu_select, return_to_menu);
+	roll_show(connect_name, &connect_submenu_sel, 3);
+}
+
+static void return_to_connect(void)
+{
+	return_to_menu();
+	enter_connect_submenu();
 }
 
 // Games submenu: 0 = Pet Blob, 1 = Snake, 2 = Flappy, 3 = Pong
 #define GAMES_COUNT 4
-static int games_submenu_sel = 0;
 
-static void disp_games_submenu(void)
+static const char *games_name(int i)
 {
-    fb_clear();
-    static const char *labels[] = { "Pet Blob", "Snake", "Flappy", "Pong" };
-
-    int page  = games_submenu_sel / 2;
-    int item0 = page * 2;
-    int item1 = page * 2 + 1;
-
-    if (games_submenu_sel == item0)
-        menu_mark(0);
-    fb_puts_small((char *)labels[item0], strlen(labels[item0]), 4, 0);
-
-    if (item1 < GAMES_COUNT) {
-        if (games_submenu_sel == item1)
-            menu_mark(6);
-        fb_puts_small((char *)labels[item1], strlen(labels[item1]), 4, 6);
-    }
-}
-
-static void games_submenu_up(void)
-{
-    games_submenu_sel = (games_submenu_sel + GAMES_COUNT - 1) % GAMES_COUNT;
-    disp_games_submenu();
-}
-
-static void games_submenu_nav(void)
-{
-    games_submenu_sel = (games_submenu_sel + 1) % GAMES_COUNT;
-    disp_games_submenu();
+    static const char *labels[GAMES_COUNT] = { "Pet Blob", "Snake", "Flappy", "Pong" };
+    return labels[i];
 }
 
 static void games_submenu_select(void)
@@ -1040,21 +1112,10 @@ static void games_submenu_select(void)
 
 static void enter_games_submenu(void)
 {
-    games_submenu_sel = 0;
     stop_all_animation();
 
-    /* like the main menu: KEY1 (top) up, KEY2 (by the USB port) down */
-    btn_onOnePress(KEY1, games_submenu_up);
-    btn_onOnePress(KEY2, games_submenu_nav);
-#if HW_KEY_COUNT == 4
-    auxbtn_onOnePress(KEY3, games_submenu_select);
-    auxbtn_onOnePress(KEY4, return_to_menu);
-#else
-    btn_onLongPress(KEY1, games_submenu_select);
-    btn_onLongPress(KEY2, return_to_menu);
-#endif
-
-    disp_games_submenu();
+    roll_keys(roll_up, roll_down, games_submenu_select, return_to_menu);
+    roll_show(games_name, &games_submenu_sel, GAMES_COUNT);
 }
 
 /* Demos submenu: grey-level visuals, each runs until a button is pressed */
@@ -1071,36 +1132,10 @@ static const struct {
     { "Lava Lamp", DEMO_LAVA },
 };
 #define DEMOS_MENU_COUNT ((int)(sizeof(demos_menu) / sizeof(demos_menu[0])))
-static int demos_submenu_sel = 0;
 
-static void disp_demos_submenu(void)
+static const char *demos_name(int i)
 {
-    fb_clear();
-    int item0 = (demos_submenu_sel / 2) * 2;
-    int item1 = item0 + 1;
-
-    if (demos_submenu_sel == item0)
-        menu_mark(0);
-    fb_puts_small((char *)demos_menu[item0].label,
-                  strlen(demos_menu[item0].label), 4, 0);
-    if (item1 < DEMOS_MENU_COUNT) {
-        if (demos_submenu_sel == item1)
-            menu_mark(6);
-        fb_puts_small((char *)demos_menu[item1].label,
-                      strlen(demos_menu[item1].label), 4, 6);
-    }
-}
-
-static void demos_submenu_up(void)
-{
-    demos_submenu_sel = (demos_submenu_sel + DEMOS_MENU_COUNT - 1) % DEMOS_MENU_COUNT;
-    disp_demos_submenu();
-}
-
-static void demos_submenu_nav(void)
-{
-    demos_submenu_sel = (demos_submenu_sel + 1) % DEMOS_MENU_COUNT;
-    disp_demos_submenu();
+    return demos_menu[i].label;
 }
 
 static void demos_submenu_select(void)
@@ -1112,26 +1147,14 @@ static void demos_submenu_select(void)
 
 static void enter_demos_submenu(void)
 {
-    demos_submenu_sel = 0;
     stop_all_animation();
 
-    /* like the main menu: KEY1 (top) up, KEY2 (by the USB port) down */
-    btn_onOnePress(KEY1, demos_submenu_up);
-    btn_onOnePress(KEY2, demos_submenu_nav);
-#if HW_KEY_COUNT == 4
-    auxbtn_onOnePress(KEY3, demos_submenu_select);
-    auxbtn_onOnePress(KEY4, return_to_menu);
-#else
-    btn_onLongPress(KEY1, demos_submenu_select);
-    btn_onLongPress(KEY2, return_to_menu);
-#endif
-
-    disp_demos_submenu();
+    roll_keys(roll_up, roll_down, demos_submenu_select, return_to_menu);
+    roll_show(demos_name, &demos_submenu_sel, DEMOS_MENU_COUNT);
 }
 
 /* My Clips and My Clocks: the clip library (userclip.c). It can change under the menu, an
  * upload needs no button press, so each step looks at it afresh. */
-static int clips_submenu_sel = 0;
 static int clips_submenu_kind;	/* CLIP_KIND_* or LIST_SEND */
 
 static int list_count(void)
@@ -1153,6 +1176,7 @@ static const struct uclip_hdr *list_nth(int i)
 /* The screens of USB-Send. Any button leaves them, back to the list. */
 void usbsend_show(const char *top, const char *bottom)
 {
+    roll_on = 0;
     fb_clear();
     fb_puts_small((char *)top, 12, 4, 0);
     fb_puts_small((char *)bottom, 12, 4, 6);
@@ -1166,19 +1190,17 @@ static void usbsend_leave(void)
 {
     usbsend_on = 0;
     usbsend_stop();
-    int sel = clips_submenu_sel;
     enter_clips_submenu(LIST_SEND);
-    clips_submenu_sel = sel;
-    disp_clips_submenu();
 }
 
 /* What the LEDs would show without the animation of plug.c */
 void shown_column(int x, uint8_t *level)
 {
-	int lit = mode == MENU && menu_ready && !stream_on ? MENU_LEVEL : 15;
+	int menu = mode == MENU && menu_ready && !stream_on, lit = menu ? MENU_LEVEL : 15;
+	int grey = grey_active || (menu && roll_on);
 	for (int y = 0; y < LED_ROWS; y++) {
-		level[y] = grey_active ? 0 : (fb[x] >> y & 1) * lit;
-		for (int b = 0; b < 4 && grey_active; b++)
+		level[y] = grey ? 0 : (fb[x] >> y & 1) * lit;
+		for (int b = 0; b < 4 && grey; b++)
 			level[y] |= (fb_grey[b][x] >> y & 1) << b;
 	}
 }
@@ -1211,46 +1233,40 @@ static void usbsend_enter(int id)
         tmos_set_event(common_taskid, USB_SEND);
 }
 
-static void clips_label(int i, int row)
+static const char *clips_name(int i)
 {
     const struct uclip_hdr *h = list_nth(i);
-    if (!h)
-        return;
-    if (i == clips_submenu_sel)
-        menu_mark(row);
-    fb_puts_small((char *)h->name, sizeof(h->name), 4, row);
+    return h ? h->name : NULL;
 }
 
 static void disp_clips_submenu(void)
 {
-    fb_clear();
     int n = list_count();
     if (!n) {
-        fb_puts_small("No clips", 8, 4, 0);
-        fb_puts_small("yet", 3, 4, 6);
+        usbsend_show("No clips", "yet");
         return;
     }
     if (clips_submenu_sel >= n)
         clips_submenu_sel = 0;
-    int item0 = (clips_submenu_sel / 2) * 2;
-    clips_label(item0, 0);
-    clips_label(item0 + 1, 6);
+    roll_show(clips_name, &clips_submenu_sel, n);
+}
+
+static void clips_submenu_step(int by)
+{
+    if (!roll_on || roll.n != list_count())	/* there were none, or it changed */
+        disp_clips_submenu();
+    if (roll_on)
+        roll_step(by);
 }
 
 static void clips_submenu_up(void)
 {
-    int n = list_count();
-    if (n)
-        clips_submenu_sel = (clips_submenu_sel + n - 1) % n;
-    disp_clips_submenu();
+    clips_submenu_step(-1);
 }
 
 static void clips_submenu_nav(void)
 {
-    int n = list_count();
-    if (n)
-        clips_submenu_sel = (clips_submenu_sel + 1) % n;
-    disp_clips_submenu();
+    clips_submenu_step(1);
 }
 
 static void clips_submenu_select(void)
@@ -1272,19 +1288,10 @@ static void clips_submenu_select(void)
 static void enter_clips_submenu(int kind)
 {
     clips_submenu_kind = kind;
-    clips_submenu_sel = 0;
     stop_all_animation();
 
-    btn_onOnePress(KEY1, clips_submenu_up);
-    btn_onOnePress(KEY2, clips_submenu_nav);
-#if HW_KEY_COUNT == 4
-    auxbtn_onOnePress(KEY3, clips_submenu_select);
-    auxbtn_onOnePress(KEY4, return_to_menu);
-#else
-    btn_onLongPress(KEY1, clips_submenu_select);
-    btn_onLongPress(KEY2, return_to_menu);
-#endif
-
+    roll_keys(clips_submenu_up, clips_submenu_nav, clips_submenu_select,
+              kind == LIST_SEND ? return_to_connect : return_to_menu);
     disp_clips_submenu();
 }
 
@@ -1307,34 +1314,9 @@ static const struct {
 #define TEXT_MENU_COUNT ((int)(sizeof(text_menu) / sizeof(text_menu[0])))
 static int text_submenu_sel = 0;
 
-static void disp_text_submenu(void)
+static const char *text_name(int i)
 {
-    fb_clear();
-    int item0 = (text_submenu_sel / 2) * 2;
-    int item1 = item0 + 1;
-
-    if (text_submenu_sel == item0)
-        menu_mark(0);
-    fb_puts_small((char *)text_menu[item0].label,
-                  strlen(text_menu[item0].label), 4, 0);
-    if (item1 < TEXT_MENU_COUNT) {
-        if (text_submenu_sel == item1)
-            menu_mark(6);
-        fb_puts_small((char *)text_menu[item1].label,
-                      strlen(text_menu[item1].label), 4, 6);
-    }
-}
-
-static void text_submenu_up(void)
-{
-    text_submenu_sel = (text_submenu_sel + TEXT_MENU_COUNT - 1) % TEXT_MENU_COUNT;
-    disp_text_submenu();
-}
-
-static void text_submenu_down(void)
-{
-    text_submenu_sel = (text_submenu_sel + 1) % TEXT_MENU_COUNT;
-    disp_text_submenu();
+    return text_menu[i].label;
 }
 
 static void text_submenu_select(void)
@@ -1348,18 +1330,8 @@ static void enter_text_submenu(void)
 {
     stop_all_animation();
 
-    /* like the main menu: KEY1 (top) up, KEY2 (by the USB port) down */
-    btn_onOnePress(KEY1, text_submenu_up);
-    btn_onOnePress(KEY2, text_submenu_down);
-#if HW_KEY_COUNT == 4
-    auxbtn_onOnePress(KEY3, text_submenu_select);
-    auxbtn_onOnePress(KEY4, return_to_menu);
-#else
-    btn_onLongPress(KEY1, text_submenu_select);
-    btn_onLongPress(KEY2, return_to_menu);
-#endif
-
-    disp_text_submenu();
+    roll_keys(roll_up, roll_down, text_submenu_select, return_to_menu);
+    roll_show(text_name, &text_submenu_sel, TEXT_MENU_COUNT);
 }
 
 void return_to_menu()
@@ -1371,8 +1343,8 @@ void return_to_menu()
     mode = MENU;
     menu_ready = 1;
     tmos_set_event(common_taskid, BLE_ADV_UPDATE);
-    btn_onOnePress(KEY1, menu_up);
-    btn_onOnePress(KEY2, menu_down);
+    btn_onOnePress(KEY1, roll_up);
+    btn_onOnePress(KEY2, roll_down);
 #if HW_KEY_COUNT == 4
     btn_onLongPress(KEY1, NULL);
     btn_onLongPress(KEY2, NULL);
@@ -1383,6 +1355,48 @@ void return_to_menu()
     btn_onLongPress(KEY2, NULL);
 #endif
     disp_menu();
+}
+
+/* Out of something that's in a list, shows: SHOWS_*. Back to its line there, also
+ * when the badge started with it; the playlist's is in the main menu. */
+void return_to_list(int shows)
+{
+	int id = last_id;	/* of the demo or the clip */
+	if (playlist_on)
+		shows = SHOWS_PLAYLIST;
+	return_to_menu();
+	switch (shows) {
+	case SHOWS_GAME:	/* the line is still the one chosen; Pet Blob's is 0 */
+		menu_cursor = MENU_IDX_GAMES;
+		enter_games_submenu();
+		break;
+	case SHOWS_DEMO:
+		menu_cursor = MENU_IDX_DEMOS;
+		for (int i = 0; i < DEMOS_MENU_COUNT; i++)
+			if (demos_menu[i].demo == id)
+				demos_submenu_sel = i;
+		enter_demos_submenu();
+		break;
+	case SHOWS_TEXT:
+		menu_cursor = MENU_IDX_TEXT;
+		for (int i = 0; i < TEXT_MENU_COUNT; i++)
+			if (text_menu[i].demo == id)
+				text_submenu_sel = i;
+		enter_text_submenu();
+		break;
+	case SHOWS_CLIP:
+	case SHOWS_CLOCK:
+		menu_cursor = shows == SHOWS_CLIP ? MENU_IDX_CLIPS : MENU_IDX_CLOCKS;
+		clips_submenu_kind = shows == SHOWS_CLIP ? CLIP_KIND_CLIP : CLIP_KIND_CLOCK;
+		for (int i = 0; i < list_count(); i++)
+			if (list_nth(i)->id == id)
+				clips_submenu_sel = i;
+		enter_clips_submenu(clips_submenu_kind);
+		break;
+	case SHOWS_PLAYLIST:
+		menu_cursor = MENU_IDX_PLAYLIST;
+		disp_menu();
+	}
 }
 
 /* Sleep up to ms, polling the keys. Returns 1 (after the key is released)
@@ -1629,7 +1643,6 @@ static union {		/* EEPROM_READ/WRITE want it 4-byte aligned */
 	struct persist p;
 } persist;
 _Static_assert(sizeof(persist) <= EEPROM_PAGE_SIZE, "persist page");
-static uint8_t last_kind = 0xFF, last_id = 0xFF;
 
 /* demos.c draws from these */
 uint8_t *const overlay_blob = persist.p.ov_blob;
@@ -1950,8 +1963,8 @@ int main()
 	bmlist_init(LED_COLS * 4);
 
 	btn_init();
-	btn_onOnePress(KEY1, menu_up);
-	btn_onOnePress(KEY2, menu_down);
+	btn_onOnePress(KEY1, roll_up);
+	btn_onOnePress(KEY2, roll_down);
 	btn_onLongPress(KEY1, menu_select);
 
 #if HW_KEY_COUNT == 4
@@ -2038,7 +2051,7 @@ void TMR0_IRQHandler(void)
 			lfsr ^= lfsr << 7;
 			lfsr ^= lfsr >> 9;
 			lfsr ^= lfsr << 8;
-			grey_step(menu ? &fb : plug_on ? fb_plug : fb_grey, menu ? MENU_LEVEL : 0,
+			grey_step(menu && !roll_on ? &fb : plug_on ? fb_plug : fb_grey, menu && !roll_on ? MENU_LEVEL : 0,
 					badge_cfg.led_brightness,
 					!menu && cfg_brighter(), !stepping,
 					(int)(lfsr & 255) - 128);

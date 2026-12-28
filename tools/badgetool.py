@@ -25,9 +25,9 @@ Run without arguments for an interactive menu, or use a command:
   python badgetool.py text "Hi" "Second slot"   one message per slot (USB or BLE)
   python badgetool.py read [--toml FILE]        what the message slots hold (v38)
   python badgetool.py slot [1-8]                show a slot now; no number: which are filled
-  python badgetool.py clip VIDEO|GIF|FILE.h     upload to My Clips; --list --remove --export
+  python badgetool.py clip VIDEO|GIF|FILE.h     upload to Clips; --list --remove --export
   python badgetool.py sprite SHEET --script F   a clip from sprites
-  python badgetool.py clock [SHEET|FILE.h]      My Clocks: list, make, change; --show --remove --export
+  python badgetool.py clock [SHEET|FILE.h]      Clocks: list, make, change; --show --remove --export
   python badgetool.py overlay "{time}"          text or a clock over demos, clips and clocks; --show --off
   python badgetool.py upload config.toml        full badgemagic config file
   python badgetool.py image pic.png [--invert]  static image into slot 1 (dark = lit)
@@ -116,7 +116,7 @@ LINK_REFUSED = {0xFF: "connection interval out of range", 0xFE: "latency out of 
                 0xF0: "payload too short"}
 CHARGING_UNTIL_KEY = 255  # charging screen setting: wait for a button (firmware 1.5.0)
 MODES = ["menu", "Classic", "BT pairing", "clock", "game", "power off"]
-SHOWS = [None, "game", "demo", "Fancy Text", "clip", "clock", "playlist"]   # v48: what mode 4 is; SHOWS_* in demos.h
+SHOWS = [None, "game", "demo", "FancyTxt", "clip", "clock", "playlist"]   # v48: what mode 4 is; SHOWS_* in demos.h
 
 
 # 8x11 font of the FOSSASIA Badge Magic app (lib/others/data_to_bytearray_converter.dart):
@@ -1982,7 +1982,7 @@ def cmd_overlay(a):
 
 # ------------------------------------------------------------------ clips
 # The badge's clip library (firmware v41+, see src/userclip.c there): clips in
-# its flash, shown in My Clips under their names. A clip with a name that is
+# its flash, shown in Clips under their names. A clip with a name that is
 # there already replaces it. Firmware v33-v40 keeps just one clip.
 
 MISC_UCLIP = 13
@@ -1992,7 +1992,7 @@ CLIP_HDR = 36
 CLIP_BLOCK = 4096
 CLIP_MAX = 48 * CLIP_BLOCK - CLIP_HDR
 CLIP_MAX_V40 = 0x10000 - 32
-CLIP_KIND_CLIP, CLIP_KIND_CLOCK = 0, 1      # My Clips, My Clocks
+CLIP_KIND_CLIP, CLIP_KIND_CLOCK = 0, 1      # Clips, Clocks
 
 
 def clip_levels(px):
@@ -2088,7 +2088,7 @@ def clip_header(r):
 
 
 def clip_info(b, n):
-    """The nth in My Clips, or (n + CLOCK_INFO) in My Clocks; None: no such"""
+    """The nth in Clips, or (n + CLOCK_INFO) in Clocks; None: no such"""
     st, r = _uclip(b, 4, bytes([n]))
     return None if st else clip_header(r[5:5 + CLIP_HDR])
 
@@ -2103,7 +2103,7 @@ def clip_library(b):
 def clock_library(b):
     space = clip_space(b)
     if not space or space["version"] < 3:
-        sys.exit("clock: My Clocks needs firmware v44 or later")
+        sys.exit("clock: Clocks needs firmware v44 or later")
     return [c for c in (clip_info(b, CLOCK_INFO + i) for i in range(space["clocks"] + 1)) if c]
 
 
@@ -2146,7 +2146,7 @@ def clip_send(b, data, nframes, frame_ms, name, extra=0, src=0, kind=CLIP_KIND_C
     if space is None:
         data, src, kind = data[:len(data) - src], 0, CLIP_KIND_CLIP  # the old one has no place for them
     elif kind == CLIP_KIND_CLOCK and space["version"] < 3:
-        sys.exit("clock: My Clocks needs firmware v44 or later")
+        sys.exit("clock: Clocks needs firmware v44 or later")
     if space and space["version"] >= 2:
         kind |= rot // 90 << 4
     top = CLIP_MAX if space else CLIP_MAX_V40
@@ -2176,8 +2176,8 @@ def clip_send(b, data, nframes, frame_ms, name, extra=0, src=0, kind=CLIP_KIND_C
     st, _ = _uclip(b, 2, struct.pack("<I", zlib.crc32(data) & 0xFFFFFFFF))
     if st:
         sys.exit(f"clip: the badge's copy didn't check out ({st}); try again")
-    where = ("in My Clocks" if kind & 15 == CLIP_KIND_CLOCK else
-             "in My Clips" if space else "last in Demos")
+    where = ("in Clocks" if kind & 15 == CLIP_KIND_CLOCK else
+             "in Clips" if space else "last in Demos")
     what = f"{nframes} frames, {frame_ms} ms each, " if nframes > 1 or not extra else ""
     print(f"'{name}': {what}{len(data)} bytes - {where}")
     if space:
@@ -3267,7 +3267,7 @@ def cmd_sprite(a):
 
 
 def cmd_clock(a):
-    """My Clocks: list, show, change; a changed or new one starts from one on the badge"""
+    """Clocks: list, show, change; a changed or new one starts from one on the badge"""
     given = {k: v for k, v in vars(a).items() if k in dict(SPRITE_CONF)}
     if a.sheet and a.sheet[0].lower().endswith(".h"):
         a.video, a.remove, a.list, a.tidy, a.export = a.sheet[0], None, False, False, None
@@ -3333,7 +3333,7 @@ def clock_change(a, b, clocks, given):
 
 
 def sprite_send(a, sprites, shades, name, b=None):
-    """compile and upload it: with a clock it's one for My Clocks"""
+    """compile and upload it: with a clock it's one for Clocks"""
     kind = CLIP_KIND_CLOCK if a.clock else CLIP_KIND_CLIP
     try:
         extra, src = sprite_clip(sprites, shades, sprite_conf(a))
@@ -3914,7 +3914,7 @@ def cmd_pair(a):
     async def run():
         async with BleakClient(address, timeout=15) as c:
             print("Windows shows an 'Add device' notification for the badge now: click it and type\n"
-                  "the PIN ('badgetool.py pin' over USB shows it, the badge's BT-PAIRING menu too).\n"
+                  "the PIN ('badgetool.py pin' over USB shows it, the badge's Connect menu, BT Pairing, too).\n"
                   "Waiting up to 2 minutes ...")
             for _ in range(60):
                 dev = await winrt_pairing(address)
@@ -4810,7 +4810,7 @@ def sprite_options(s, change=False):
     add("--negative", False, **switch,
         help="the whole picture as a negative: lit background, dark sprites")
     add("--clock", False, **switch,
-        help="a live clock behind the sprites: hours over minutes. With it, it goes to My Clocks")
+        help="a live clock behind the sprites: hours over minutes. With it, it goes to Clocks")
     add("--clock-seconds", False, **switch, help="seconds too, under the minutes")
     add("--clock-font", choices=sorted(CLOCK_FONTS), default="dandy")
     add("--clock-top", type=int, default=2, help="pixels above the clock (default 2)")
@@ -4852,9 +4852,9 @@ def main():
     s = sub.add_parser("grayscale", help="better: a grey looks the same everywhere; brighter: thin shapes get more light (v53)")
     s.add_argument("look", choices=["better", "brighter"]); s.set_defaults(f=cmd_grayscale)
     s = sub.add_parser("brightness"); s.add_argument("level", type=int, choices=range(4)); s.set_defaults(f=cmd_brightness)
-    s = sub.add_parser("clip", help="upload a video or GIF to My Clips, list and remove them")
+    s = sub.add_parser("clip", help="upload a video or GIF to Clips, list and remove them")
     s.add_argument("video", nargs="?", help="a video or GIF, or a clip or clock file (.h) from --export or "
-                   "mkclip.py (a clock goes to My Clocks)")
+                   "mkclip.py (a clock goes to Clocks)")
     s.add_argument("--name", help="menu name, up to 11 characters")
     s.add_argument("--fps", type=float, default=15)
     s.add_argument("--fit", choices=["crop", "pad", "stretch"], default="crop")
@@ -4881,16 +4881,16 @@ def main():
     s = sub.add_parser("playlist", help="clips and clocks that take turns by themselves: show it, or name "
                        "the ones to have, in order (firmware v67+)")
     s.add_argument("names", nargs="*", metavar="NAME", help="clip:NAME or clock:NAME if there's one of each")
-    s.add_argument("--all", action="store_true", help="everything in My Clips, then My Clocks")
+    s.add_argument("--all", action="store_true", help="everything in Clips, then Clocks")
     s.add_argument("--every", type=int, choices=range(3, 3601), metavar="S", help="seconds each, 3 to 3600; a clip plays on to its end")
     s.add_argument("--start", action="store_true", help="play it now"); s.set_defaults(f=cmd_playlist)
-    s = sub.add_parser("sprite", help="animate sprites from a sprite sheet into a clip in My Clips, or "
-                       "with --clock a clock in My Clocks")
+    s = sub.add_parser("sprite", help="animate sprites from a sprite sheet into a clip in Clips, or "
+                       "with --clock a clock in Clocks")
     s.add_argument("sheet", nargs="+", help="PNG/GIF sprite sheet (sprites on a plain or transparent "
                    "background), or an animated GIF (one sprite a frame); several are numbered on")
     sprite_options(s)
     s.set_defaults(f=cmd_sprite)
-    s = sub.add_parser("clock", help="My Clocks: list them (no options), show, change, export and remove "
+    s = sub.add_parser("clock", help="Clocks: list them (no options), show, change, export and remove "
                        "them. A new one starts from one on the badge: only what you give changes",
                        argument_default=argparse.SUPPRESS)
     s.add_argument("sheet", nargs="*", default=None, help="your own sprite sheet or sheets (without: the "

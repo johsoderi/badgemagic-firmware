@@ -27,6 +27,7 @@
 #include <string.h>
 
 extern void return_to_menu(void);
+extern void return_to_list(int shows);
 
 #define W		LED_COLS
 #define H		LED_ROWS
@@ -1407,8 +1408,7 @@ static void demos_exit(void)
 {
 	if (cur == DEMO_PET)
 		pet_save();
-	demos_stop();
-	return_to_menu();
+	return_to_list(demos_shows);	/* stops it, too */
 }
 
 /* KEY2 short in a text style: straight on to the next message (the same
