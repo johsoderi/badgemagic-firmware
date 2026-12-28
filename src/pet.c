@@ -2091,6 +2091,17 @@ void pet_take(void)
 
 /* ----------------------------------------------------------- what demos.c calls */
 
+void pet_wait(void)
+{
+	static uint32_t at;
+	uint32_t now = uptime_ms();
+	if (now - at < 500) {
+		s->t0 += now - at;
+		s->key += now - at;
+	}
+	at = now;
+}
+
 void pet_init(void)
 {
 	rng ^= uptime_ms() * 2654435761u ^ clock_min() << 7;

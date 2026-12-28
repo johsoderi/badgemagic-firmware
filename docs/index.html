@@ -501,6 +501,8 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
           <option value="3">3 s</option><option value="5">5 s</option>
           <option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option>
           <option value="60">60 s</option><option value="255">until a button</option></select></div>
+      <div class="set"><span>Plug-in animation</span><span class="seg" id="plugIn">
+        <button data-v="1">on</button><button data-v="0">off</button></span></div>
       <div class="set"><span>Bluetooth always-on <span class="hint">(reboots)</span></span><span class="seg" id="bleOn">
         <button data-v="1">on</button><button data-v="0">off</button></span></div>
       <div class="set"><input type="text" id="bleName" maxlength="20" placeholder="Bluetooth name">
@@ -661,6 +663,7 @@ const COLS = 44, ROWS = 11;
 const VID = 0x0416, PID = 0x5020;
 const CMD_POWER = 1, CMD_STREAM_SET = 2, CMD_STREAM_BM = 3, CMD_BLE = 4, CMD_SAVE = 6, CMD_MISC = 8;
 const MISC_SPLASH = 0, MISC_BRIGHTNESS = 1, MISC_TIME = 2, MISC_BATTERY = 3, MISC_STATUS = 4, MISC_GREY = 19, GREY_FW = 53, MISC_PLAYLIST = 20, PL_FW = 67, PL_MAX = 50, MISC_PET = 21, PET_FW = 80, PURSE_FW = 81;
+const MISC_PLUG = 22, PLUG_FW = 103;  // firmware v103: an animation when power is plugged in
 const MISC_CHARGING = 5;  // firmware 1.3.0: charging screen seconds, 0 = off, 255 = until a button
 const MISC_SLOT = 9;  // firmware 1.5.0: show slot N now / which slots are filled
 // firmware 1.7.0: Bluetooth link settings, in Bluetooth units (intervals 1.25 ms,
@@ -1183,7 +1186,7 @@ function parseStatus(r) {
   return {
     firmware: str(44, r[3] >= 3 ? 62 : r[3] >= 2 ? 63 : 64), board: r[3] >= 3 ? r[62] : null, bleAlwaysOn: !!r[4], brightness: r[5], splashMs: v.getUint16(6, true),
     bleName: str(10, 30), time: `${y}-${p2(r[32])}-${p2(r[33])} ${p2(r[34])}:${p2(r[35])}:${p2(r[36])}`,
-    mv: v.getUint16(39, true), charging: !!r[41], grey: fwNo(str(44, 62)) >= GREY_FW ? r[43] >> 5 & 1 : null, mode: (r[42] === 4 && SHOWS[r[43] >> 2 & 7]) || (r[42] === 4 && fwNo(str(44, 62)) >= 40 ? "Demo, clip or game" : MODES[r[42]] ?? String(r[42])), streaming: !!(r[43] & 1),
+    mv: v.getUint16(39, true), charging: !!r[41], grey: fwNo(str(44, 62)) >= GREY_FW ? r[43] >> 5 & 1 : null, plugIn: fwNo(str(44, 62)) >= PLUG_FW ? !(r[43] >> 6 & 1) : null, mode: (r[42] === 4 && SHOWS[r[43] >> 2 & 7]) || (r[42] === 4 && fwNo(str(44, 62)) >= 40 ? "Demo, clip or game" : MODES[r[42]] ?? String(r[42])), streaming: !!(r[43] & 1),
     bleSecurity: !!r[9], chargingScreen: !!(r[43] & 2),
     chargingScreenS: r[3] >= 2 ? r[63] : null,   // layout 2 = firmware 1.3.0 and later
   };
@@ -2015,7 +2018,7 @@ function refreshUi() {
   $("btnSend").disabled = !link;
   $("btnPadSend").disabled = !link;
   $("btnLive").disabled = !link || !custom;
-  document.querySelectorAll("[data-need=custom], #bright button, #splash button, #bleOn button")
+  document.querySelectorAll("[data-need=custom], #bright button, #splash button, #plugIn button, #bleOn button")
     .forEach(b => b.disabled = !link || !custom);
   const pinOk = !!link && onUsb(link) && status.pin != null;
   document.querySelectorAll("[data-need=pin], #bleSec button").forEach(b => b.disabled = !pinOk);
@@ -2053,6 +2056,11 @@ function refreshUi() {
       : "a grey looks the same wherever it is";
   });
   setSeg("splash", s.splashMs == null ? null : s.splashMs ? 1 : 0);
+  setSeg("plugIn", s.plugIn == null ? null : +s.plugIn);
+  $("plugIn").querySelectorAll("button").forEach(b => {
+    b.disabled = !link || !custom || s.plugIn == null;
+    b.title = link && custom && s.plugIn == null ? `needs firmware v${PLUG_FW}` : "3.5 seconds, when power is plugged in while the badge is on: light floods in, and the battery's percentage; a button skips it";
+  });
   setSeg("bleOn", s.bleAlwaysOn == null ? null : s.bleAlwaysOn ? 1 : 0);
   const cs = $("chgScr");
   cs.disabled = !link || !custom || s.chargingScreenS == null;
@@ -2183,6 +2191,7 @@ async function saveSetting(label, payload, reboot) {
 $("grey").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) { status.grey = +b.dataset.v; refreshUi(); saveSetting("grayscale " + b.textContent, [CMD_MISC, MISC_GREY, status.grey]); } };
 $("bright").onclick = e => { const v = e.target.dataset.v; if (v != null) { status.brightness = +v; refreshUi(); saveSetting("brightness " + v, [CMD_MISC, MISC_BRIGHTNESS, +v]); } };
 $("splash").onclick = e => { const v = e.target.dataset.v; if (v != null) saveSetting("startup animation", [CMD_MISC, MISC_SPLASH, +v ? 50 : 0, 0]); };
+$("plugIn").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) { status.plugIn = b.dataset.v === "1"; refreshUi(); saveSetting("plug-in animation " + b.textContent, [CMD_MISC, MISC_PLUG, +b.dataset.v]); } };
 $("chgScr").onchange = e => {
   const v = +e.target.value;
   status.chargingScreenS = v;
@@ -5130,7 +5139,7 @@ $("lvRot").onclick = () => { lv.view.rot = (lv.view.rot + 90) % 360; lvPrefs(); 
 }
 // while it streams, what would get in its way is off, and says why
 function liveLock() {
-  document.querySelectorAll("[data-need], #btnSend, #btnPadSend, #btnLive, #showSlot button, #splash button, #bleOn button, #bleSec button, #linkPreset button, #chgScr, #pinIn").forEach(b => {
+  document.querySelectorAll("[data-need], #btnSend, #btnPadSend, #btnLive, #showSlot button, #splash button, #plugIn button, #bleOn button, #bleSec button, #linkPreset button, #chgScr, #pinIn").forEach(b => {
     if (lv.on) { if (b.dataset.was == null) b.dataset.was = b.title; b.disabled = true; b.title = LV_BUSY; }
     else if (b.dataset.was != null) { b.title = b.dataset.was; delete b.dataset.was; }
   });
@@ -5208,7 +5217,7 @@ async function bakRead(l, progress) {
     clips.push({ name: c.name, type: CLIP_TYPES[c.kind], rot: c.rot, frames: c.frames, ms: c.ms, extra: c.extra, src: c.src, crc: c.crc, data: toB64(data) });
   }
   return { format: BAK_FORMAT, version: 1, made: new Date().toISOString(), firmware: st.firmware,
-    settings: { brightness: st.brightness, grayscale: st.grey, splash_ms: st.splashMs, charging_screen_s: st.chargingScreenS, ble_always_on: st.bleAlwaysOn, ble_name: st.bleName,
+    settings: { brightness: st.brightness, grayscale: st.grey, splash_ms: st.splashMs, charging_screen_s: st.chargingScreenS, plug_in: st.plugIn, ble_always_on: st.bleAlwaysOn, ble_name: st.bleName,
       ble_security: st.bleSecurity, pin: st.pin ?? null,
       link: k ? { conn_min: k.connMin, conn_max: k.connMax, latency: k.latency, timeout: k.timeout, adv_min: k.advMin, adv_max: k.advMax, tx_dbm: k.txDbm } : null },
     messages: messages && toB64(messages), texts: toB64(texts), overlay: toB64(overlay), overlay_texts: toB64(ovTexts), clips, playlist: await bakPlaylist(l), pet: pet && toB64(pet.slice(0, 32)),
@@ -5259,6 +5268,7 @@ function bakPlan(have, want) {
 const bakSet = {   // each setting: what the badge has now, and the command that sets it
   brightness: [s => s.brightness, v => [CMD_MISC, MISC_BRIGHTNESS, v]], grayscale: [s => s.grey, v => [CMD_MISC, MISC_GREY, v]],
   splash_ms: [s => s.splashMs, v => [CMD_MISC, MISC_SPLASH, ...u16(v)]], charging_screen_s: [s => s.chargingScreenS, v => [CMD_MISC, MISC_CHARGING, v]],
+  plug_in: [s => s.plugIn, v => [CMD_MISC, MISC_PLUG, +v]],
   ble_always_on: [s => s.bleAlwaysOn, v => [CMD_BLE, 0, +v]], ble_name: [s => s.bleName, v => [CMD_BLE, 1, ...new TextEncoder().encode(v).slice(0, 20)]] };
 const BAK_LINK = { conn_min: "connMin", conn_max: "connMax", latency: "latency", timeout: "timeout", adv_min: "advMin", adv_max: "advMax", tx_dbm: "txDbm" };
 // -> whether it has to restart for them

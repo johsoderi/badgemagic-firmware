@@ -1,4 +1,5 @@
 #include "flappy.h"
+#include "plug.h"
 #include "leddrv.h"
 #include "CH58xBLE_LIB.h"
 #if HW_KEY_COUNT == 4
@@ -151,7 +152,10 @@ static void game_tick(void)
 static uint16_t flappy_task(tmosTaskID id, uint16_t events)
 {
     if (events & EVT_GAME_TICK) {
-        game_tick();
+        if (plug_on)	/* the game waits */
+            tmos_start_task(flappy_taskid, EVT_GAME_TICK, MS_TO_TMOS(tick_ms));
+        else
+            game_tick();
         return events ^ EVT_GAME_TICK;
     }
     return 0;

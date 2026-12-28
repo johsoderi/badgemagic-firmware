@@ -7,6 +7,7 @@
 #include "button.h"
 #include "CH58x_common.h"
 #include "game.h"
+#include "plug.h"
 #include "demos.h"
 #include "data.h"
 #if HW_KEY_COUNT == 4
@@ -196,7 +197,9 @@ static int move_snake(void)
 static uint16_t game_task(tmosTaskID id, uint16_t events)
 {
     if (events & GAME_TICK) {
-        if (!move_snake()) {
+        if (plug_on) {	/* the game waits */
+            tmos_start_task(game_taskid, GAME_TICK, MS_TO_TMOS(speed_ms));
+        } else if (!move_snake()) {
             show_score();
             game_exit();
         } 

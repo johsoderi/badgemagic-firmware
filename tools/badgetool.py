@@ -14,6 +14,7 @@ Run without arguments for an interactive menu, or use a command:
   python badgetool.py ble on|off                always-on Bluetooth (reboots)
   python badgetool.py name "My Badge"           Bluetooth name, max 20 chars (reboots)
   python badgetool.py splash on|off             startup animation (on by default from v73)
+  python badgetool.py plug-in on|off            the animation when power is plugged in (v103)
   python badgetool.py charging-screen 0-60      seconds it shows at boot, 0 = none; 'button' = until a press
   python badgetool.py security on|off           on = Bluetooth devices must pair with the PIN (USB only)
   python badgetool.py pin [123456|random]       show / set the pairing PIN (USB only)
@@ -99,6 +100,7 @@ MISC_LINK = 10  # firmware 1.7.0: Bluetooth link settings
 MISC_BOOTLOADER = 18  # v46: restart into the bootloader, USB only
 MISC_GREY = 19  # v53: better or brighter greys
 MISC_PLAYLIST = 20  # v67: clips and clocks that take turns
+MISC_PLUG = 22      # v103: the animation when power is plugged in
 MISC_PET = 21       # v80: Pet Blob, for backups
 MISC_OVERLAY = 12  # demos firmware: text/clock drawn over the demos and clips
 # Bluetooth units: intervals 1.25 ms, timeout 10 ms, advertising 0.625 ms
@@ -490,6 +492,7 @@ def parse_status(r):
         "streaming": bool(r[43] & 1),
         "charging_screen": bool(r[43] & 2),
         "grayscale": ("better", "brighter")[r[43] >> 5 & 1],  # v53
+        "plug_in": not r[43] >> 6 & 1 if fw_no(r[44:62].decode(errors="replace")) >= 100 else None,
     }
 
 
@@ -1562,6 +1565,7 @@ brightness     {s['brightness']} / 3
 grayscale      {s['grayscale'] if fw_no(s['firmware']) >= 53 else '(needs firmware v53)'}
 bluetooth      name "{s['ble_name']}", always-on {'yes' if s['ble_always_on'] else 'no'}, {sec}
 startup anim   {'off' if s['splash_ms'] == 0 else 'on'}
+plug-in anim   {'(needs firmware v103)' if s['plug_in'] is None else 'on' if s['plug_in'] else 'off'}
 charging scr   {'(needs firmware 1.3.0)' if s['charging_screen_s'] is None else charging_text(s['charging_screen_s'])}""")
     if start:
         rate = struct.unpack_from("<i", start, 3)[0]
@@ -3400,6 +3404,18 @@ def cmd_splash(a):
     print(f"startup animation {a.state}, saved")
 
 
+def cmd_plug(a):
+    b = open_one(a)
+    if fw_no(b.status()["firmware"]) < 100:
+        b.close()
+        sys.exit("plug-in animation: needs firmware v103")
+    b.ng(bytes([CMD_MISC, MISC_PLUG, a.state == "on"]))
+    time.sleep(0.2)
+    b.save()
+    b.close()
+    print(f"plug-in animation {a.state}, saved")
+
+
 def cmd_charging(a):
     secs = CHARGING_UNTIL_KEY if str(a.seconds) == "button" else int(a.seconds)
     if not (0 <= secs <= 60 or secs == CHARGING_UNTIL_KEY):
@@ -3500,6 +3516,7 @@ BACKUP_SET = {
     "grayscale": ("grayscale", lambda v: bytes([CMD_MISC, MISC_GREY, v])),
     "splash_ms": ("splash_ms", lambda v: bytes([CMD_MISC, MISC_SPLASH]) + struct.pack("<H", v)),
     "charging_screen_s": ("charging_screen_s", lambda v: bytes([CMD_MISC, MISC_CHARGING, v])),
+    "plug_in": ("plug_in", lambda v: bytes([CMD_MISC, MISC_PLUG, bool(v)])),
     "ble_always_on": ("ble_always_on", lambda v: bytes([CMD_BLE, 0, int(v)])),
     "ble_name": ("ble_name", lambda v: bytes([CMD_BLE, 1]) + v.encode()[:20]),
 }
@@ -4647,6 +4664,7 @@ def _menu():
         ("Bluetooth always-on", lambda: cmd_ble(ns(state=ask("on/off: ", on_off)))),
         ("Bluetooth name", lambda: cmd_name(ns(name=input("new name (max 20): ").strip()))),
         ("startup animation", lambda: cmd_splash(ns(state=ask("on/off: ", on_off)))),
+        ("plug-in animation", lambda: cmd_plug(ns(state=ask("on/off: ", on_off)))),
         ("charging screen at boot", lambda: cmd_charging(ns(seconds=ask(
             "seconds 0-60 (0 = boot straight to the slots), or 'button' (until a button press): ",
             tuple(map(str, range(61))) + ("button",))))),
@@ -4909,6 +4927,8 @@ def main():
     s = sub.add_parser("ble"); s.add_argument("state", choices=["on", "off"]); s.set_defaults(f=cmd_ble)
     s = sub.add_parser("name"); s.add_argument("name"); s.set_defaults(f=cmd_name)
     s = sub.add_parser("splash"); s.add_argument("state", choices=["on", "off"]); s.set_defaults(f=cmd_splash)
+    s = sub.add_parser("plug-in", help="the animation when power is plugged in while the badge is on (v103)")
+    s.add_argument("state", choices=["on", "off"]); s.set_defaults(f=cmd_plug)
     s = sub.add_parser("charging-screen", help="seconds the charging screen shows at boot, 0 = skip, "
                        "'button' = until a button press")
     s.add_argument("seconds", metavar="0-60|button"); s.set_defaults(f=cmd_charging)

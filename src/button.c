@@ -1,5 +1,6 @@
 #include "CH58xBLE_LIB.h"
 #include "button.h"
+#include "plug.h"
 #include <stdbool.h>
 
 #define DEBOUNCE_HIGH_THRES (200) // 0-255
@@ -54,6 +55,7 @@ void btn_init_task(void)
 		blocked[i] = true;	/* cleared by the scan once the key is up */
 	}
 	button_task_id = TMOS_ProcessEventRegister(btn_task);
+	plug_init(button_task_id);
 }
 
 void btn_onOnePress(int key, void (*handler)(void))
@@ -89,6 +91,12 @@ void btn_tick(void)
 			stream_key();
 		return;
 	}
+	if (plug_on) {		/* a button ends that animation, nothing else */
+		for (int i = 0; i < KEY_INDEX; i++)
+			onePressPending[i] = longPressPending[i] = false;
+		plug_stop();
+		return;
+	}
 	for (int i = 0; i < KEY_INDEX; i++) {
 		if (onePressPending[i]) {
 			onePressPending[i] = false;
@@ -118,7 +126,7 @@ static uint16_t btn_task(tmosTaskID id, uint16_t events)
 		return (events ^ BTN_PRESS);
 	}
 
-	return events;
+	return plug_events(events);
 }
 
 

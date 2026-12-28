@@ -246,7 +246,8 @@ extern volatile int in_charging_screen;
  * 37 batt raw u16  39 batt mV u16  41 charging  42 mode
  * 43 flags: bit0 streaming, bit1 still on the boot charging screen,
  *    bits 2-4 what mode 4 is showing: SHOWS_* in demos.h (0 = before v48),
- *    bit 5 the greys: 0 better, 1 brighter (v53)
+ *    bit 5 the greys: 0 better, 1 brighter (v53),
+ *    bit 6 no animation when power is plugged in (v100)
  * 44 VERSION, NUL padded (truncated to 18 chars)
  * 62 the board, see bootloader.h (new in v3)
  * 63 charging screen seconds (new in v2; v1 allowed 20 version chars, but
@@ -274,7 +275,8 @@ static uint8_t cfg_status(uint8_t *val, uint16_t len)
 	r[42] = mode;
 	r[43] = (streaming_enabled ? 1 : 0) | (in_charging_screen ? 2 : 0)
 	        | (mode == 4 ? (playlist_on ? SHOWS_PLAYLIST : demos_shows ? demos_shows : SHOWS_GAME) << 2 : 0)
-	        | (badge_cfg.grey_brighter == GREY_BRIGHTER ? 32 : 0);
+	        | (cfg_brighter() ? 32 : 0)
+	        | (cfg_plug_shown() ? 0 : 64);
 	const char *v = VERSION;
 	for (int i = 0; i < 18 && v[i]; i++)
 		r[44 + i] = v[i];
@@ -417,7 +419,15 @@ static uint8_t bootloader_cmd(uint8_t *val, uint16_t len)
 static uint8_t cfg_grey(uint8_t *val, uint16_t len)
 {
 	if (len < 1 || val[0] > GREY_BRIGHTER) return -2;
-	badge_cfg.grey_brighter = val[0];
+	badge_cfg.grey_brighter = val[0] | (cfg_plug_shown() ? 0 : CFG_PLUG_OFF);
+	return 0;
+}
+
+/* 22 n: 1 = an animation when power is plugged in, 0 = none. Save to keep. */
+static uint8_t cfg_plug(uint8_t *val, uint16_t len)
+{
+	if (len < 1 || val[0] > 1) return -2;
+	badge_cfg.grey_brighter = (cfg_brighter() ? GREY_BRIGHTER : GREY_BETTER) | (val[0] ? 0 : CFG_PLUG_OFF);
 	return 0;
 }
 
@@ -450,6 +460,7 @@ uint8_t misc(uint8_t *val, uint16_t len)
 		cfg_grey,	/* 19 */
 		playlist_cmd,	/* 20: see playlist.c */
 		pet_cmd,	/* 21: see pet.c */
+		cfg_plug,	/* 22 */
 	};
 
 	uint8_t fn = val[0];

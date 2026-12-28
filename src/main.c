@@ -16,6 +16,7 @@
 #include "flappy.h"
 #include "pong.h"
 #include "pet.h"
+#include "plug.h"
 #include "mandel.h"
 #include "fire.h"
 #include "demos.h"
@@ -959,7 +960,7 @@ static void grey_submenu_nav(void)
 
 static void grey_submenu_select(void)
 {
-	badge_cfg.grey_brighter = grey_submenu_sel;
+	badge_cfg.grey_brighter = grey_submenu_sel | (cfg_plug_shown() ? 0 : CFG_PLUG_OFF);
 	cfg_writeflash_def(&badge_cfg);
 	return_to_menu();
 }
@@ -968,7 +969,7 @@ static void enter_grey_submenu(void)
 {
 	stop_all_animation();
 	/* the cursor starts on the current one */
-	grey_submenu_sel = badge_cfg.grey_brighter == GREY_BRIGHTER;
+	grey_submenu_sel = cfg_brighter();
 	btn_onOnePress(KEY1, grey_submenu_nav);
 	btn_onOnePress(KEY2, grey_submenu_nav);
 #if HW_KEY_COUNT == 4
@@ -1159,13 +1160,32 @@ void usbsend_show(const char *top, const char *bottom)
 
 static void disp_clips_submenu(void);
 
+static uint8_t usbsend_on;
+
 static void usbsend_leave(void)
 {
+    usbsend_on = 0;
     usbsend_stop();
     int sel = clips_submenu_sel;
     enter_clips_submenu(LIST_SEND);
     clips_submenu_sel = sel;
     disp_clips_submenu();
+}
+
+/* What the LEDs would show without the animation of plug.c */
+void shown_column(int x, uint8_t *level)
+{
+	int lit = mode == MENU && menu_ready && !stream_on ? MENU_LEVEL : 15;
+	for (int y = 0; y < LED_ROWS; y++) {
+		level[y] = grey_active ? 0 : (fb[x] >> y & 1) * lit;
+		for (int b = 0; b < 4 && grey_active; b++)
+			level[y] |= (fb_grey[b][x] >> y & 1) << b;
+	}
+}
+
+int plug_unwanted(void)
+{
+	return streaming_enabled || (usbsend_on && usbsend_wanted()) || mode == POWER_OFF;
 }
 
 /* An upload or a stream over Bluetooth can take the screen meanwhile */
@@ -1184,6 +1204,7 @@ static void usbsend_enter(int id)
 #endif
     btn_onLongPress(KEY1, usbsend_leave);
     btn_onLongPress(KEY2, usbsend_leave);
+    usbsend_on = 1;
     if (usbsend_start(id))
         usbsend_leave();
     else
@@ -1524,6 +1545,7 @@ static void startup_animation(void)
 static void low_batt_off()
 {
 	streaming_enabled = 0;
+	plug_stop();
 	demos_stop();
 	stop_all_animation();
 	fb_clear();
@@ -2008,17 +2030,17 @@ void TMR0_IRQHandler(void)
 			return;
 		}
 		static uint8_t stepping;
-		int menu = mode == MENU && menu_ready && !stream_on && !grey_active;
-		if (grey_active || menu) {
+		int menu = mode == MENU && menu_ready && !stream_on && !grey_active && !plug_on;
+		if (grey_active || menu || plug_on) {
 			/* first, so a step that takes too long only comes late */
 			TMR0_ClearITFlag(TMR0_3_IT_CYC_END);
 			/* xorshift16: the radio-friendly jitter, on the dark step */
 			lfsr ^= lfsr << 7;
 			lfsr ^= lfsr >> 9;
 			lfsr ^= lfsr << 8;
-			grey_step(menu ? &fb : fb_grey, menu ? MENU_LEVEL : 0,
+			grey_step(menu ? &fb : plug_on ? fb_plug : fb_grey, menu ? MENU_LEVEL : 0,
 					badge_cfg.led_brightness,
-					!menu && badge_cfg.grey_brighter == GREY_BRIGHTER, !stepping,
+					!menu && cfg_brighter(), !stepping,
 					(int)(lfsr & 255) - 128);
 			stepping = 1;
 			return;

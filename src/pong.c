@@ -1,4 +1,5 @@
 #include "pong.h"
+#include "plug.h"
 #include "leddrv.h"
 #include "CH58xBLE_LIB.h"
 #if HW_KEY_COUNT == 4
@@ -189,6 +190,10 @@ static void ball_tick(void)
 
 static uint16_t pong_task(tmosTaskID id, uint16_t events)
 {
+    if (plug_on && events) {	/* the game waits */
+        tmos_start_task(pong_taskid, EVT_BALL_TICK, MS_TO_TMOS(ball_ms));
+        return 0;
+    }
     if (events & EVT_BALL_TICK) {
         ball_tick();
         return events ^ EVT_BALL_TICK;

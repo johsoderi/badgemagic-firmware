@@ -103,6 +103,16 @@ void ctrl_init()
 	dma_register(0, ep0buf);
 }
 
+/* For plug.c. A computer that has just found the badge resets the bus and then
+ * asks; one that wakes it from a pause (Linux does that) only asks. */
+volatile uint8_t usb_asked;
+static uint8_t was_reset;
+
+int usb_asleep(void)
+{
+	return !!(R8_USB_MIS_ST & RB_UMS_SUSPEND);
+}
+
 static void route_enpoints()
 {
 	_TRACE();
@@ -111,6 +121,8 @@ static void route_enpoints()
 	This happens when return from the bootloader or after a sotfware reset. */
 	uint8_t token = R8_USB_INT_ST & MASK_UIS_TOKEN;
 	if (token == UIS_TOKEN_SETUP) {
+		usb_asked += was_reset;
+		was_reset = 0;
 		ep_handlers[0]();
 		/* Done: a SETUP on EP0 used to run the handler a second time,
 		 * which then parsed whatever the first run had loaded into
@@ -127,6 +139,7 @@ static void route_enpoints()
 static void handle_busReset()
 {
 	_TRACE();
+	was_reset = 1;
 	R8_USB_DEV_AD = 0;
 	R8_UEP0_CTRL = UEP_R_RES_ACK | UEP_T_RES_NAK;
 	R8_UEP1_CTRL = UEP_R_RES_ACK | UEP_T_RES_NAK;

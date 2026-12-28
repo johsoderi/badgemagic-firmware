@@ -34,7 +34,8 @@ typedef struct {
 	uint8_t led_brightness;
 	/* These two bytes were a scan frequency nothing used, saved as 2000: so
 	 * only 1 counts, and older settings stay valid. */
-	uint8_t grey_brighter; // 1 = GREY_BRIGHTER, anything else = GREY_BETTER
+	uint8_t grey_brighter; // 1 = GREY_BRIGHTER, anything else = GREY_BETTER;
+	                       // from v100 on 2 and 3 are those with CFG_PLUG_OFF
 	/* CFG_STARTUP_SEEN = splash_speedT was set with v68 or later. Before that
 	 * off was the default, and this byte 0 or 7. */
 	uint8_t startup_seen;
@@ -56,6 +57,10 @@ typedef struct {
 	uint8_t crc;
 } __attribute__((packed)) badge_cfg_t;
 
+#define CFG_PLUG_OFF             (2)
+#define cfg_brighter()    ((badge_cfg.grey_brighter & ~CFG_PLUG_OFF) == GREY_BRIGHTER)
+/* the animation when power is plugged in, see plug.c */
+#define cfg_plug_shown()  (badge_cfg.grey_brighter < 2 || badge_cfg.grey_brighter > 3)
 #define CFG_STARTUP_SEEN         (0x68)
 #define CHARGING_SCREEN_DEFAULT  (2)    // seconds
 

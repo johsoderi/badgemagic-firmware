@@ -283,11 +283,30 @@ It's on by default, and an update from an earlier version switches it on once.
 
 Shown at boot after the startup animation, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware's version (`FW:4b099` is v99). The battery pulses
+its voltage and the firmware's version (`FW:4b103` is v103). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.
 
 ![The charging screen, with the battery pulsing](pictures/charging.gif)
+
+## The plug-in animation
+
+From v103. Plug in power while the badge is on, and light floods in from the left,
+washes away what was showing, and settles at the battery's level with the percentage
+on it. After 3.5 seconds the badge goes on with what it was doing.
+
+![Light floods over a message and settles at 68%](pictures/plug-in.gif)
+
+- Any button ends it early, and does nothing else. Games and Pet Blob wait meanwhile.
+- It doesn't come during Live, on the badge that sends with USB-Send, or when a badge
+  that's off is plugged in: that one starts as usual.
+- The percentage is from just before you plugged it in: the charger makes the battery
+  read too high.
+- The badge can't feel the cable itself. It goes by the charging, a computer that talks to
+  it, or a charger that joins the two USB data wires, as many do. With a full battery it
+  doesn't come on a charger or power bank that leaves them apart. A computer that wakes up
+  can set it off when the battery is full.
+- Switch it off under Settings in the web app, or with `badgetool.py plug-in off`.
 
 ## The first messages
 
@@ -614,7 +633,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v99`, say: the web app shows it on
+The badge reports its version as `4bit-fw v103`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge.
 
@@ -676,7 +695,7 @@ button.
 `tools/badgetool.py` comes from
 [Timon-sys/badgemagic-toolkit](https://github.com/Timon-sys/badgemagic-toolkit)
 (Apache-2.0), extended for this branch: the text fonts, `overlay`, `clip`,
-`sprite`, `clock`, `playlist`, `read`, `backup`, `restore`, `grayscale`,
+`sprite`, `clock`, `playlist`, `read`, `backup`, `restore`, `grayscale`, `plug-in`,
 `bootloader`, setting the time to the millisecond, and the clock sync on every
 command (`--no-clock-sync` skips it). `--help` lists every command, and
 `COMMAND --help` its options.
@@ -768,6 +787,7 @@ Misc commands added on this branch:
 | 19 | the greys: 0 better, 1 brighter |
 | 20 | the playlist: step 0 read, 1 set (seconds u16, n, n clip ids), 2 play; details in `src/playlist.c` |
 | 21 | Pet Blob, for backups: step 0 read, 1 set (32 bytes, and from v85 12 more: its money); details in `src/pet.c` |
+| 22 `n` | the animation when power is plugged in: 1 = on, 0 = off (v103). Save to keep |
 
 A command longer than 60 bytes takes several USB packets, and one from another
 tab or program in between ruins it. So the web app and badgetool send clips and

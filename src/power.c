@@ -6,6 +6,7 @@
 #include "button.h"
 #include "leddrv.h"
 #include "debug.h"
+#include "plug.h"
 
 void poweroff()
 {
@@ -25,12 +26,25 @@ void poweroff()
 	 * fire immediately and reboot the badge, so wait for release first.
 	 * 4-key boards select with KEY3, which is why upstream never hit this. */
 	GPIOA_ModeCfg(KEY1_PIN, GPIO_ModeIN_PD);
-	while (isPressed(KEY1))
+	/* On a charger or a computer? Looked at for a while, with the LEDs off: the
+	 * charger may start or stop then. (And it debounces the release.) */
+	int powered = 0;
+	for (int n = 0; n < 50; n++) {
+		if (isPressed(KEY1))
+			n = 0;
+		powered |= charging_status() || !usb_asleep();
 		DelayMs(10);
-	DelayMs(100);   /* debounce the release */
+	}
 
-	/* Read before the pins go floating below. */
-	int was_charging = charging_status();
+	/* The sleep below ends with a restart, and any interrupt that waits ends it,
+	 * not only the pins set up here. A charger that joins the USB wires kept
+	 * USB's coming: the badge came straight back. So USB off, and all of them. */
+	uint32_t irq;
+	SYS_DisableAllIrq(&irq);
+	R8_USB_CTRL = 0;
+	R8_UDEV_CTRL = RB_UD_PD_DIS;
+	R16_PIN_ANALOG_IE &= ~(RB_PIN_USB_IE | RB_PIN_USB_DP_PU);
+	R8_USB_INT_FG = 0xff;
 
 	// Stop wasting energy
 	GPIOA_ModeCfg(GPIO_Pin_All, GPIO_ModeIN_Floating);
@@ -43,12 +57,13 @@ void poweroff()
 	 * switches it on. But switched off while already charging, it came
 	 * straight back up within a second: the charger's CHRG line gives a
 	 * falling edge once the load is gone. Then only the button wakes it. */
-	if (!was_charging) {
+	if (!powered) {
 		GPIOA_ModeCfg(CHARGE_STT_PIN, GPIO_ModeIN_PU);
 		GPIOA_ITModeCfg(CHARGE_STT_PIN, GPIO_ITMode_FallEdge);
 	}
 	/* Drop any edge latched while the menu key was being released. */
 	GPIOA_ClearITFlagBit(KEY1_PIN | CHARGE_STT_PIN);
+	PFIC->IPRR[0] = PFIC->IPRR[1] = 0xffffffff;	/* nor what waits already */
 	PFIC_EnableIRQ(GPIO_A_IRQn);
 	PWR_PeriphWakeUpCfg(ENABLE, RB_SLP_GPIO_WAKE, Long_Delay);
 

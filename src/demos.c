@@ -18,6 +18,7 @@
 #include "userclip.h"
 #include "playlist.h"
 #include "pet.h"
+#include "plug.h"
 #if HW_KEY_COUNT == 4
 #include "auxbtn.h"
 #endif
@@ -1371,6 +1372,11 @@ static void demos_exit(void);
 static uint16_t demos_task(tmosTaskID id, uint16_t events)
 {
 	if (events & EVT_FRAME) {
+		if (plug_on && cur == DEMO_PET) {	/* the pet waits */
+			pet_wait();
+			tmos_start_task(demos_taskid, EVT_FRAME, MS_TO_TMOS(frame_ms()));
+			return events ^ EVT_FRAME;
+		}
 		overlay_tick();
 		demos[cur].frame();
 		if (cur == DEMO_VIDEO && vid_gone && playlist_on) {
