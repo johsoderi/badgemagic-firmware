@@ -51,6 +51,7 @@ details.linkbox summary { cursor: pointer; padding: 4px 0; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .grow { flex: 1; }
 .pill { font-size: 12px; padding: 3px 9px; border-radius: 99px; background: #20232a; color: var(--dim); }
+#bleHelp { border-color: var(--warn); margin: 10px 0; } #bleHelp button { margin-left: 6px; }
 .pill.ok { color: var(--ok); } .pill.warn { color: var(--warn); } .pill.bad { color: #fff; background: var(--accent); }
 #matrix { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px; }
 #ovPad { width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px;
@@ -77,6 +78,7 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); }
 @keyframes spin { to { transform: rotate(360deg); } }
 button.busy:disabled { opacity: 1; }
 .why { font-size: 12px; color: var(--dim); }
+.why.needUsb, .hint.needUsb { color: var(--accent); }
 /* lying or standing, the LEDs are the same size */
 #spritePad, .ledShow { width: 420px; max-width: 100%; aspect-ratio: 44 / 11; display: block; background: #120b0a; border-radius: 8px; margin: 8px auto; }
 #spritePad.side, .ledShow.side { width: auto; height: 420px; aspect-ratio: 11 / 44; margin: 8px auto; }
@@ -179,6 +181,8 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
     <button id="btnDisc" disabled>Disconnect</button>
   </header>
 
+  <div class="card" id="bleHelp" role="alert" hidden><span id="bleHelpText"></span>
+    <button id="bleFlagCopy" hidden>Copy the address</button></div>
   <div class="hint" id="lastLog" role="status"></div>
   <nav id="tabs" role="tablist">
     <button role="tab" id="tabBtn-badge" aria-controls="tab-badge" data-tab="badge">Badge</button>
@@ -707,7 +711,8 @@ function withTimeout(p, ms, what) {
   return Promise.race([p, to]).finally(() => clearTimeout(t));
 }
 function hex(s) { const a = new Uint8Array(s.length / 2); for (let i = 0; i < a.length; i++) a[i] = parseInt(s.substr(i * 2, 2), 16); return a; }
-function log(msg, tab) { const l = $("log"); l.textContent = new Date().toLocaleTimeString() + "  " + msg + "\n" + l.textContent; note(msg, tab); }
+function logOnly(msg) { const l = $("log"); l.textContent = new Date().toLocaleTimeString() + "  " + msg + "\n" + l.textContent; }
+function log(msg, tab) { logOnly(msg); note(msg, tab); }
 // The line above the tabs: the newest message about the open tab, or about the
 // connection ("*", on every tab). One that was seen is gone when its tab is left.
 let curTab = "messages", noteN = 0;
@@ -1544,7 +1549,7 @@ async function attach(l) {
     link = l; isLost = false; misses = 0;
     lastDev = { kind: l.kind, dev: l.dev };
     status = st; custom = cust; filled = fil;
-    $("showHint").textContent = "";
+    $("showHint").textContent = ""; bleHelp("");
     log(`connected: ${l.name} over ${KIND[l.kind]}${custom ? "" : onUsb(l) ? ": it doesn't answer like this firmware does, so only text and images. If it has the 4bit-fw firmware, disconnect and connect again" : " (text/image only)"}`, "*");
     if (custom) afterConnect(l);
     if (l.kind === "ble")
@@ -1640,14 +1645,46 @@ async function connectSerial() {
 }
 
 async function connectBle() {
-  if (!navigator.bluetooth) return log("Web Bluetooth isn't available here: use Chrome or Edge (https or localhost)", "*");
-  const dev = await navigator.bluetooth.requestDevice({
+  bleHelp("");
+  if (!navigator.bluetooth) return bleHelp(...bleOff());
+  let dev;
+  try { dev = await navigator.bluetooth.requestDevice({
     filters: [{ services: [0xf055] }, { services: [0xfee0] }, { name: "LED Badge Magic" }, { namePrefix: "LSLED" }],
     optionalServices: [0xf055, 0xfee0, 0x180f, 0x180a],
-  });
+  }); } catch (e) {
+    // NotFoundError is closing the list, but also Bluetooth that's switched off
+    if (/cancel/i.test(e.message)) return;
+    if (/disabled|not supported/i.test(e.message)) return bleHelp(...bleOff());
+    return bleHelp(/adapter/i.test(e.message) ? "The browser can't reach this device's Bluetooth. Check that Bluetooth is on, then click Bluetooth again."
+      : /denied|permission/i.test(e.message) ? "The browser isn't allowed to use Bluetooth. Allow it in the system's privacy settings (on a Mac: System Settings > Privacy & Security > Bluetooth), then click Bluetooth again."
+      : "Bluetooth: " + e.message);
+  }
   log("connecting to " + (dev.name || dev.id) + " …", "*");
-  await attach(new BleLink(dev)).catch(e => log("Bluetooth: " + e.message, "*"));
+  await attach(new BleLink(dev)).catch(e => bleHelp("Couldn't connect to the badge: " + e.message));
 }
+// Why the Bluetooth button got nowhere, where it can't be missed
+// The browser has no Bluetooth for web pages, or has it switched off: [what to do, the setting's address]
+let bleFlag = "";
+function bleOff() {
+  const ua = navigator.userAgent, turnOn = (what, flag) => [`${what} Open ${flag} in a new tab, choose Enabled, click Relaunch, then come back and click Bluetooth again.`, flag];
+  if (navigator.brave) return turnOn("Brave has Bluetooth for web pages switched off.", "brave://flags/#brave-web-bluetooth-api");
+  if (/iPhone|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return ["No ordinary browser on an iPhone or iPad can use Bluetooth from a web page. The app Bluefy can, but this page hasn't been tested in it. Otherwise use Chrome or Edge on a computer or an Android phone."];
+  if (/Firefox/.test(ua)) return ["Firefox can't use Bluetooth from a web page, and has no setting for it. Use Chrome or Edge."];
+  if (/OPR\//.test(ua)) return ["Opera can't use Bluetooth from a web page here, and has no setting that's known to help. Use Chrome or Edge."];
+  if (LINUX && window.chrome) return turnOn("On Linux, Bluetooth for web pages is experimental and switched off.", (/Edg\//.test(ua) ? "edge" : "chrome") + "://flags/#enable-web-bluetooth");
+  if (/Safari/.test(ua) && !window.chrome && !/Chrom/.test(ua)) return ["Safari can't use Bluetooth from a web page, and has no setting for it. Use Chrome or Edge."];
+  return ["This browser can't use Bluetooth from a web page, or has it switched off. Use Chrome or Edge, on a computer or an Android phone. In Chrome and Edge it's on from the start, unless whoever manages the computer has switched it off."];
+}
+function bleHelp(text, flag = "") {
+  bleFlag = flag;
+  $("bleHelpText").textContent = text; $("bleHelp").hidden = !text; $("bleFlagCopy").hidden = !flag;
+  $("bleFlagCopy").textContent = "Copy the address";
+  if (text) logOnly(text);
+}
+$("bleFlagCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText(bleFlag); $("bleFlagCopy").textContent = "Copied"; }
+  catch { $("bleFlagCopy").textContent = "Couldn't copy: mark it and copy it"; }
+};
 
 // after a reboot: USB re-enumerates (~15 s), BLE needs a fresh GATT connect.
 // Only the reset goes through the command queue; the waiting happens outside it.
@@ -1783,6 +1820,7 @@ async function fwGet(board) {
   return fw.list[board] = c;
 }
 
+const FW_USB = "Connect over USB to flash firmware.";
 const fwSelf = () => !!link && onUsb(link) && custom && fwNo(status.firmware) >= 46;   // can restart into its bootloader
 const fwBoardNow = () => (link && status.board) || fw.board;
 function fwShow() {
@@ -1810,12 +1848,12 @@ function fwShow() {
   const no = fw.busy ? "" : !navigator.usb ? "This browser can't flash the badge: use Chrome, Edge or Brave on a computer."
     : lv.on ? "Stop Live first."
     : uploading ? "An upload is running."
-    : link && !usb ? "Connect over USB to update it."
+    : link && !usb ? FW_USB
     : link && status.board === 0 ? "This badge runs a build for another board, and there are no updates for it here."
     : !fw.file && !fw.list ? (fw.asked ? "The newest version couldn't be looked up. You can choose a file instead." : "Looking up the newest version…")
     : !b ? "Choose which badge it is first: the wrong one's firmware shows two dark columns and a flickering row."
     : fw.file && fw.file.board && fw.file.board !== b ? `That file is for the ${FW_BOARD_TEXT[fw.file.board]} badge.` : "";
-  btn.disabled = !!fw.busy || !!no; btn.hidden = guide;
+  btn.disabled = !!fw.busy || !!no; btn.hidden = guide; $("fwWhy").classList.toggle("needUsb", no === FW_USB);
   const no2 = no || (link && custom ? "The badge that's connected already has this firmware: it doesn't need this." : !$("fwStockOk").checked ? "Tick the box in step 2 first." : "");
   $("btnFwStock").disabled = !!fw.busy || !!no2; $("fwStockOk").disabled = !!fw.busy;
   $("btnFwStock").textContent = fw.file ? "Install your file" : v ? `Install v${v}` : "Install";
@@ -5021,9 +5059,10 @@ function lvAsk() {
 
 // --- on and off
 const LV_BUSY = "stop Live first: it's using the cable";
+const LV_USB = "Bluetooth is too slow for this: connect over USB";
 function lvWhyNot() {
   if (!link) return isLost || reconnecting ? "the badge is gone: reconnecting" : "connect the badge first";
-  if (!onUsb(link)) return "Bluetooth is too slow for this: connect over USB";
+  if (!onUsb(link)) return LV_USB;
   if (!custom) return NOT_CUSTOM;
   if (fwNo(status.firmware) < LV_FW) return `needs firmware v${LV_FW}: update it on the Badge tab`;
   if (uploading) return "an upload is running";
@@ -5106,7 +5145,7 @@ function lvShow() {
   lvRecShow();
   const s = lv.src, why = lv.on ? "" : lvWhyNot(), b = $("btnLvGo"), mic = !!s && s.kind === "mic", text = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
   b.disabled = !lv.on && (!!why || lv.starting); text("btnLvGo", lv.on ? "Stop" : "Start"); b.classList.toggle("primary", !lv.on);
-  text("lvWhy", why);
+  text("lvWhy", why); $("lvWhy").classList.toggle("needUsb", why === LV_USB);
   $("tabBtn-live").classList.toggle("streaming", lv.on || !!lv.rec);
   document.querySelectorAll("#lvPick [data-lv]").forEach(x => { const on = !!s && s.kind === x.dataset.lv; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
   $("lvSrcRow").hidden = !s; $("lvPlayBox").hidden = !s || s.kind !== "file" || !!s.still; $("lvSeekRow").hidden = !s || !s.v;

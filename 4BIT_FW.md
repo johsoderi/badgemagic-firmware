@@ -730,7 +730,7 @@ command (`--no-clock-sync` skips it). `--help` lists every command, and
 
 **<https://johsoderi.github.io/badgemagic-firmware/>** — no install: open it in
 Chrome, Edge or Brave and connect over USB (desktop) or Bluetooth (desktop and
-Android; Brave needs Web Bluetooth switched on in `brave://flags`). It is the
+Android; some browsers need a setting for it, see below). It is the
 toolkit's web panel (`web/panel.src.html`), extended for this branch:
 
 - every badgetool font, chosen per message
@@ -778,6 +778,20 @@ Live, playing a GIF on the badge:
 `python web/build.py` builds `web/index.html` (and `docs/index.html`, which
 GitHub Pages serves) with the fonts taken from `tools/badgetool.py`, so both
 render the same pixels.
+
+### Bluetooth in the browser
+
+| Browser | Bluetooth from a web page |
+|---|---|
+| Chrome, Edge (Windows, Mac), Chrome (Android) | on from the start |
+| Brave | off: open `brave://flags/#brave-web-bluetooth-api`, choose Enabled, Relaunch |
+| Chrome, Chromium, Edge on Linux | experimental and off: open `chrome://flags/#enable-web-bluetooth` (`edge://…` in Edge), choose Enabled, Relaunch |
+| Opera, Vivaldi on a computer | reported not to work, with no known setting: use Chrome or Edge |
+| Firefox, Safari | not supported |
+| iPhone, iPad | not in ordinary browsers; the app Bluefy has it, but the web app isn't tested in it |
+
+The Bluetooth button says what to do when the browser refuses. Only Brave on a
+Mac is tested with this firmware. Flashing, Live and the PIN need USB.
 
 ## Streaming protocol (USB HID, toolkit "ng" frames)
 
