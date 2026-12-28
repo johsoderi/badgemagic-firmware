@@ -22,8 +22,8 @@ patches. On top of that:
 - **Live**: a video, your camera, your screen or sound, streamed from the web app
   over USB.
 - **Playlist**: clips and clocks taking turns by themselves.
-- **Overlay**: your own text or a live clock drawn over the demos, clips and
-  clocks.
+- **Overlay**: your own text or a live clock drawn over the demos and clips.
+- **QR codes**: rectangular ones, which fit the badge.
 - **Backup**: everything on the badge in one file, and back.
 - **Updates from the browser**, without opening the badge.
 - **A clock that keeps better time**: crystal-accurate while the badge is on, and
@@ -180,7 +180,7 @@ The same in Classic, every text style, demo, clip and clock, and the playlist
 | | short press | hold |
 |---|---|---|
 | top button (away from USB) | back to the list it's in, or the main menu | brightness (4 levels) |
-| bottom button (next to USB) | next message; in the playlist: the next one; in demos, clips and clocks: overlay on/off; in a clock with an `on press`: that | switch off |
+| bottom button (next to USB) | next message; in the playlist: the next one; in demos and clips: overlay on/off; in a clock: its `on press`, if it has one | switch off |
 
 In the menu:
 
@@ -221,8 +221,8 @@ to 15 % off. This branch keeps the time differently:
 
 ## Overlay
 
-Text or a live clock on top of the demos, clips and clocks (not in Classic and
-FancyTxt, where the bottom button goes to the next message):
+Text or a live clock on top of the demos and clips. Not in Classic and FancyTxt,
+where the bottom button goes to the next message, and from v113 not in the clocks:
 
 ![A live clock with an outline, over the Lava Lamp](pictures/overlay.gif)
 
@@ -301,7 +301,7 @@ It's on by default, and an update from an earlier version switches it on once.
 
 Shown at boot after the startup animation, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware's version (`FW:4b112` is v112). The battery pulses
+its voltage and the firmware's version (`FW:4b113` is v113). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.
 
@@ -350,6 +350,26 @@ another app (the phone app, say) comes back as pixels. `--toml` writes both
 kinds as a `config.toml` for `upload`: text with its font, or the exact
 pixels (`center = false`). The texts live in their own 4 KB of flash
 (0x3F000), apart from the messages, so no other app overwrites them.
+
+## QR codes
+
+A normal QR code has at least 21 rows and the badge has 11, but there's a rectangular kind, rMQR,
+that fits. Type a text or an address under **QR code** on the web app's Messages tab, put it in a slot
+and send. It's an ordinary message that stands still, so it works with any firmware; watch it in
+Classic, as the text styles move it.
+
+![A rectangular QR code that says http://qr.ax/badge](pictures/qr.png)
+
+There's room for 18 characters, 26 in capitals or 42 digits. An address needs `http://` or `https://`
+in front to open as a link, and `http://` is the shorter, if the site takes that. When it's still too
+long, the name after it is written in capitals, which take less room and lead to the same place. `http`
+itself is only put in capitals when nothing else helps, as some apps then show a text, not a link.
+
+**The cameras in iPhones and most Android phones can't read rMQR.** It takes an app that can: on iPhone
+[QRQR](https://apps.apple.com/us/app/qrqr-qr-code-reader/id911719423) does, and on Android
+try an app that lists rMQR. The code is lit on a dark background, and not every app takes it that
+way round. The other way round there would have to be lit rows around the code, and there's no room for
+them. Try the app on the picture in the web app first.
 
 ## Clips
 
@@ -499,7 +519,7 @@ until their `end`:
 | `every 10s` | on :00, :10, :20 ... Any time from 0.1 s to 24 h: `60s`, `5m`, `1h` |
 | `every 10s after 5s` | on :05, :15, :25 ... |
 | `at 13:37` | once a day (`at 13:37:30` too) |
-| `on press` | when the bottom button is pressed. In such a clock it doesn't turn the overlay on, and the overlay isn't shown |
+| `on press` | when the bottom button is pressed. A clip that has it doesn't show the overlay |
 | `... chance 30%` | after any of them: only that often |
 | `... pick` | after any of them: one of several, at random. Each starts with a dash and a name, `- wave`, with its lines under it |
 | `... priority 5` | after `every` or `at`: who wins when two fall together, the highest number (0 without) |
@@ -659,7 +679,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v112`, say: the web app shows it on
+The badge reports its version as `4bit-fw v113`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge.
 

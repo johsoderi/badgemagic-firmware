@@ -1453,7 +1453,7 @@ static int is_text_style(int d)
 }
 
 /* ---- overlay: KEY2 short in the demos and clips shows and hides it (and
- * the badge remembers which, see main.c).
+ * the badge remembers which, see main.c). Not in the clocks.
  *
  * What it shows and where comes from the app as a blob (kept by main.c):
  *   every_s n_items, then per item
@@ -1536,12 +1536,20 @@ static int key2_taken(void)
 	return cur == DEMO_VIDEO && scr && scr_button;
 }
 
+/* a clock is there to be read: nothing goes on top of it, on its own or in the
+ * playlist. Asked anew each time, as what's in this place can be replaced */
+static int is_clock(void)
+{
+	const struct uclip_hdr *c = cur == DEMO_VIDEO ? uclip_by_id(vid_id) : NULL;
+	return c && uclip_kind(c) == CLIP_KIND_CLOCK;
+}
+
 static void overlay_place(void)
 {
 	/* not over the text styles: KEY2 goes to the next message there, so
 	 * nothing could hide it */
 	overlay_on = overlay_shown && overlay_blob_len && overlay_w
-		     && !is_text_style(cur) && cur != DEMO_PET && !key2_taken();
+		     && !is_text_style(cur) && cur != DEMO_PET && !key2_taken() && !is_clock();
 }
 
 static void draw_time(int x, int y, int hh, int mm, int ss)
@@ -1631,8 +1639,8 @@ static void overlay_toggle(void)
 		script_press();
 		return;
 	}
-	if (!overlay_blob_len)
-		return;		/* nothing stored */
+	if (!overlay_blob_len || is_clock())
+		return;		/* nothing stored, or not to be seen here */
 	overlay_shown = !overlay_shown;
 	overlay_shown_save();
 	overlay_place();
@@ -1696,7 +1704,7 @@ void demos_start(int which)
 	/* KEY1 (top): short exits, held cycles the brightness like in the
 	 * normal text animation. KEY2 (by the USB port): short goes to the next
 	 * message in the text styles, to the next one in the playlist, and shows or hides the overlay in the
-	 * other demos and clips, held switches the badge off. */
+	 * other demos and clips (nothing in a clock without an 'on press'), held switches the badge off. */
 	overlay_w = 0;
 	ov_item = ov_sec = -1;
 	scr_press = -1;

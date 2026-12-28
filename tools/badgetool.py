@@ -28,7 +28,7 @@ Run without arguments for an interactive menu, or use a command:
   python badgetool.py clip VIDEO|GIF|FILE.h     upload to Clips; --list --remove --export
   python badgetool.py sprite SHEET --script F   a clip from sprites
   python badgetool.py clock [SHEET|FILE.h]      Clocks: list, make, change; --show --remove --export
-  python badgetool.py overlay "{time}"          text or a clock over demos, clips and clocks; --show --off
+  python badgetool.py overlay "{time}"          text or a clock over demos and clips; --show --off
   python badgetool.py upload config.toml        full badgemagic config file
   python badgetool.py image pic.png [--invert]  static image into slot 1 (dark = lit)
   python badgetool.py stream white|off|pic.png  live picture (custom firmware)
@@ -4943,7 +4943,7 @@ def main():
     s.add_argument("--out", metavar="FOLDER", default=".", help="with --export: where to (default: here)")
     sprite_options(s, True)
     s.set_defaults(f=cmd_clock)
-    s = sub.add_parser("overlay", help="text or a clock drawn over the demos, clips and clocks (bottom "
+    s = sub.add_parser("overlay", help="text or a clock drawn over the demos and clips (bottom "
                        "button: on/off); kept apart from the messages")
     s.add_argument("text", nargs="*", help="one or more texts, taking turns; {time} = a live "
                    "HH:MM:SS clock (mini font)")
