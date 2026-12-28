@@ -445,6 +445,17 @@ static char *days(char *b, int n)
 	return b;
 }
 
+/* its age, "1d 23h"; from 100 days on there's no room for the space. 12 characters */
+static char *age_text(char *b)
+{
+	char *p = num(b, pet.age / 1440);
+	*p++ = 'd';
+	if (pet.age < 100 * 1440)
+		*p++ = ' ';
+	strcpy(num(p, pet.age % 1440 / 60), "h");
+	return b;
+}
+
 /* before, "$" and n: 12 characters */
 static int dollars(int x, int y, const char *before, int n, int v)
 {
@@ -957,7 +968,7 @@ static void home(int t)
 		bits(15, 8, bolt, 3, 3, L(11));
 	} else if (s->stats && now - s->key < 6000) {
 		char b[12];
-		text(16, 0, days(b, pet.age / 1440), L(13), 12);
+		text(16, 0, age_text(b), L(13), 12);
 		for (int i = 0; i < NTREASURES; i++)
 			for (int j = 0; j < 4; j++)
 				px(16 + 4 * i + (j & 1), 7 + (j >> 1), pet.finds >> i & 1 ? L(14) : L(2), 256);
