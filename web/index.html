@@ -556,7 +556,7 @@ a time, broken between words. The speed setting sets their tempo.</li></ul>
 <h4 id="ov-pet-blob">Pet Blob</h4>
 <p>A pet to look after, from v78, in Games. It lives in the badge, whatever else the badge shows, and
 also while it&#x27;s switched off.</p>
-<div class="wide"><table><tr><td>It hatches after three minutes, or at once when you help<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-egg.gif" alt="An egg cracks and a baby hops out"></td><td>The menu<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-menu.gif" alt="Feed, Cards, Slots, Clean, Sleep and Shop next to the pet"></td></tr><tr><td>Blackjack, and the pet deals<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-blackjack.gif" alt="The pet goes bust with 25: $5 won"></td><td>Slots, and a treasure<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-slots.gif" alt="Three crowns"></td></tr><tr><td>The shop<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-shop.gif" alt="A steak for $3, and a ring sold for $40"></td><td>Out of money: somebody wants to help<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-shark.gif" alt="A shark with a hat comes up and offers $20"></td></tr><tr><td>Neglected<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-neglect.gif" alt="Pale, sweating, next to its droppings"></td><td></td></tr></table></div>
+<div class="wide"><table><tr><td>It hatches after three minutes, or at once when you help<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-egg.gif" alt="An egg cracks and a baby hops out"></td><td>The menu<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-menu.gif" alt="Feed, Cards, Slots, Tickle, Clean, Sleep and Shop next to the pet"></td></tr><tr><td>Blackjack, and the pet deals<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-blackjack.gif" alt="The pet goes bust with 25: $5 won"></td><td>Slots, and a treasure<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-slots.gif" alt="Three crowns"></td></tr><tr><td>The shop<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-shop.gif" alt="A steak for $3, and a ring sold for $40"></td><td>Out of money: somebody wants to help<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-shark.gif" alt="A shark with a hat comes up and offers $20"></td></tr><tr><td>Neglected<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-neglect.gif" alt="Pale, sweating, next to its droppings"></td><td>Tickled<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-tickle.gif" alt="A finger comes in and tickles the pet, which laughs: Ha Ha"></td></tr></table></div>
 <div class="wide"><table><tr><th></th><th>short press</th><th>hold</th></tr><tr><td>top button</td><td>the menu, and the next line in it: what the pet needs most comes first</td><td>back to the badge&#x27;s menu</td></tr><tr><td>bottom button</td><td>does it; without the menu: how the pet is (food, fun, energy, then its age and treasures, then the money)</td><td>switch off</td></tr></table></div>
 <p>From v94 the right edge shows what the two buttons do, next to them: the two corners that
 follow each other are for the next choice, and the tick does it. At the table it&#x27;s <code>H</code> and <code>s</code>
@@ -573,7 +573,8 @@ key (75), a star (120), a ring (190), a gem (375) or a crown (750). You can have
 each (from v90); after that they pay what the shop gives for one. Three $ pay $10, three
 cherries $3 and two cherries $1. Something comes up in three spins of ten, and in the long run
 you win, if you sell the treasures (before v99 you lost a little). The bottom button
-spins, the top one is for leaving.</li><li><b>Shop</b>: a steak for $3, which also cheers it up, and <b>Speed</b> for $7 (from v94), which
+spins, the top one is for leaving.</li><li><b>Tickle</b> (from v112): a finger comes in and tickles it until it laughs. It&#x27;s free, and cheers it up a
+little. If it was asleep, it isn&#x27;t any more.</li><li><b>Shop</b>: a steak for $3, which also cheers it up, and <b>Speed</b> for $7 (from v94), which
 fills up its energy at once. It buys treasures too ($4 for a bone, $150 for a crown;
 half of that before v99), and asks
 before it does. <code>x3</code> is how many you have. The only way to get one back is to win it again.
@@ -674,7 +675,7 @@ It&#x27;s on by default, and an update from an earlier version switches it on on
 <h3 id="ov-the-charging-screen">The charging screen</h3>
 <p>Shown at boot after the startup animation, for as long as it&#x27;s set to in the web app or with
 <code>badgetool.py charging-screen</code> (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware&#x27;s version (<code>FW:4b111</code> is v111). The battery pulses
+its voltage and the firmware&#x27;s version (<code>FW:4b112</code> is v112). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.</p>
 <p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/charging.gif" alt="The charging screen, with the battery pulsing"></p>
@@ -899,7 +900,7 @@ BUILD_DIR=build KEY_COUNT=2 make                # micro-USB, B1144_221028</pre>
 <p><code>LED_T_PB6=1</code> is the toolkit&#x27;s option for boards with LED line T on PB6.
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.</p>
-<p>The badge reports its version as <code>4bit-fw v111</code>, say: the web app shows it on
+<p>The badge reports its version as <code>4bit-fw v112</code>, say: the web app shows it on
 connecting, <code>badgetool.py status</code> too. Count <code>FW_BUILD</code> in the <code>Makefile</code> up
 for each build that goes onto a badge.</p>
 <h3 id="ov-flash">Flash</h3>

@@ -314,7 +314,7 @@ static void catch_up(uint32_t now)
 /* ----------------------------------------------------------------- drawing */
 
 /* what's on now; all of it in vis_mem, which is cleared at the start */
-enum { HOME, HATCH, GROW, EAT, CLEAN, BET, HAND, SHOP, ASK, PAID, REMIND, DIE, GRAVE, SLOTS, RUSH };
+enum { HOME, HATCH, GROW, EAT, CLEAN, BET, HAND, SHOP, ASK, PAID, REMIND, DIE, GRAVE, SLOTS, RUSH, TICKLED };
 #define HANDMAX	12
 static struct show {
 	uint8_t cv[H][W];	/* the levels */
@@ -651,8 +651,8 @@ static void dropping(int x, uint32_t t)
 		px(x + k + wave(t + k * 200, 1260) / 90, 6 - (t / 220 + k) % 3, L(3), 256);
 }
 
-static const char *const lines[] = { "Feed", "Cards", "Slots", "Clean", "Sleep", "Shop", "Pay" };
-enum { FEED, PLAY, REELS, MOP, REST, SHOPS, PAY };
+static const char *const lines[] = { "Feed", "Cards", "Slots", "Tickle", "Clean", "Sleep", "Shop", "Pay" };
+enum { FEED, PLAY, REELS, TICKLE, MOP, REST, SHOPS, PAY };
 
 /* paying the shark is there when there's enough to */
 static int nlines(void)
@@ -844,6 +844,71 @@ static void corner_clock(uint32_t now)
 	small(x, 0, b, v);
 }
 
+/* a human one, from the right, seen from above: the nail, with skin all around
+ * it, is what makes it a finger. tip: where it ends, y: its middle there, 1/16
+ * px; end: the last column */
+static void finger(int tip, int y, int end)
+{
+	for (int x = lim(tip >> 4, 0, W); x < end; x++) {
+		int u = x * 16 + 8 - tip, r = P(3.6);	/* how far from the tip */
+		int c = P(5.5) + (y - P(5.5)) * lim(P(18) - u, 0, P(18)) / P(18);
+		if (u < P(3.6))
+			for (r = 0; (P(3.6) - u) * (P(3.6) - u) + r * r < P(3.6) * P(3.6); r += 2);
+		if (u > P(12))		/* the knuckle */
+			r += lim(u - P(12), 0, P(3)) / 3;
+		for (int j = 0; j < H; j++) {
+			int d = j * 16 + 8 - c, a = abs(d), v = L(8) - a * 5 / 4 - d / 3;
+			/* the nail is round at its root, with a dark edge around */
+			int n = u - P(3.6), o = n > 0 ? n * n * 2 / 3 + a * a : a * a;
+			if (u > P(1) && o < P(2.6) * P(2.6))
+				v = L(2);
+			if (u > P(1) && o < P(1.75) * P(1.75))
+				v = u > P(5) ? L(9) : L(15);
+			if (a < P(1.8) && (u >> 4 == 9 || u >> 4 == 11))
+				v = L(2);	/* the creases at the joint */
+			px(x, j, v, lim(r - a + 8, 0, 16) * 16);
+		}
+	}
+}
+
+static void tickled(int t)
+{
+	struct look p = normal();
+	int on = t > 1000 && t < 4000, k = t - 1000;
+	p.cx = 21;
+	p.wide = 0;
+	p.lx = 1;
+	p.ly = p.lid = p.droop = 0;
+	p.smile = 1;
+	if (on) {		/* it can't stop laughing */
+		p.noeye = 1;
+		p.mood = p.glow = 16;
+		p.mouth = 9 + wave(k, 190) / 20;
+		p.sq = 12 + wave(k, 190) / 8;
+		p.base -= k / 95 & 1;
+		p.cx -= k / 380 & 1;
+	}
+	draw_pet(&p);
+	if (on) {
+		int ey = (p.base * 16 - ages[p.age].h * (p.age == BABY ? 150 : 180) / 256) >> 4;
+		for (int i = -2; i <= 2; i++)	/* its eye shut, like ^ */
+			px(p.cx + i, ey + abs(i) - 1, 0, 256);
+		for (int i = 0; i < 2; i++) {
+			int n = (k + i * 450) % 900;
+			text(1 + 3 * i + n / 300, 9 - n / 75, "Ha", L(15) * vis_sin(n * 128 / 900) / 127, 2);
+		}
+	}
+	int in = 256 - ease(t, 0, 700) + ease(t, 4100, 4800);
+	finger(P(21.5) + ages[p.age].w / 2 + in * P(20) / 256 + (on ? wave(k, 300) / 8 : 0),
+	       P(5.5) + (on ? wave(k + 75, 300) / 6 : 0), W);
+	if (t > 5300) {
+		pet.fun = lim(pet.fun + 10, 0, 100);
+		s->x = s->to = 21;
+		dirty = 1;
+		go(HOME);
+	}
+}
+
 static void remind(int t);
 
 static void home(int t)
@@ -943,6 +1008,9 @@ static void home(int t)
 			for (int i = 0; i < 9; i++)	/* three reels, 7 7 7 */
 				px(x + i / 3 * 2 + 1, 3 + i % 3 * 2, i % 3 == 1 ? L(15) : L(6), 256);
 			break;
+		case TICKLE:
+			finger(x * 16, P(4.5), x + 7);
+			break;
 		case SHOPS:
 		case PAY:	/* a coin */
 			disc(x * 16 + 48, P(5.5), P(3.4), P(3.8), L(5), 256);
@@ -956,7 +1024,7 @@ static void home(int t)
 		text(x + 8, 3, s->sel == REST && asleep ? "Wake" : s->sel == FEED && !purse.cash
 			? "Broke" : lines[s->sel], L(13), 9);
 		for (int i = 0; i < nlines(); i++)
-			px(25 + 3 * i, 10, i == s->sel ? L(14) : L(4), 256);
+			px(22 + 3 * i, 10, i == s->sel ? L(14) : L(4), 256);
 		keys(NEXT, DO);
 	} else if (s->stats && now - s->key < 3000) {
 		bar(1, pet.food, FULL);
@@ -2166,6 +2234,7 @@ void pet_frame(void)
 	case SHOP:	shop(t); break;
 	case SLOTS:	slots(t); break;
 	case RUSH:	rush(t); break;
+	case TICKLED:	tickled(t); break;
 	case ASK:	ask(t); break;
 	case PAID:	paid(t); break;
 	case REMIND:	remind(t); break;
@@ -2334,6 +2403,9 @@ void pet_do(void)
 		break;
 	case MOP:
 		go(CLEAN);
+		break;
+	case TICKLE:
+		go(TICKLED);
 		break;
 	case SHOPS:
 		go(SHOP);

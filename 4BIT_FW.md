@@ -117,10 +117,10 @@ also while it's switched off.
 
 | | |
 |---|---|
-| It hatches after three minutes, or at once when you help<br>![An egg cracks and a baby hops out](pictures/pet-egg.gif) | The menu<br>![Feed, Cards, Slots, Clean, Sleep and Shop next to the pet](pictures/pet-menu.gif) |
+| It hatches after three minutes, or at once when you help<br>![An egg cracks and a baby hops out](pictures/pet-egg.gif) | The menu<br>![Feed, Cards, Slots, Tickle, Clean, Sleep and Shop next to the pet](pictures/pet-menu.gif) |
 | Blackjack, and the pet deals<br>![The pet goes bust with 25: $5 won](pictures/pet-blackjack.gif) | Slots, and a treasure<br>![Three crowns](pictures/pet-slots.gif) |
 | The shop<br>![A steak for $3, and a ring sold for $40](pictures/pet-shop.gif) | Out of money: somebody wants to help<br>![A shark with a hat comes up and offers $20](pictures/pet-shark.gif) |
-| Neglected<br>![Pale, sweating, next to its droppings](pictures/pet-neglect.gif) |  |
+| Neglected<br>![Pale, sweating, next to its droppings](pictures/pet-neglect.gif) | Tickled<br>![A finger comes in and tickles the pet, which laughs: Ha Ha](pictures/pet-tickle.gif) |
 
 | | short press | hold |
 |---|---|---|
@@ -148,6 +148,8 @@ The time is in the corner where the pet isn't (from v96), once the clock is set.
   cherries $3 and two cherries $1. Something comes up in three spins of ten, and in the long run
   you win, if you sell the treasures (before v99 you lost a little). The bottom button
   spins, the top one is for leaving.
+- **Tickle** (from v112): a finger comes in and tickles it until it laughs. It's free, and cheers it up a
+  little. If it was asleep, it isn't any more.
 - **Shop**: a steak for $3, which also cheers it up, and **Speed** for $7 (from v94), which
   fills up its energy at once. It buys treasures too ($4 for a bone, $150 for a crown;
   half of that before v99), and asks
@@ -299,7 +301,7 @@ It's on by default, and an update from an earlier version switches it on once.
 
 Shown at boot after the startup animation, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware's version (`FW:4b111` is v111). The battery pulses
+its voltage and the firmware's version (`FW:4b112` is v112). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.
 
@@ -657,7 +659,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v111`, say: the web app shows it on
+The badge reports its version as `4bit-fw v112`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge.
 
