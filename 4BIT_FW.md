@@ -753,8 +753,8 @@ command (`--no-clock-sync` skips it). `--help` lists every command, and
 ## Web app
 
 **<https://johsoderi.github.io/badgemagic-firmware/>** — no install: open it in
-Chrome, Edge or Brave and connect over USB (desktop) or Bluetooth (desktop and
-Android; some browsers need a setting for it, see below). It is the
+Chrome, Edge or Brave and connect over USB (desktop, and as an experiment Android) or
+Bluetooth (desktop and Android; some browsers need a setting for it, see below). It is the
 toolkit's web panel (`web/panel.src.html`), extended for this branch:
 
 - every badgetool font, chosen per message
@@ -819,6 +819,18 @@ for data. The badge has all of it in the first one
 `/dev/cu.*` port for it (checked with v110). A second interface would probably
 cure it, but changes how the badge shows up on every system, so it would have
 to be tested on Windows and Linux too.
+
+### USB from Android
+
+New and not yet proven on a real phone. Chrome on Android has neither WebHID nor, on most
+phones, a serial port for the badge (USB Serial's list was empty when tried). It has WebUSB, which may not touch the HID interface
+but may use the one the serial port is in, so there the web app shows one button, **USB**, and
+talks straight to the serial port's endpoints. It's for everything USB does on a computer, and needs no
+newer firmware. Connect the badge with a USB-C or OTG cable, tap **USB**, pick the badge and answer yes when
+the phone asks. After unplugging it may ask again.
+
+If the phone keeps the serial port to itself, the browser can't have it, and the web app says so.
+Bluetooth still works then, for all but Live and flashing.
 
 ### Bluetooth in the browser
 

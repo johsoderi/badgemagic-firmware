@@ -985,8 +985,8 @@ python tools/badgetool.py text "Hello" --font dandy --speed 6
 python tools/badgetool.py time</pre>
 <h3 id="ov-web-app">Web app</h3>
 <p><b><a href="https://johsoderi.github.io/badgemagic-firmware/" target="_blank" rel="noopener">https://johsoderi.github.io/badgemagic-firmware/</a></b> — no install: open it in
-Chrome, Edge or Brave and connect over USB (desktop) or Bluetooth (desktop and
-Android; some browsers need a setting for it, see below). It is the
+Chrome, Edge or Brave and connect over USB (desktop, and as an experiment Android) or
+Bluetooth (desktop and Android; some browsers need a setting for it, see below). It is the
 toolkit&#x27;s web panel (<code>web/panel.src.html</code>), extended for this branch:</p>
 <ul><li>every badgetool font, chosen per message</li><li>on connect: the clock set to the millisecond, and the messages and the
 overlay read back (as text where badgetool or the web app sent them)</li><li>an overlay editor: drag each text into place, its own font and outline</li><li>clips from a video or an animated GIF, made in the browser like
@@ -1029,6 +1029,15 @@ for data. The badge has all of it in the first one
 <code>/dev/cu.*</code> port for it (checked with v110). A second interface would probably
 cure it, but changes how the badge shows up on every system, so it would have
 to be tested on Windows and Linux too.</p>
+<h4 id="ov-usb-from-android">USB from Android</h4>
+<p>New and not yet proven on a real phone. Chrome on Android has neither WebHID nor, on most
+phones, a serial port for the badge (USB Serial&#x27;s list was empty when tried). It has WebUSB, which may not touch the HID interface
+but may use the one the serial port is in, so there the web app shows one button, <b>USB</b>, and
+talks straight to the serial port&#x27;s endpoints. It&#x27;s for everything USB does on a computer, and needs no
+newer firmware. Connect the badge with a USB-C or OTG cable, tap <b>USB</b>, pick the badge and answer yes when
+the phone asks. After unplugging it may ask again.</p>
+<p>If the phone keeps the serial port to itself, the browser can&#x27;t have it, and the web app says so.
+Bluetooth still works then, for all but Live and flashing.</p>
 <h4 id="ov-bluetooth-in-the-browser">Bluetooth in the browser</h4>
 <div class="wide"><table><tr><th>Browser</th><th>Bluetooth from a web page</th></tr><tr><td>Chrome, Edge (Windows, Mac), Chrome (Android)</td><td>on from the start</td></tr><tr><td>Brave</td><td>off: open <code>brave://flags/#brave-web-bluetooth-api</code>, choose Enabled, Relaunch</td></tr><tr><td>Chrome, Chromium, Edge on Linux</td><td>experimental and off: open <code>chrome://flags/#enable-web-bluetooth</code> (<code>edge://…</code> in Edge), choose Enabled, Relaunch</td></tr><tr><td>Opera, Vivaldi on a computer</td><td>reported not to work, with no known setting: use Chrome or Edge</td></tr><tr><td>Firefox, Safari</td><td>not supported</td></tr><tr><td>iPhone, iPad</td><td>not in ordinary browsers; the app Bluefy has it, but the web app isn&#x27;t tested in it</td></tr></table></div>
 <p>The Bluetooth button says what to do when the browser refuses. Only Brave on a
@@ -1957,6 +1966,52 @@ class SerialLink extends UsbLink {
   }
 }
 
+// Android has WebUSB but no WebHID, and WebUSB may not touch a HID interface. The serial
+// port's may be used, straight at its endpoints: what goes over it is the same. Told by what
+// the browser has, as Chrome on a tablet says it's on a computer
+const VIA_WEBUSB = !navigator.hid && !!navigator.usb;
+const isBadgeUsb = d => d.vendorId === VID && d.productId === PID;
+class WebUsbLink extends SerialLink {
+  constructor(dev) { super(dev); this.kind = "webusb"; }
+  get name() { return this.dev.productName || "USB badge"; }
+  async open() {
+    const d = this.dev;
+    if (!d.opened) await withTimeout(d.open(), 20000, "opening it");   // the phone may ask first
+    if (!d.configuration) await d.selectConfiguration(1);
+    const bulk = i => ["in", "out"].map(dir => i.alternate.endpoints.find(e => e.type === "bulk" && e.direction === dir));
+    const i = d.configuration.interfaces.find(i => [0x02, 0x0a, 0xff].includes(i.alternate.interfaceClass) && bulk(i).every(Boolean));
+    if (!i) throw new Error("this badge's firmware has nothing a phone can talk to over USB");
+    try { await d.claimInterface(i.interfaceNumber); }
+    catch (e) { throw new Error(`the phone keeps the badge's serial port to itself, so the browser can't use it (${e.message}). Bluetooth works for all but Live and flashing`); }
+    [this.epIn, this.epOut] = bulk(i).map(e => e.endpointNumber); this.itf = i.interfaceNumber;
+    this.pump();
+  }
+  async close() {
+    this.closing = true;
+    try { await withTimeout(this.dev.releaseInterface(this.itf), 1000, "USB close"); } catch {}
+    try { await withTimeout(this.dev.close(), 1000, "USB close"); } catch {}
+  }
+  async out(b) {
+    const r = await this.dev.transferOut(this.epOut, b);
+    if (r.status !== "ok") { const e = new Error("USB write: " + r.status); e.name = "NetworkError"; throw e; }
+  }
+  burst(b) { return this.out(b.slice(0, 357)); }
+  async write(data, label) {
+    await withTimeout(this.out(Uint8Array.from(data)), 2000, "USB write");
+    tx(data, label);
+  }
+  async pump() {
+    try {
+      while (!this.closing) {
+        const r = await this.dev.transferIn(this.epIn, 64);
+        if (r.status === "stall") await this.dev.clearHalt("in", this.epIn);
+        else if (r.data && r.data.byteLength) this.feed(dvBytes(r.data));
+      }
+    } catch {}   // unplugged, or closed
+    if (!this.closing && link === this) lost("USB badge unplugged");
+  }
+}
+
 const hex4 = n => (n ?? 0).toString(16).padStart(4, "0");
 const U = n => BluetoothUUID.canonicalUUID(n);
 const pinRefused = e => e.name === "SecurityError" || /authori|authenti|insufficient|security/i.test(e.message);
@@ -2066,7 +2121,7 @@ for (const m of ["gotReply", "query", "showSlot"]) BleLink.prototype[m] = UsbLin
 
 // ---------------------------------------------------------------- state
 
-const KIND = { usb: "USB HID", serial: "USB serial", ble: "Bluetooth" };
+const KIND = { usb: "USB HID", serial: "USB serial", ble: "Bluetooth", webusb: "USB" };
 const KIND_SHORT = { usb: "HID", serial: "COM", ble: "BT" };
 const onUsb = l => l && l.kind !== "ble";   // HID or serial: a cable, not Bluetooth
 
@@ -2167,6 +2222,10 @@ async function reconnect() {
       || ds.find(d => d.vendorId === VID && d.productId === PID && d.collections.some(c => c.usagePage === 0xff00));
     if (!d) throw new Error("not on USB");
     await attach(new HidLink(d));
+  } else if (lastDev.kind === "webusb") {
+    const d = (await navigator.usb.getDevices()).find(isBadgeUsb);
+    if (!d) throw new Error("not on USB");
+    await attach(new WebUsbLink(d));
   } else if (lastDev.kind === "serial") {
     // after a reboot the same device comes back as a fresh port object
     const ps = await navigator.serial.getPorts();
@@ -2186,6 +2245,9 @@ async function autoReconnect(force) {
   reconnecting = true; refreshUi();
   try {
     for (let i = 0; i < 24 && !link && (watch || force) && lastDev; i++) {
+      // unplugged from a phone: trying is no use. It comes back by itself when it's
+      // plugged in, or with the button if the phone has forgotten that it's allowed
+      if (lastDev.kind === "webusb" && !(await navigator.usb.getDevices()).some(isBadgeUsb)) break;
       try { await reconnect(); } catch { await sleep(5000); }
     }
   } finally { reconnecting = false; refreshUi(); }
@@ -2203,7 +2265,11 @@ async function detach() {
 }
 
 async function connectUsb() {
-  if (!navigator.hid) return log("WebHID isn't available here: use desktop Chrome or Edge", "*");
+  if (VIA_WEBUSB) {
+    const d = await navigator.usb.requestDevice({ filters: [{ vendorId: VID, productId: PID }] });
+    return attach(new WebUsbLink(d)).catch(e => log("USB: " + (/denied/i.test(e.message) ? "the phone wasn't allowed to use the badge. Tap USB again, and answer yes when it asks" : e.message), "*"));
+  }
+  if (!navigator.hid) return log("This browser can't use USB: use Chrome or Edge, on a computer or an Android phone", "*");
   const devs = await navigator.hid.requestDevice({ filters: [{ vendorId: VID, productId: PID }] });
   const d = devs.find(d => d.collections.some(c => c.usagePage === 0xff00)) || devs[0];
   if (d) await attach(new HidLink(d)).catch(e => log("USB: " + e.message + (/open|denied|access/i.test(e.message) ? LINUX_NO : ""), "*"));
@@ -2308,6 +2374,26 @@ if (navigator.hid) {
   });
 }
 
+if (VIA_WEBUSB) {
+  // both only for a badge it was allowed to use, and Android may forget that when it's unplugged
+  navigator.usb.addEventListener("connect", async e => {
+    if (JUST_GUIDE || link || !isBadgeUsb(e.device)) return;
+    if (lastDev && lastDev.kind !== "webusb" && !fw.clock) return;
+    await sleep(1000);
+    if (link) return;
+    await attach(new WebUsbLink(e.device)).catch(err => log("USB: " + err.message, "*"));
+    if (rebootPending && custom) log("back up, clock restored", "*");   // connecting sets it
+    rebootPending = false;
+  });
+  navigator.usb.addEventListener("disconnect", e => {
+    if (link && link.kind === "webusb" && link.dev === e.device) lost("USB badge unplugged");
+  });
+  if (!JUST_GUIDE) navigator.usb.getDevices().then(ds => {
+    const d = ds.find(isBadgeUsb);
+    if (d && !link) attach(new WebUsbLink(d)).catch(() => {});
+  });
+}
+
 if (navigator.serial) {
   navigator.serial.addEventListener("connect", async e => {
     if (link || !lastDev || lastDev.kind !== "serial") return;
@@ -2351,7 +2437,7 @@ const FW_ROOM = 248 * 1024;            // then come the messages', the overlay's
 const FW_BOARDS = { 1: "usb-c", 2: "micro-usb" }, FW_BOARD_TEXT = { 1: "USB-C", 2: "micro-USB" };
 const FW_HOME = "https://johsoderi.github.io/badgemagic-firmware/firmware/";
 const FLASH_KB = 448;                   // all of it: the firmware, texts, overlay, clips and clocks. The bootloader is after it
-const LINUX = /Linux/.test(navigator.platform) && !/Android/.test(navigator.userAgent), LINUX_NO = LINUX ? ". If the system said no: Linux needs udev rules for the badge, see LINUX.md in the repository" : "";
+const LINUX = /Linux/.test(navigator.platform) && !/Android/.test(navigator.userAgent) && !VIA_WEBUSB, LINUX_NO = LINUX ? ". If the system said no: Linux needs udev rules for the badge, see LINUX.md in the repository" : "";
 const BOOT_IDS = [{ vendorId: 0x4348, productId: 0x55e0 }, { vendorId: 0x1a86, productId: 0x55e0 }];
 const FW_BUTTON = "hold the button nearest USB for 2-3 s, until a single pixel is lit";
 const fw = { list: null, asked: false, file: null, board: null, seen: null, busy: "", part: 0, hurt: false, wiped: false, msg: "", clock: false };   // clock: just flashed, and its clock not set yet
@@ -2937,7 +3023,9 @@ $("btnUsb").onclick = () => connectUsb().catch(e => e.name !== "NotFoundError" &
 // Not on a Mac: the badge describes its serial port as one USB interface, without the
 // separate data interface of the standard, and macOS then makes no port. The browser's
 // list would always be empty. USB HID does the same there. See 4BIT_FW.md, "USB HID and USB Serial"
-$("btnSerial").hidden = /Mac/.test(navigator.platform);
+// On Android the list is empty too, and USB there is WebUSB (VIA_WEBUSB)
+$("btnSerial").hidden = /Mac/.test(navigator.platform) || VIA_WEBUSB;
+if (VIA_WEBUSB) { $("btnUsb").textContent = "USB"; $("btnUsb").title = "over the cable. New for Android: not every phone may allow it"; }
 $("btnSerial").onclick = () => connectSerial().catch(e => e.name !== "NotFoundError" && log(e.message, "*"));
 $("btnBle").onclick = () => connectBle().catch(e => e.name !== "NotFoundError" && log(e.message, "*"));
 $("btnDisc").onclick = detach;
@@ -2946,7 +3034,8 @@ $("btnTrafLog").onclick = () => {
   traffic.showLog = !traffic.showLog; store.set("trafLog", traffic.showLog);
   $("btnTrafLog").classList.toggle("on", traffic.showLog); traffic.render();
 };
-$("btnRe").onclick = () => reconnect().catch(e => { log("reconnect: " + e.message, "*"); refreshUi(); });
+// on Android it may have to be allowed again, which takes the browser's list
+$("btnRe").onclick = () => (lastDev && lastDev.kind === "webusb" ? navigator.usb.getDevices().then(ds => ds.some(isBadgeUsb) ? reconnect() : connectUsb()) : reconnect()).catch(e => { log("reconnect: " + e.message, "*"); refreshUi(); });
 $("btnWatch").onclick = () => {
   watch = !watch; misses = 0; store.set("watch", watch); refreshUi();
   log("keep-alive " + (watch ? "on" : "off"), "*");
