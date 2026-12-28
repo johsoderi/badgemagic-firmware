@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Badge Panel</title>
+<!-- a badge with a heart in red LEDs -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='4' width='30' height='24' rx='4' fill='%231b0f10' stroke='%239aa0aa' stroke-width='1.5'/%3E%3Cpath fill='%23401514' d='M2.55 8.2a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M14.25 8.2a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M25.95 8.2a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M2.55 16a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M25.95 16a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M2.55 19.9a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M6.45 19.9a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M22.05 19.9a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M25.95 19.9a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M2.55 23.8a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M6.45 23.8a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M10.35 23.8a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M18.15 23.8a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M22.05 23.8a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M25.95 23.8a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0'/%3E%3Cpath fill='%23ff3b30' d='M6.45 8.2a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M10.35 8.2a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M18.15 8.2a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M22.05 8.2a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M2.55 12.1a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M6.45 12.1a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M10.35 12.1a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M14.25 12.1a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M18.15 12.1a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M22.05 12.1a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M25.95 12.1a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M6.45 16a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M10.35 16a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M14.25 16a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M18.15 16a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M22.05 16a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M10.35 19.9a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M14.25 19.9a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M18.15 19.9a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0M14.25 23.8a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0'/%3E%3C/svg%3E">
 <style>
 :root {
   --bg: #0e0f12; --card: #17191e; --line: #262a31; --text: #e8e9ec; --dim: #8b919c;
@@ -28,7 +30,7 @@ h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--dim);
 .howto table { width: 100%; border-collapse: collapse; } .howto th, .howto td { text-align: left; vertical-align: top; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); }
 .howto th[colspan] { color: var(--dim); font-weight: 500; padding-top: 12px; } .howto td:first-child { color: var(--dim); }
 footer { margin: 18px 0 6px; text-align: center; font-size: 13px; }
-footer a { color: var(--dim); } footer a:hover { color: var(--text); }
+footer p { margin: 6px 0 0; font-size: 12px; color: var(--dim); } footer a { color: var(--dim); } footer a:hover { color: var(--text); }
 h2.later:not(:first-child) { margin-top: 14px; }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 10px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
@@ -272,7 +274,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <div class="hint" id="libSpace"></div>
       <div id="libList"></div>
     </div>
-    <p class="hint">Click a clip to see it. The badge keeps as many as fit in 192 KB. (For the 4bit-fw firmware, v41 or later; before that it keeps one clip, last in Demos.)</p>
+    <p class="hint">Click a clip to see it. The badge keeps as many as fit in 192 KB.</p>
     </div>
     <div id="clipsEdit" hidden>
     <div class="row" style="margin-bottom:8px">
@@ -653,7 +655,8 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
   </section>
   </div>
 
-  <footer><a href="https://github.com/johsoderi/badgemagic-firmware/tree/4bit-fw" target="_blank" rel="noopener">Firmware, tools and guide on GitHub</a></footer>
+  <footer><a href="https://github.com/johsoderi/badgemagic-firmware/tree/4bit-fw" target="_blank" rel="noopener">Firmware, tools and guide on GitHub</a>
+    <p>The firmware is based on <a href="https://github.com/fossasia/badgemagic-firmware" target="_blank" rel="noopener">badgemagic-firmware</a> by FOSSASIA and <a href="https://github.com/Timon-sys/badgemagic-toolkit" target="_blank" rel="noopener">badgemagic-toolkit</a> by Timon-sys. This web app is based on the toolkit's web panel. Both projects are open source, under the <a href="https://github.com/johsoderi/badgemagic-firmware/blob/4bit-fw/LICENSE.md" target="_blank" rel="noopener">Apache License 2.0</a>.</p></footer>
 </main>
 
 <script>
