@@ -299,7 +299,7 @@ It's on by default, and an update from an earlier version switches it on once.
 
 Shown at boot after the startup animation, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware's version (`FW:4b110` is v110). The battery pulses
+its voltage and the firmware's version (`FW:4b111` is v111). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.
 
@@ -316,8 +316,10 @@ on it. After 3.5 seconds the badge goes on with what it was doing.
 - Any button ends it early, and does nothing else. Games and Pet Blob wait meanwhile.
 - It doesn't come during Live, on the badge that sends with USB-Send, or when a badge
   that's off is plugged in: that one starts as usual.
-- The percentage is from just before you plugged it in: the charger makes the battery
-  read too high.
+- The percentage is from before you plugged it in: the charger makes the battery
+  read too high. From v111 it's an average, and stays the same when the cable is only
+  out or in for a moment: the voltage takes a while to settle.
+- It's an estimate, from the voltage alone: 3.3 V is 0 % and 4.17 V is 100 %.
 - The badge can't feel the cable itself. It goes by the charging, a computer that talks to
   it, or a charger that joins the two USB data wires, as many do. With a full battery it
   doesn't come on a charger or power bank that leaves them apart. A computer that wakes up
@@ -630,7 +632,7 @@ badgetool's `text`, `overlay` and `sprite --clock` take `--font`:
 |---|---|
 | thin | badgemagic.exe's font (default) |
 | app | the Badge Magic app's 8x11 font |
-| blocky | johsoderi's block font |
+| blocky | johsoderi's block font: dark letters on lit blocks |
 | slim | condensed, 4 px wide |
 | 4x6 | X11 misc-fixed 4x6 (public domain, Janne V. Kujala) |
 | dandy | Dandy from Aleksi Eeben's Vortex Font Book (shared for use in other projects); 4 and 7 redrawn 3 px wide |
@@ -655,7 +657,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v110`, say: the web app shows it on
+The badge reports its version as `4bit-fw v111`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge.
 

@@ -154,7 +154,8 @@ int plug_frame(int t, int percent)
 #define GONE	7	/* polls without a sign of a cable: it's out. Less: a bad contact */
 #define QUIET	50	/* polls with the bus awake and nobody asking: it only woke up */
 #define BOOT_MS	3000	/* what's found this soon was there already */
-#define FULL_MV	4170	/* as on the charging screen */
+#define SETTLE	300	/* polls without a cable until the battery's voltage has calmed down */
+#define CHARGED_MS 120000	/* this long on a cable may have charged it */
 #ifndef R8_UDEV_CTRL	/* the tests on the PC have no USB registers */
 #define R8_UDEV_CTRL	0
 #define RB_UD_DP_PIN	0x20
@@ -165,7 +166,10 @@ int plug_frame(int t, int percent)
 static tmosTaskID task = INVALID_TASK_ID;
 static uint32_t born, t0;
 static uint8_t plugged;
-static int rest = -1;		/* the battery without the charger, which makes it read high */
+/* The battery without the charger, which makes it read high; -1: not known yet.
+ * It goes on sinking for a while when the cable is out. So a cable that's out and
+ * in again, and in only for a short time, gives the same number as before. */
+static int rest = -1;
 
 void plug_stop(void)
 {
@@ -176,13 +180,16 @@ void plug_stop(void)
 
 static int battery(void)
 {
-	int raw = rest < 0 ? batt_raw() : rest, p = batt_raw2percent(raw);
-	return batt_raw2mv(raw) >= FULL_MV ? 100 : p < 0 ? 0 : p;
+	int p = batt_raw2percent(rest < 0 ? batt_raw() : rest);
+	return p < 0 ? 0 : p;
 }
 
 static void poll(void)
 {
-	static uint8_t out, charging, joined, computer, awake, asked;
+	static uint8_t charging, joined, computer, awake, asked, fresh;
+	static uint16_t out;
+	static int sum;		/* 16 x the average of the last 2 s or so */
+	static uint32_t in_at;
 	uint32_t now = uptime_ms();
 	int bus = !usb_asleep(), charge = charging_status();
 
@@ -194,13 +201,21 @@ static void poll(void)
 
 	if (!charge && !bus) {
 		awake = 0;
-		if (++out == GONE || out == 40) {	/* then every 3 s */
-			rest = batt_raw();
-			out = GONE;
+		if (out < SETTLE)
+			out++;
+		if (out == GONE) {
 			plugged = computer = 0;
+			fresh = rest < 0 || now - in_at >= CHARGED_MS;
+			sum = batt_raw() * 16;
+		} else if (out > GONE) {
+			sum += batt_raw() - sum / 16;
 		}
+		if (out == SETTLE || (out >= GONE && fresh))
+			rest = sum / 16;
 		return;
 	}
+	if (out >= GONE)
+		in_at = now;
 	out = 0;
 	if (plugged)
 		return;

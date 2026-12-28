@@ -13,6 +13,7 @@ void poweroff();
 int batt_raw();
 int charging_status();
 int chip_temp_dC();
+#define BATT_FULL_MV	4170	/* 100 %. A full battery reads 4.18 to 4.20 V */
 int batt_raw2percent(int r);
 int batt_raw2mv(int r);
 

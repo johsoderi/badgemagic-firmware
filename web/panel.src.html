@@ -2060,7 +2060,8 @@ addEventListener("beforeunload", e => { if (fw.busy && (fw.part || fw.hurt)) e.p
 function stat(label, value) { return `<div class="stat"><b>${value}</b><span>${label}</span></div>`; }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
 
-function batteryPct(mv) { return Math.max(0, Math.min(100, Math.round((mv - 3300) / 9))); }
+// as the badge does it (batt_raw2percent() in src/power.c): 3.3 V is 0 %, 4.17 V is 100 %
+function batteryPct(mv) { return Math.max(0, Math.min(100, Math.floor((mv - 3300) / 8.7))); }
 
 function refreshUi() {
   const c = $("conn");

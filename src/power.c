@@ -193,11 +193,13 @@ int batt_raw2mv(int r)
 		* (uint32_t)(R1 + R2) / (uint32_t)R2 / (uint32_t)ADC_MAX_VAL);
 }
 
-/* 0 % is 3.3 V, 100 % is 4.2 V. Whole numbers (mV * 4096): the only decimal ones
- * in the firmware were here, and cost 5 KB of flash. r * 5922 is r * 2100 mV * 2.82 */
+/* 0 % is 3.3 V, 100 % is BATT_FULL_MV, with even steps between. (100 % was 4.2 V,
+ * and shown from 4.17 V on: it jumped from 96 to 100.) Whole numbers (mV * 4096):
+ * the only decimal ones in the firmware were here, and cost 5 KB of flash.
+ * r * 5922 is r * 2100 mV * 2.82 */
 int batt_raw2percent(int r)
 {
 	// Negative values meaning the battery is not connected or died
-	int p = (r * 5922 - 3300 * 4096) / (9 * 4096);
+	int p = (r * 5922 - 3300 * 4096) * 10 / ((BATT_FULL_MV - 3300) / 10 * 4096);
 	return p > 100 ? 100 : p;
 }

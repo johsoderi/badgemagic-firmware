@@ -1475,16 +1475,15 @@ static void batt_show(int inside)
 }
 
 /* What the battery symbol shows. A full battery reads 4.18 to 4.20 V, so
- * full starts just below that, and readings within BATT_WOBBLE_MV of the one
+ * full starts just below that (BATT_FULL_MV), and readings within BATT_WOBBLE_MV of the one
  * shown don't count: the bars don't jump back and forth. */
-#define BATT_FULL_MV 4170
 #define BATT_WOBBLE_MV 30
 static int batt_symbol_percent(int raw, int *shown)
 {
 	int d = batt_raw2mv(raw) - batt_raw2mv(*shown);
 	if (*shown < 0 || d >= BATT_WOBBLE_MV || d <= -BATT_WOBBLE_MV)
 		*shown = raw;
-	return batt_raw2mv(*shown) >= BATT_FULL_MV ? 100 : batt_raw2percent(*shown);
+	return batt_raw2percent(*shown);
 }
 
 /* 15 down to 1 and back, slower at both ends */

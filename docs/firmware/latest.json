@@ -1,13 +1,13 @@
 {
- "version": 110,
+ "version": 111,
  "files": {
   "micro-usb": {
    "name": "micro-usb.bin",
-   "crc": 2758384527
+   "crc": 864504076
   },
   "usb-c": {
    "name": "usb-c.bin",
-   "crc": 3116171350
+   "crc": 700154420
   }
  }
 }
