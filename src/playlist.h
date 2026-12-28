@@ -12,10 +12,14 @@ extern volatile uint8_t playlist_on;	/* it's what the badge is showing */
 void playlist_load(void);		/* at boot */
 void playlist_save(void);		/* task context */
 void playlist_rewind(void);		/* start with the first one */
-int playlist_next(void);		/* the id whose turn it is; there always is one */
+int playlist_next(void);		/* the id whose turn it is, -1: there's nothing to play */
 int playlist_secs(void);		/* how long each shows */
 /* userclip.c: this id has no clip any more, or gets another one (any context) */
 void playlist_forget(int id);
+/* whether the badge has its built-in clock: it can be removed and brought back.
+ * Kept with the playlist, as its page is written from any context. */
+int builtin_clock_on(void);
+void builtin_clock_set(int on);
 /* ng misc 20, see playlist.c */
 uint8_t playlist_cmd(uint8_t *val, uint16_t len);
 

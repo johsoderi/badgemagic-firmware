@@ -46,10 +46,10 @@ static inline uint32_t uclip_frames_len(const struct uclip_hdr *h)
 }
 
 void uclip_init(void);
-/* kind: CLIP_KIND_*; the clocks start with the built-in one */
+/* kind: CLIP_KIND_*; the clocks start with the built-in one, unless it was removed */
 int uclips_count(int kind);
 const struct uclip_hdr *uclip_nth(int kind, int i);	/* in menu order, NULL past the end */
-/* id 0: the built-in clock. NULL: there is no such clip */
+/* id 0: the built-in clock. NULL: there is no such clip, or not any more */
 const struct uclip_hdr *uclip_by_id(int id);
 int uclip_busy(void);				/* an upload or a tidy-up is going on */
 /* changes whenever a clip came, went or moved: look it up again */

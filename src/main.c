@@ -884,6 +884,12 @@ static void playlist_go(void)
 	int id = playlist_next();
 	playlist_due = 0;
 	tmos_clear_event(common_taskid, PLAYLIST_TICK);
+	if (id < 0) {		/* nothing left to play: says so */
+		return_to_menu();
+		menu_cursor = MENU_IDX_PLAYLIST;
+		enter_clips_submenu(CLIP_KIND_CLIP);
+		return;
+	}
 	if (id != playlist_id || !demos_shows) {	/* the only one goes on */
 		playlist_id = id;
 		demos_start_clip(id);
@@ -1161,7 +1167,7 @@ static int list_count(void)
 {
     if (clips_submenu_kind != LIST_SEND)
         return uclips_count(clips_submenu_kind);
-    return uclips_count(CLIP_KIND_CLIP) + uclips_count(CLIP_KIND_CLOCK) - 1;
+    return uclips_count(CLIP_KIND_CLIP) + uclips_count(CLIP_KIND_CLOCK) - builtin_clock_on();
 }
 
 static const struct uclip_hdr *list_nth(int i)
@@ -1169,8 +1175,8 @@ static const struct uclip_hdr *list_nth(int i)
     if (clips_submenu_kind != LIST_SEND)
         return uclip_nth(clips_submenu_kind, i);
     int n = uclips_count(CLIP_KIND_CLIP);
-    /* the first clock is the built-in one: every badge has it */
-    return i < n ? uclip_nth(CLIP_KIND_CLIP, i) : uclip_nth(CLIP_KIND_CLOCK, i - n + 1);
+    /* not the built-in one, which is the first: every badge has it */
+    return i < n ? uclip_nth(CLIP_KIND_CLIP, i) : uclip_nth(CLIP_KIND_CLOCK, i - n + builtin_clock_on());
 }
 
 /* The screens of USB-Send. Any button leaves them, back to the list. */
@@ -1243,7 +1249,7 @@ static void disp_clips_submenu(void)
 {
     int n = list_count();
     if (!n) {
-        usbsend_show("No clips", "yet");
+        usbsend_show(clips_submenu_kind == CLIP_KIND_CLOCK ? "No clocks" : "No clips", "yet");
         return;
     }
     if (clips_submenu_sel >= n)

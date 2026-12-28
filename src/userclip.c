@@ -13,17 +13,21 @@
  *  2 end     crc u32 (CRC-32 of all the data): checked against the flash,
  *            and only then is the header written - a half-done upload never
  *            shows up in the menu
- *  3 delete  id u8; without: the newest clip. The built-in clock (id 0) stays
+ *  3 delete  id u8; without: the newest clip. The built-in clock (id 0) stays in
+ *            the firmware, but is gone from the lists until step 8
  *  4 info    n u8: replies with the header (36 bytes) of the nth in My
  *            Clips, 0x80 + n: in My Clocks (0x80: the built-in one, id 0);
  *            without: of the newest clip.
- *            status 1 = none
- *  5 space   replies version (4; 3: no scripts (script.h); before: one uploaded clock at most, the JumpyClock;
+ *            status 1 = none; for 0x80 with the header all the same: it's removed.
+ *            The uploaded ones start at 0x81 either way
+ *  5 space   replies version (5; 4: the built-in clock can't be removed; 3: no scripts (script.h); before: one uploaded clock at most, the JumpyClock;
  *            1: no quarter turns in kind), blocks, free blocks, the longest free run,
  *            clips, uploaded clocks, 1 while tidying
  *  6 tidy    moves the clips together, so the free blocks are in one piece.
  *            Goes on by itself; step 5 tells when it's done
- *  7 read    id u8, off u32, n u8 (up to 56): bytes of its data
+ *  7 read    id u8, off u32, n u8 (up to 56): bytes of its data; the built-in
+ *            clock's when it's removed, too: new ones start from it
+ *  8 back    the built-in clock, after it was removed
  * -8 = tidying, or still starting up: ask again later
  *
  * Runs in the USB interrupt, except the tidying (its own task). Each flash
@@ -259,10 +263,12 @@ void uclip_init(void)
 	}
 }
 
-/* the built-in clock comes first of the clocks */
+#define BUILTIN ((const struct uclip_hdr *)jumpy_default)
+
+/* the built-in clock comes first of the clocks, unless it was removed */
 int uclips_count(int kind)
 {
-	int n = kind == CLIP_KIND_CLOCK;
+	int n = kind == CLIP_KIND_CLOCK && builtin_clock_on();
 	for (int i = 0; i < dir_n; i++)
 		n += uclip_kind(entry_hdr(&dir[i])) == kind;
 	return n;
@@ -270,8 +276,8 @@ int uclips_count(int kind)
 
 const struct uclip_hdr *uclip_nth(int kind, int n)
 {
-	if (kind == CLIP_KIND_CLOCK && n-- == 0)
-		return uclip_by_id(0);
+	if (kind == CLIP_KIND_CLOCK && builtin_clock_on() && n-- == 0)
+		return BUILTIN;
 	for (int i = 0; i < dir_n; i++)
 		if (uclip_kind(entry_hdr(&dir[i])) == kind && n-- == 0)
 			return entry_hdr(&dir[i]);
@@ -281,7 +287,7 @@ const struct uclip_hdr *uclip_nth(int kind, int n)
 const struct uclip_hdr *uclip_by_id(int id)
 {
 	if (!id)
-		return (const struct uclip_hdr *)jumpy_default;
+		return builtin_clock_on() ? BUILTIN : NULL;
 	struct entry *e = entry_by_id(id);
 	return e ? entry_hdr(e) : NULL;
 }
@@ -461,8 +467,17 @@ uint8_t uclip_cmd(uint8_t *val, uint16_t len)
 	case 2: st = end(v, len); break;
 	case 3: {
 		struct entry *e = NULL;
+		if (len && !v[0]) {
+			st = !builtin_clock_on();
+			if (!st) {
+				builtin_clock_set(0);
+				playlist_forget(0);
+				uclip_gen++;
+			}
+			break;
+		}
 		if (len)
-			e = v[0] ? entry_by_id(v[0]) : NULL;
+			e = entry_by_id(v[0]);
 		else if (uclips_count(CLIP_KIND_CLIP))
 			e = entry_by_id(uclip_nth(CLIP_KIND_CLIP, uclips_count(CLIP_KIND_CLIP) - 1)->id);
 		if (e)
@@ -473,16 +488,17 @@ uint8_t uclip_cmd(uint8_t *val, uint16_t len)
 	}
 	case 4: {
 		int n = len ? v[0] : uclips_count(CLIP_KIND_CLIP) - 1;
-		const struct uclip_hdr *h = n < 0 ? NULL : n & 0x80
-			? uclip_nth(CLIP_KIND_CLOCK, n & 0x7F) : uclip_nth(CLIP_KIND_CLIP, n);
-		reply(4, h ? 0 : 1, h, HDR);
+		int on = builtin_clock_on();
+		const struct uclip_hdr *h = n < 0 ? NULL : n == 0x80 ? BUILTIN : n & 0x80
+			? uclip_nth(CLIP_KIND_CLOCK, (n & 0x7F) - 1 + on) : uclip_nth(CLIP_KIND_CLIP, n);
+		reply(4, !h || (n == 0x80 && !on), h, HDR);
 		return 0;
 	}
 	case 5: {
 		int total, longest;
 		find_run(UCLIP_BLOCKS + 1, &total, &longest);
-		uint8_t d[7] = { 4, UCLIP_BLOCKS, total, longest, uclips_count(CLIP_KIND_CLIP),
-				 uclips_count(CLIP_KIND_CLOCK) - 1, moving };
+		uint8_t d[7] = { 5, UCLIP_BLOCKS, total, longest, uclips_count(CLIP_KIND_CLIP),
+				 uclips_count(CLIP_KIND_CLOCK) - builtin_clock_on(), moving };
 		reply(5, 0, d, sizeof(d));
 		return 0;
 	}
@@ -497,7 +513,7 @@ uint8_t uclip_cmd(uint8_t *val, uint16_t len)
 		break;
 	case 7: {
 		if (len < 6) { st = -2; break; }
-		const struct uclip_hdr *h = uclip_by_id(v[0]);
+		const struct uclip_hdr *h = v[0] ? uclip_by_id(v[0]) : BUILTIN;
 		uint32_t off = get32(v + 1);
 		int n = v[5] > 56 ? 56 : v[5];
 		if (!h) { st = 1; break; }
@@ -505,6 +521,11 @@ uint8_t uclip_cmd(uint8_t *val, uint16_t len)
 		reply(7, 0, (const uint8_t *)(h + 1) + off, n);
 		return 0;
 	}
+	case 8:
+		builtin_clock_set(1);
+		uclip_gen++;
+		st = 0;
+		break;
 	default:
 		st = -1;
 	}

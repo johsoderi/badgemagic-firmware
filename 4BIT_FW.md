@@ -299,7 +299,7 @@ It's on by default, and an update from an earlier version switches it on once.
 
 Shown at boot after the startup animation, for as long as it's set to in the web app or with
 `badgetool.py charging-screen` (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware's version (`FW:4b108` is v108). The battery pulses
+its voltage and the firmware's version (`FW:4b109` is v109). The battery pulses
 while charging, and shows full from 4.17 V. A button skips it, but not the press
 that switched the badge on.
 
@@ -555,11 +555,17 @@ share with Clips; one takes 4 to 8 KB, usually:
     python badgetool.py clock --name Robot --clock-top 2 --no-negative    # change it
     python badgetool.py clock --name Night --from Robot --no-invert       # a new one like it
     python badgetool.py clock --remove Robot
+    python badgetool.py clock --restore           # brings Cheezy back
 
 `clock` takes every setting `sprite` has. Only what you give changes: the rest
 comes from the clock itself, for a new one from the one named with `--from`, or
 else from Cheezy. On/off settings are switched off with `--no-...`. (`sprite`
 starts from its own defaults instead.)
+
+Cheezy can be removed like the others (from v109): in the web app, or with
+`--remove Cheezy`. It's gone from the menu and the playlist then, also after an
+update. It's part of the firmware, so that frees no space, and **Bring it back** in
+the web app or `--restore` does just that.
 
 The script and the sprites it uses are kept on the badge. The sheet's other
 sprites aren't, and show as `?`: give the sheet again to use one of those.
@@ -649,7 +655,7 @@ On a Mac, the GCC 8 build for macOS from the same
 Without it, those boards show two dark columns and a flickering row; with it,
 boards with line T on PB23 (like the micro-USB one) show the same fault.
 
-The badge reports its version as `4bit-fw v108`, say: the web app shows it on
+The badge reports its version as `4bit-fw v109`, say: the web app shows it on
 connecting, `badgetool.py status` too. Count `FW_BUILD` in the `Makefile` up
 for each build that goes onto a badge.
 

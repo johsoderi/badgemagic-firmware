@@ -2093,7 +2093,20 @@ def clip_info(b, n):
     return None if st else clip_header(r[5:5 + CLIP_HDR])
 
 
-CLOCK_INFO = 0x80   # the first is the built-in one, id 0
+CLOCK_INFO = 0x80   # the first is the built-in one, id 0; status 1 when it was removed
+BUILTIN_SPACE = 5   # clip_space()'s version from which it can be (firmware v109)
+
+
+def builtin_clock(b):
+    """-> (its header, whether it's on the badge): the firmware keeps it when it's removed"""
+    st, r = _uclip(b, 4, bytes([CLOCK_INFO]))
+    return clip_header(r[5:5 + CLIP_HDR]), st == 0
+
+
+def builtin_clock_set(b, on):
+    st, _ = _uclip(b, 8) if on else _uclip(b, 3, bytes([0]))
+    if st:
+        sys.exit(f"clock: the badge refused it ({st})")
 
 
 def clip_library(b):
@@ -2343,6 +2356,9 @@ def clip_list(b):
         print("\nclocks:")
         for c in clock_library(b):
             print(f"{c['name']:12s}" + (f"{'':16s}{clip_blocks(c['len']) * 4:5d} KB" if c["id"] else "  built in"))
+        h, on = builtin_clock(b)
+        if not on:
+            print(f"({h['name']}, the built-in one, is removed: 'clock --restore' brings it back)")
         print()
     print(f"{space['free'] * 4} of {space['blocks'] * 4} KB free"
           + (f", {space['run'] * 4} KB in one piece" if space["run"] < space["free"] else ""))
@@ -3279,9 +3295,22 @@ def cmd_clock(a):
     if a.remove:
         h = clip_find(clocks, a.remove, "clock")
         if not h["id"]:
-            sys.exit(f"clock: {h['name']} is built in, it stays")
-        st, _ = _uclip(b, 3, bytes([h["id"]]))
-        print("removed" if st == 0 else f"failed ({st})")
+            if clip_space(b)["version"] < BUILTIN_SPACE:
+                sys.exit(f"clock: {h['name']} is built in: removing it needs firmware v109")
+            builtin_clock_set(b, False)
+            print(f"removed; 'clock --restore' brings {h['name']} back")
+        else:
+            st, _ = _uclip(b, 3, bytes([h["id"]]))
+            print("removed" if st == 0 else f"failed ({st})")
+    elif a.restore:
+        h, on = builtin_clock(b)
+        if on:
+            print(f"{h['name']} is there already")
+        elif any(c["name"] == h["name"] for c in clocks):
+            sys.exit(f"clock: one of yours is called {h['name']}: remove it first, or give it another name")
+        else:
+            builtin_clock_set(b, True)
+            print(f"{h['name']} is back")
     elif a.export is not None:
         for h in [clip_find(clocks, a.export, "clock")] if a.export else clocks:
             clip_export(b, h, a.out)
@@ -3317,7 +3346,7 @@ def clock_change(a, b, clocks, given):
     if any(not h["id"] for h in mine):
         sys.exit(f"clock: {a.name} is built in: give yours another name")
     # from: the one named with --from, else itself, else the built-in one
-    h = clip_find(clocks, a.base, "clock") if a.base else (mine or clocks)[0]
+    h = clip_find(clocks, a.base, "clock") if a.base else mine[0] if mine else builtin_clock(b)[0]
     sprites, shades, conf = clock_source(b, h)
     conf.update(given)
     for k, v in conf.items():
@@ -3649,6 +3678,7 @@ def backup_read(b):
             "firmware": b.status()["firmware"], "settings": backup_settings(b),
             "messages": enc(m) if m else None, "texts": enc(store_read(b)), "overlay": enc(overlay_read(b)),
             "overlay_texts": enc(store_read(b, MISC_OVTEXTS, b"OVT")), "clips": clips, "playlist": backup_playlist(b),
+            "builtin_clock": builtin_clock(b)[1],
             "pet": enc(pet[:PET_LEN]) if pet else None,
             "pet_money": enc(pet[PET_LEN:]) if pet and len(pet) > PET_LEN else None}
 
@@ -3691,6 +3721,9 @@ def backup_parse(text):
     if p and not (isinstance(p["seconds"], int) and 3 <= p["seconds"] <= 3600 and len(p["items"]) <= PLAYLIST_MAX
                   and all(i["type"] in CLIP_TYPES and "name" in i for i in p["items"])):
         raise ValueError("its playlist is damaged")
+    # was the built-in clock there? Older backups don't say: it stays as it is, but for a playlist with it
+    on = j.get("builtin_clock")
+    out["builtin"] = True if p and any(i["name"] is None for i in p["items"]) else on if isinstance(on, bool) else None
     for c in j.get("clips") or []:
         data = dec(c["data"], "clips")
         if c["type"] not in CLIP_TYPES or zlib.crc32(data) != c["crc"] or c["rot"] not in (0, 90, 180, 270) \
@@ -3812,6 +3845,8 @@ def cmd_restore(a):
             clip_send(b, c["data"], c["frames"], c["ms"], c["name"], c["extra"], c["src"], c["kind"], c["rot"])
         if any(backup_plan(backup_clips(b), d["clips"])[1:]):
             sys.exit("restore: the clips on the badge aren't as in the backup, try again")
+        if d["builtin"] is not None and space["version"] >= BUILTIN_SPACE and builtin_clock(b)[1] != d["builtin"]:
+            builtin_clock_set(b, d["builtin"])
         backup_playlist_set(b, d["playlist"])
         print(f"clips and clocks: {len(keep)} were there already, {len(add)} written")
     if "messages" in parts and d["messages"]:
@@ -4901,6 +4936,7 @@ def main():
     s.add_argument("--show", default=None, metavar="NAME", help="its settings and script")
     s.add_argument("--sprites", action="store_true", default=False, help="with --show: its sprites too")
     s.add_argument("--remove", default=None, metavar="NAME", help="remove a clock")
+    s.add_argument("--restore", action="store_true", default=False, help="bring the built-in clock back after removing it")
     s.add_argument("--export", nargs="?", const="", default=None, metavar="NAME", help="save a clock as a clip "
                    "file, NAME.h; without a name, all of them")
     s.add_argument("--out", metavar="FOLDER", default=".", help="with --export: where to (default: here)")

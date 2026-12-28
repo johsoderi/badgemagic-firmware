@@ -26,7 +26,8 @@ static struct {
 	uint8_t magic, n;
 	uint16_t secs;
 	uint8_t ids[PLAYLIST_MAX];
-	uint8_t pad, check;
+	uint8_t no_builtin;	/* 1: the built-in clock was removed */
+	uint8_t check;
 } list __attribute__((aligned(4)));
 _Static_assert(sizeof(list) <= HIGHSCORE_EEPROM_OFFSET - LAST_PAGE_OFFSET, "last page");
 
@@ -82,6 +83,17 @@ static int id_at(int i)
 	return !h ? -1 : h == uclip_by_id(0) ? 0 : h->id;
 }
 
+int builtin_clock_on(void)
+{
+	return !list.no_builtin;
+}
+
+void builtin_clock_set(int on)
+{
+	list.no_builtin = !on;
+	playlist_save_later();
+}
+
 void playlist_rewind(void)
 {
 	pos = 0;
@@ -100,7 +112,7 @@ int playlist_next(void)
 			return now = id;
 		}
 	}
-	return now = 0;
+	return now = -1;
 }
 
 void playlist_forget(int id)

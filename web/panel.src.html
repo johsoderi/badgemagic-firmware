@@ -324,6 +324,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
       <div id="clockBar" class="libBar"><i></i></div>
       <div class="hint" id="clockSpace"></div>
       <div id="clockList"></div>
+      <div id="builtinBox" hidden><div class="libRow"><span class="hint grow" id="builtinHint"></span><button id="btnBuiltin">Bring it back</button></div></div>
     </div>
     <p class="hint">Click a clock to see it. They share the 192 KB with Clips.</p>
     </div>
@@ -3213,6 +3214,7 @@ let lib = null;   // { space (null: firmware before v41), clips, clocks }
 let libNote = "";
 // firmware v41-v43 has room for one clock, which takes the built-in one's place
 const oneClock = space => space.version < 3;
+const BUILTIN_SPACE = 5;   // from this version of space on (firmware v109) the built-in clock can be removed: the badge hides it
 async function libLoad(l) {
   libNote = lib ? "" : "Reading the badge's clips…"; libState();
   for (let left = 2; left > 0; left--) try {
@@ -3256,15 +3258,16 @@ function libRow(c) {
     if (sprDirty && !confirm("The clock you were making wasn't uploaded. Drop it, and edit this one?")) return;
     run("clip", async l => { await sprFromBadge(l, c); showTab("clocks"); editOpen(KIND_CLOCK, `Edit "${c.name}"`); });
   }).disabled = !!old;
-  const rm = btn("Remove", own ? `remove "${c.name}" from the badge` : `"${c.name}" is built in, it stays`, () => {
-    if (uploading || !confirm(`Remove "${c.name}" from the badge?`)) return;
+  const can = own || sp.version >= BUILTIN_SPACE;
+  const rm = btn("Remove", can ? `remove "${c.name}" from the badge` : `"${c.name}" is built in: removing it needs firmware v109`, () => {
+    if (uploading || !confirm(`Remove "${c.name}" from the badge?` + (own ? "" : " It's part of the firmware, so this doesn't free any space. You can bring it back here."))) return;
     run("clip", async l => {
       const { st } = await clipStep(l, 3, sp ? [c.id] : []);
       log(st ? `removing "${c.name}" failed (${st})` : `"${c.name}" removed`, kindTab(c.kind));
       await libLoad(l);
     });
   });
-  rm.disabled = !own;
+  rm.disabled = !can;
   return row;
 }
 // The badge can't change a name in place: a copy goes up under the new one, and
@@ -3317,6 +3320,9 @@ function libShow(now) {
   $("libBox").hidden = !lib; $("clockBox").hidden = !sp;
   $("libList").replaceChildren(...(lib ? lib.clips.map(libRow) : []));
   $("clockList").replaceChildren(...(sp ? lib.clocks.map(libRow) : []));
+  const gone = !!sp && sp.version >= BUILTIN_SPACE && !lib.clocks.some(c => !c.id), taken = gone && lib.clocks.some(c => c.name === CHEEZY_NAME);
+  $("builtinBox").hidden = !gone; $("btnBuiltin").disabled = taken;
+  $("builtinHint").textContent = `${CHEEZY_NAME}, the built-in clock, is removed.` + (taken ? ` To bring it back, first remove your own ${CHEEZY_NAME}.` : "");
   if (lib) {
     const kb = list => list.reduce((n, c) => n + (c.id ? clipBlocks(c.len) * 4 : 0), 0);
     const free = sp ? `${sp.free * 4} of ${sp.blocks * 4} KB free` : "", clk = kb(lib.clocks), clp = kb(lib.clips);
@@ -3324,7 +3330,7 @@ function libShow(now) {
     if (sp) for (const id of ["libBar", "clockBar"]) $(id).firstElementChild.style.width = `${(sp.blocks - sp.free) * 100 / sp.blocks}%`;
     $("libSpace").textContent = (lib.clips.length ? "" : "No clips on the badge yet. ")
       + (sp ? free + (clk ? `, ${clk} KB used by Clocks` : "") : lib.clips.length ? "On the badge (firmware before v41 keeps one clip):" : "");
-    $("clockSpace").textContent = sp ? free + (clp ? `, ${clp} KB used by Clips` : "") + (oneClock(sp) ? ". This firmware keeps one clock of yours; v44 keeps several" : "") : "";
+    $("clockSpace").textContent = sp ? (lib.clocks.length ? "" : "No clocks on the badge. ") + free + (clp ? `, ${clp} KB used by Clips` : "") + (oneClock(sp) ? ". This firmware keeps one clock of yours; v44 keeps several" : "") : "";
   }
   if (lib && libWant) {   // just uploaded: that one shows
     const c = libOf(libWant.kind).filter(c => c.name === libWant.name).pop();
@@ -3333,6 +3339,16 @@ function libShow(now) {
   }
   refreshUi(); libPreview(KIND_CLIP); libPreview(KIND_CLOCK);
 }
+
+$("btnBuiltin").onclick = () => {
+  if (uploading) return;
+  run("clip", async l => {
+    const { st } = await clipStep(l, 8);
+    log(st ? `bringing "${CHEEZY_NAME}" back failed (${st})` : `"${CHEEZY_NAME}" is back`, "clocks");
+    if (!st) libWant = { kind: KIND_CLOCK, name: CHEEZY_NAME };
+    await libLoad(l);
+  });
+};
 
 // --- the preview above each list: the chosen item, the first one to begin with
 const LIB_AT = { [KIND_CLIP]: "clip", [KIND_CLOCK]: "clock" };   // the ids start with this
@@ -3403,11 +3419,12 @@ function plWhy() {
 let plDrawn = "";
 function plShow() {
   const why = plWhy(), box = $("plBox"), known = !!link && !!pl && !!lib;
-  $("btnPlGo").disabled = !!why; $("btnPlGo").title = why; box.hidden = !known;
+  const none = !why && !plAll().length ? "there's nothing to play: add a clip or a clock first" : "";
+  $("btnPlGo").disabled = !!why || !!none; $("btnPlGo").title = why || none; box.hidden = !known;
   $("plWhy").textContent = !why && status.mode === "Playlist" && !status.streaming ? "playing now" : "";
   if (!known) { $("plHint").textContent = why; plDrawn = ""; return; }
   const all = plAll(), own = pl.ids.length > 0, ids = own ? pl.ids.filter(i => all.some(c => c.id === i)) : all.map(c => c.id);
-  $("plHint").textContent = why || (own ? "" : "First the clips, then the clocks. New ones join by themselves.");
+  $("plHint").textContent = why || (none ? "No clips or clocks on the badge yet." : own ? "" : "First the clips, then the clocks. New ones join by themselves.");
   if (document.activeElement !== $("plSecs")) $("plSecs").value = pl.secs;
   $("plSecs").disabled = !!why;
   setSeg("plMode", own ? 1 : 0); $("plMode").querySelectorAll("button").forEach(b => { b.disabled = !!why; });
@@ -4654,6 +4671,7 @@ $("btnSprSend").onclick = () => run("sprite", async l => {
 // a new clock starts as Cheezy, the built-in one, to swap sprites and script in; one that
 // wasn't uploaded yet is still there
 const CHEEZY = Uint8Array.from(atob("__CHEEZY__"), c => c.charCodeAt(0));   // src/jumpy_default.h: a clip's header and data
+const CHEEZY_NAME = String.fromCharCode(...CHEEZY.subarray(16, 28)).split("\0")[0];
 function sprFresh() {
   const extra = rd16(CHEEZY, 28), src = rd16(CHEEZY, 30), end = CHEEZY.length;
   sprLoad(CHEEZY.subarray(end - src - extra, end - src), CHEEZY.subarray(end - src), "");
@@ -4677,12 +4695,15 @@ $("btnLibRead").onclick = $("btnClockRead").onclick = () => run("clips", l => li
 const REPO_MAX = 200, REPO_BYTES = 2e6;
 // Sites turn away whoever asks too fast (Pastebin after a few at once), and the browser
 // doesn't tell that from a wrong address: one at a time per site, with a pause between
-// them, and what failed once more, slower.
+// them, and what failed once more, slower. Whoever edits a repo wants to see it, so never
+// from the browser's cache; and Pastebin's own servers keep a copy of each address for 4 hours
+// too, so there it's a new address every time.
 const REPO_PAUSE = 500, REPO_AGAIN = 3000, REPO_PAUSE_AGAIN = 1500;
 let repo = [], repoRun = 0;   // repo: { c, el, cv, btn, why, at, play }
+const repoFresh = u => /^https?:\/\/(www\.)?pastebin\.com\/raw\/\w+$/.test(u) ? `${u}?${Date.now()}` : u;
 async function repoGet(url) {
   let r;
-  try { r = await fetch(url, { signal: AbortSignal.timeout(20000), credentials: "omit", referrerPolicy: "no-referrer" }); }
+  try { r = await fetch(repoFresh(url), { cache: "reload", signal: AbortSignal.timeout(20000), credentials: "omit", referrerPolicy: "no-referrer" }); }
   catch (e) { throw new Error(e.name === "TimeoutError" ? "no answer" : "can't be read: a wrong address, a site that doesn't let web pages read its files, or one that was asked too often"); }
   if (!r.ok) throw new Error(r.status === 404 ? "there is nothing at that address (404)" : `the site answered ${r.status}`);
   const text = await r.text();
@@ -5218,7 +5239,7 @@ async function bakRead(l, progress) {
     settings: { brightness: st.brightness, grayscale: st.grey, splash_ms: st.splashMs, charging_screen_s: st.chargingScreenS, plug_in: st.plugIn, ble_always_on: st.bleAlwaysOn, ble_name: st.bleName,
       ble_security: st.bleSecurity, pin: st.pin ?? null,
       link: k ? { conn_min: k.connMin, conn_max: k.connMax, latency: k.latency, timeout: k.timeout, adv_min: k.advMin, adv_max: k.advMax, tx_dbm: k.txDbm } : null },
-    messages: messages && toB64(messages), texts: toB64(texts), overlay: toB64(overlay), overlay_texts: toB64(ovTexts), clips, playlist: await bakPlaylist(l), pet: pet && toB64(pet.slice(0, 32)),
+    messages: messages && toB64(messages), texts: toB64(texts), overlay: toB64(overlay), overlay_texts: toB64(ovTexts), clips, playlist: await bakPlaylist(l), builtin_clock: !!await clipInfo(l, 0x80), pet: pet && toB64(pet.slice(0, 32)),
     pet_money: pet && pet.length > 32 ? toB64(pet.slice(32)) : null };
 }
 // the file's text -> what's in it, with bytes for base64, or throws what's wrong with it
@@ -5237,6 +5258,8 @@ function bakParse(text) {
     b.pet = new Uint8Array([...b.pet, ...m]);
   }
   if (b.playlist && !(b.playlist.seconds >= 3 && b.playlist.seconds <= 3600 && Array.isArray(b.playlist.items) && b.playlist.items.length <= PL_MAX)) throw new Error("its playlist is damaged");
+  // was the built-in clock there? Older backups don't say: it stays as it is, but for a playlist with it
+  b.builtin = b.playlist && b.playlist.items.some(i => i.name === null) ? true : typeof j.builtin_clock === "boolean" ? j.builtin_clock : null;
   if (b.messages) {
     const m = b.messages; let n = 0;
     if (m.length >= 64) for (let i = 0; i < 8; i++) n += m[16 + 2 * i] << 8 | m[17 + 2 * i];
@@ -5303,6 +5326,10 @@ async function bakWrite(l, b, parts, progress) {
     for (const c of p.add) { await clipSend(l, c, a => progress(`Writing "${c.name}"…`, (done + a) / total)); done += c.len; }
     const now = bakPlan((await bakClips(l)).all, b.clips);
     if (now.drop.length || now.add.length) throw new Error("the clips on the badge aren't as in the backup: try again");
+    if (b.builtin !== null && space.version >= BUILTIN_SPACE && !!await clipInfo(l, 0x80) !== b.builtin) {
+      const { st } = await clipStep(l, ...(b.builtin ? [8] : [3, [0]]));
+      if (st) throw new Error(`the badge refused to ${b.builtin ? "bring back" : "remove"} "${CHEEZY_NAME}" (${st})`);
+    }
     await bakPlaylistSet(l, b.playlist);
   }
   if (parts.has("messages") && b.messages) {
@@ -5344,6 +5371,7 @@ function bakShow() {
   const parts = bakParts(), notes = [], q = list => list.map(c => `"${c.name}"`).join(", ");
   if (parts.has("clips") && lib && lib.space) {
     const gone = [...lib.clips, ...lib.clocks].filter(c => c.id && !b.clips.some(o => o.kind === c.kind && o.name === c.name));
+    if (b.builtin === false && lib.space.version >= BUILTIN_SPACE) gone.push(...lib.clocks.filter(c => !c.id));
     if (gone.length) notes.push(`Not in the backup, so removed from the badge: ${q(gone)}.`);
   }
   const what = [parts.has("clips") && "clips", parts.has("clips") && "clocks", parts.has("clips") && b.playlist && fwNo(status.firmware) >= PL_FW && "playlist", parts.has("messages") && "messages", parts.has("overlay") && "overlay", parts.has("settings") && "settings"].filter(Boolean);
