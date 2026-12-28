@@ -228,7 +228,7 @@ FancyTxt, where the bottom button goes to the next message):
 
     python badgetool.py overlay "{time}"
     python badgetool.py overlay "{time}" --x 17 --y 7 --outline
-    python badgetool.py overlay "Johannes" "{time}" --x 0 17 --y 0 7 --outline 2 --every 5
+    python badgetool.py overlay "Hello" "{time}" --x 0 17 --y 0 7 --outline 2 --every 5
     python badgetool.py overlay "Hej!" --font dandy --x -2 --preview
     python badgetool.py overlay --show
     python badgetool.py overlay --off
