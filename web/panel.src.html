@@ -29,6 +29,15 @@ h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--dim);
 .howto p, .howto ul { margin: 8px 0; } .howto ul { padding-left: 20px; } .howto li { margin: 3px 0; }
 .howto table { width: 100%; border-collapse: collapse; } .howto th, .howto td { text-align: left; vertical-align: top; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); }
 .howto th[colspan] { color: var(--dim); font-weight: 500; padding-top: 12px; } .howto td:first-child { color: var(--dim); }
+.doc { overflow-wrap: break-word; } .doc h2 { font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); }
+.doc h3 { font-size: 17px; margin: 30px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); } .doc h4 { font-size: 15px; margin: 20px 0 6px; }
+.doc p, .doc ul, .doc ol { margin: 8px 0; } .doc ul, .doc ol { padding-left: 20px; } .doc li { margin: 4px 0; } .doc a { color: inherit; }
+.doc code, .doc pre { font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; background: #20232a; border-radius: 5px; } .doc code { padding: 1px 5px; }
+.doc pre { padding: 10px 12px; margin: 10px 0; overflow-x: auto; } .doc img { display: block; max-width: 100%; height: auto; border-radius: 8px; margin: 6px 0; }
+.doc .wide { overflow-x: auto; margin: 10px 0; } .doc table { border-collapse: collapse; width: 100%; }
+.doc th, .doc td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); } .doc th { color: var(--dim); font-weight: 500; }
+.doc .toc { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+#ovTop { position: sticky; bottom: 12px; justify-self: end; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: #20232a; color: var(--text); text-decoration: none; font-size: 13px; } #ovTop[hidden] { display: none; }
 footer { margin: 18px 0 6px; text-align: center; font-size: 13px; }
 footer p { margin: 6px 0 0; font-size: 12px; color: var(--dim); } footer a { color: var(--dim); } footer a:hover { color: var(--text); }
 h2.later:not(:first-child) { margin-top: 14px; }
@@ -193,6 +202,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
     <button role="tab" id="tabBtn-playlist" aria-controls="tab-playlist" data-tab="playlist">Playlist</button>
     <button role="tab" id="tabBtn-live" aria-controls="tab-live" data-tab="live">Live</button>
     <button role="tab" id="tabBtn-repo" aria-controls="tab-repo" data-tab="repo">Content repo</button>
+    <button role="tab" id="tabBtn-overview" aria-controls="tab-overview" data-tab="overview">Guide</button>
   </nav>
 
   <div class="tab" id="tab-messages" role="tabpanel" aria-labelledby="tabBtn-messages" hidden>
@@ -488,6 +498,14 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
   </section>
   <section class="card" id="repoClipsBox" hidden><h2>Clips</h2><div class="repoList" id="repoClips"></div></section>
   <section class="card" id="repoClocksBox" hidden><h2>Clocks</h2><div class="repoList" id="repoClocks"></div></section>
+  </div>
+
+  <!-- made from 4BIT_FW.md by web/overview.py: edit that file, not this -->
+  <div class="tab" id="tab-overview" role="tabpanel" aria-labelledby="tabBtn-overview" hidden>
+  <section class="card doc">
+__OVERVIEW__
+  </section>
+  <a id="ovTop" href="#ov-top" hidden>To the top</a>
   </div>
 
   <div class="tab" id="tab-badge" role="tabpanel" aria-labelledby="tabBtn-badge" hidden>
@@ -5505,6 +5523,14 @@ TABS.forEach((b, i) => {
   };
 });
 showTab("badge");
+// Guide: a link inside it scrolls there, without touching the page's address
+$("tab-overview").onclick = e => {
+  const to = e.target.closest('a[href^="#ov-"]');
+  if (!to) return;
+  e.preventDefault();
+  (to.id === "ovTop" ? $("tabs") : document.getElementById(to.getAttribute("href").slice(1)))?.scrollIntoView();
+};
+addEventListener("scroll", () => { $("ovTop").hidden = curTab !== "overview" || scrollY < 900; }, { passive: true });
 
 // ---------------------------------------------------------------- LED preview
 

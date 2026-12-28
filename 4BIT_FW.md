@@ -777,7 +777,9 @@ Live, playing a GIF on the badge:
 
 `python web/build.py` builds `web/index.html` (and `docs/index.html`, which
 GitHub Pages serves) with the fonts taken from `tools/badgetool.py`, so both
-render the same pixels.
+render the same pixels. The **Guide** tab is this file, put in by the same
+build (`web/overview.py`): edit it here, then build. Its pictures come from
+GitHub when the tab is opened.
 
 ### USB HID and USB Serial
 
