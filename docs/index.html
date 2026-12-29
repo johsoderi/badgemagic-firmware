@@ -29,15 +29,15 @@ h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--dim);
 .howto p, .howto ul { margin: 8px 0; } .howto ul { padding-left: 20px; } .howto li { margin: 3px 0; }
 .howto table { width: 100%; border-collapse: collapse; } .howto th, .howto td { text-align: left; vertical-align: top; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); }
 .howto th[colspan] { color: var(--dim); font-weight: 500; padding-top: 12px; } .howto td:first-child { color: var(--dim); }
-.doc { overflow-wrap: break-word; } .doc h2 { font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); }
-.doc h3 { font-size: 17px; margin: 30px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); } .doc h4 { font-size: 15px; margin: 20px 0 6px; }
-.doc p, .doc ul, .doc ol { margin: 8px 0; } .doc ul, .doc ol { padding-left: 20px; } .doc li { margin: 4px 0; } .doc a { color: inherit; }
+.doc { overflow-wrap: break-word; line-height: 1.65; } .doc h2 { font-size: 22px; margin: 6px 0 18px; text-transform: none; letter-spacing: 0; color: var(--text); }
+.doc h3 { font-size: 19px; margin: 52px 0 16px; padding-top: 28px; border-top: 1px solid var(--line); } .doc h4 { font-size: 16px; margin: 34px 0 10px; }
+.doc p, .doc ul, .doc ol { margin: 16px 0; } .doc ul, .doc ol { padding-left: 20px; } .doc li { margin: 8px 0; } .doc a { color: inherit; }
 .doc code, .doc pre { font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; background: #20232a; border-radius: 5px; } .doc code { padding: 1px 5px; }
-.doc pre { padding: 10px 12px; margin: 10px 0; overflow-x: auto; } .doc img { display: block; max-width: 100%; height: auto; border-radius: 8px; margin: 6px 0; }
-.doc .wide { overflow-x: auto; margin: 10px 0; } .doc table { border-collapse: collapse; width: 100%; }
-.doc th, .doc td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); } .doc th { color: var(--dim); font-weight: 500; }
-.doc .toc { margin: 18px 0; } .doc .toc a { display: block; width: fit-content; padding: 3px 0; }
-.doc details { margin: 10px 0; } .doc summary { cursor: pointer; padding: 4px 0; color: var(--dim); } .doc summary:hover, .doc details[open] > summary { color: var(--text); }
+.doc pre { padding: 12px 14px; margin: 16px 0; overflow-x: auto; } .doc img { display: block; max-width: 100%; height: auto; border-radius: 8px; margin: 20px 0; } .doc td img { margin: 6px 0; }
+.doc .wide { overflow-x: auto; margin: 18px 0; } .doc table { border-collapse: collapse; width: 100%; }
+.doc th, .doc td { text-align: left; vertical-align: top; padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line); } .doc th { color: var(--dim); font-weight: 500; }
+.doc .toc { margin: 32px 0; } .doc .toc a { display: block; width: fit-content; padding: 4px 0; }
+.doc details { margin: 16px 0; } .doc summary { cursor: pointer; padding: 4px 0; color: var(--dim); } .doc summary:hover, .doc details[open] > summary { color: var(--text); }
 .doc details[open] { border-left: 2px solid var(--line); padding-left: 14px; }
 #ovTop { position: sticky; bottom: 12px; justify-self: end; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: #20232a; color: var(--text); text-decoration: none; font-size: 13px; } #ovTop[hidden] { display: none; }
 footer { margin: 18px 0 6px; text-align: center; font-size: 13px; }
@@ -519,6 +519,7 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
   <div class="tab" id="tab-overview" role="tabpanel" aria-labelledby="tabBtn-overview" hidden>
   <section class="card doc">
 <h2>4-bit firmware for the 11x44 LED badge</h2>
+<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/4bit.png" alt="4-BIT, on a gradient of all the greys"></p>
 <p>New firmware for the Badge Magic kind of badge with a CH582M chip: greys, clips,
 clocks, games, and updates from the browser.</p>
 <p><b>Disclaimer: Most of the code and documentation in this fork was written by Claude.</b></p>
@@ -6453,6 +6454,11 @@ TABS.forEach((b, i) => {
 });
 showTab(JUST_GUIDE ? "overview" : "badge");
 if (JUST_GUIDE) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+// Guide: its pictures come from GitHub. Opened from a folder, a new one that isn't there yet is taken from ../pictures
+if (location.protocol === "file:") $("tab-overview").addEventListener("error", e => {
+  const i = e.target, own = "../pictures/" + i.src?.split("/").pop();
+  if (i.tagName === "IMG" && i.getAttribute("src") !== own) i.src = own;
+}, true);
 // Guide: a link inside it scrolls there, without touching the page's address
 $("tab-overview").onclick = e => {
   const to = e.target.closest('a[href^="#ov-"]');

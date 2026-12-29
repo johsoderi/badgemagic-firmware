@@ -1,5 +1,7 @@
 # 4-bit firmware for the 11x44 LED badge
 
+![4-BIT, on a gradient of all the greys](pictures/4bit.png)
+
 New firmware for the Badge Magic kind of badge with a CH582M chip: greys, clips,
 clocks, games, and updates from the browser.
 
