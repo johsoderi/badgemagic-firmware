@@ -1,7 +1,7 @@
 # badgemagic-firmware
 
 > **Branch `4bit-fw`:** greyscale, text styles, demos, your own clips and
-> clocks, a playlist, an overlay and a clock that keeps time, plus
+> clocks, a playlist, an overlay and a clock that sometimes keeps time, plus
 > `tools/badgetool.py` and a [web app](https://johsoderi.github.io/badgemagic-firmware/)
 > that also installs and updates the firmware. **See [4BIT_FW.md](4BIT_FW.md).**
 >

@@ -19,7 +19,7 @@ nothing to install, or with [badgetool](#badgetool) from a command line.
 - **[Overlay](#overlay)**: a text or the time on top of clips and demos
 - **[Playlist](#playlist)**: clips and clocks taking turns
 - **[Backup](#backup)**: everything on the badge in one file
-- **A clock that [keeps time](#keeping-time)**, also while the badge is off
+- **A clock that sometimes [keeps time](#keeping-time)**, also while the badge is off
 
 <details><summary>More about it: what it's based on, and where it's tested</summary>
 
@@ -623,9 +623,8 @@ playlist was on, like everything else.
 
 ## Keeping time
 
-The web app sets the badge's clock when it connects, and badgetool with every command. While
-the badge is on, it's as exact as a crystal. While it's off, it's less so, and it learns to
-correct for that.
+The web app sets the badge's clock when it connects, and badgetool with every command. The
+clock drifts more while the badge is off than while it's on.
 
 If the time shows as dashes, the badge doesn't trust it: connect it, and it's set.
 

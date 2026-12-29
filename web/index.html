@@ -526,7 +526,7 @@ clocks, games, and updates from the browser.</p>
 <p><b>New here?</b> <a href="#ov-flash">Flash</a> puts it on the badge, and <a href="#ov-buttons">Buttons</a> is all you
 need after that. Set it up from the <a href="https://johsoderi.github.io/badgemagic-firmware/" target="_blank" rel="noopener">web app</a>,
 nothing to install, or with <a href="#ov-badgetool">badgetool</a> from a command line.</p>
-<ul><li><b>Text</b> in nine animated <a href="#ov-text-styles">styles</a>, and rectangular <a href="#ov-qr-codes">QR codes</a></li><li><b><a href="#ov-clips">Clips</a></b> from a video, a GIF or sprites</li><li><b><a href="#ov-clocks">Clocks</a></b> with a character that runs, jumps and does what you tell it to</li><li><b><a href="#ov-demos">Demos</a></b>, games, and <a href="#ov-pet-blob">Pet Blob</a>, who needs looking after</li><li><b>Live</b>: a video, your camera, screen or sound on the badge, from the <a href="#ov-web-app">web app</a></li><li><b><a href="#ov-overlay">Overlay</a></b>: a text or the time on top of clips and demos</li><li><b><a href="#ov-playlist">Playlist</a></b>: clips and clocks taking turns</li><li><b><a href="#ov-backup">Backup</a></b>: everything on the badge in one file</li><li><b>A clock that <a href="#ov-keeping-time">keeps time</a></b>, also while the badge is off</li></ul>
+<ul><li><b>Text</b> in nine animated <a href="#ov-text-styles">styles</a>, and rectangular <a href="#ov-qr-codes">QR codes</a></li><li><b><a href="#ov-clips">Clips</a></b> from a video, a GIF or sprites</li><li><b><a href="#ov-clocks">Clocks</a></b> with a character that runs, jumps and does what you tell it to</li><li><b><a href="#ov-demos">Demos</a></b>, games, and <a href="#ov-pet-blob">Pet Blob</a>, who needs looking after</li><li><b>Live</b>: a video, your camera, screen or sound on the badge, from the <a href="#ov-web-app">web app</a></li><li><b><a href="#ov-overlay">Overlay</a></b>: a text or the time on top of clips and demos</li><li><b><a href="#ov-playlist">Playlist</a></b>: clips and clocks taking turns</li><li><b><a href="#ov-backup">Backup</a></b>: everything on the badge in one file</li><li><b>A clock that sometimes <a href="#ov-keeping-time">keeps time</a></b>, also while the badge is off</li></ul>
 <details><summary>More about it: what it&#x27;s based on, and where it&#x27;s tested</summary>
 <ul><li>The branch is <code>4bit-fw</code>, based on upstream <code>b2137f0</code> (the last single-image version,
 before the dual-slot OTA layout) plus the
@@ -874,9 +874,8 @@ web app keeps its place.</p>
 playlist was on, like everything else.</p>
 </details>
 <h3 id="ov-keeping-time">Keeping time</h3>
-<p>The web app sets the badge&#x27;s clock when it connects, and badgetool with every command. While
-the badge is on, it&#x27;s as exact as a crystal. While it&#x27;s off, it&#x27;s less so, and it learns to
-correct for that.</p>
+<p>The web app sets the badge&#x27;s clock when it connects, and badgetool with every command. The
+clock drifts more while the badge is off than while it&#x27;s on.</p>
 <p>If the time shows as dashes, the badge doesn&#x27;t trust it: connect it, and it&#x27;s set.</p>
 <details><summary>How it works</summary>
 <p>The badge&#x27;s RTC runs on the internal 32 kHz RC oscillator, which measured up
