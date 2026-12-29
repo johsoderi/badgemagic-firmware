@@ -36,7 +36,9 @@ h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--dim);
 .doc pre { padding: 10px 12px; margin: 10px 0; overflow-x: auto; } .doc img { display: block; max-width: 100%; height: auto; border-radius: 8px; margin: 6px 0; }
 .doc .wide { overflow-x: auto; margin: 10px 0; } .doc table { border-collapse: collapse; width: 100%; }
 .doc th, .doc td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); } .doc th { color: var(--dim); font-weight: 500; }
-.doc .toc { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+.doc .toc { margin: 18px 0; } .doc .toc a { display: block; width: fit-content; padding: 3px 0; }
+.doc details { margin: 10px 0; } .doc summary { cursor: pointer; padding: 4px 0; color: var(--dim); } .doc summary:hover, .doc details[open] > summary { color: var(--text); }
+.doc details[open] { border-left: 2px solid var(--line); padding-left: 14px; }
 #ovTop { position: sticky; bottom: 12px; justify-self: end; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: #20232a; color: var(--text); text-decoration: none; font-size: 13px; } #ovTop[hidden] { display: none; }
 footer { margin: 18px 0 6px; text-align: center; font-size: 13px; }
 footer p { margin: 6px 0 0; font-size: 12px; color: var(--dim); } footer a { color: var(--dim); } footer a:hover { color: var(--text); }
@@ -516,60 +518,68 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; }
   <!-- made from 4BIT_FW.md by web/overview.py: edit that file, not this -->
   <div class="tab" id="tab-overview" role="tabpanel" aria-labelledby="tabBtn-overview" hidden>
   <section class="card doc">
-<h2>4-bit greyscale, demos, text styles and a clock (branch <code>4bit-fw</code>)</h2>
-<p class="toc"><a href="#ov-menu">Menu</a> <a href="#ov-clock">Clock</a> <a href="#ov-overlay">Overlay</a> <a href="#ov-playlist">Playlist</a> <a href="#ov-backup">Backup</a> <a href="#ov-the-startup-animation">The startup animation</a> <a href="#ov-the-charging-screen">The charging screen</a> <a href="#ov-the-plug-in-animation">The plug-in animation</a> <a href="#ov-the-first-messages">The first messages</a> <a href="#ov-reading-the-messages-back">Reading the messages back</a> <a href="#ov-qr-codes">QR codes</a> <a href="#ov-clips">Clips</a> <a href="#ov-clocks">Clocks</a> <a href="#ov-clip-and-clock-files">Clip and clock files</a> <a href="#ov-content-repos">Content repos</a> <a href="#ov-fonts">Fonts</a> <a href="#ov-build">Build</a> <a href="#ov-flash">Flash</a> <a href="#ov-badgetool">badgetool</a> <a href="#ov-web-app">Web app</a> <a href="#ov-streaming-protocol-usb-hid-toolkit-ng-frames">Streaming protocol (USB HID, toolkit &quot;ng&quot; frames)</a> <a href="#ov-video-player">Video player</a></p>
-<p>Firmware for the 11x44 CH582M badge, based on upstream <code>b2137f0</code> (the last
-single-image version, before the dual-slot OTA layout) plus the
-<a href="https://github.com/Timon-sys/badgemagic-toolkit" target="_blank" rel="noopener">badgemagic-toolkit</a> 1.7.1
-patches. On top of that:</p>
-<ul><li><b>USB works on macOS.</b> Descriptor replies were longer than the host asked
-for, which macOS rejects (babble error, enumeration fails).</li><li><b>16 grey levels</b> per pixel, for streaming and on the badge, at the same
-~91 Hz refresh, in even steps for the eye, from 1 % of full light and up. A
-grey looks the same however many LEDs are lit (or, with Grayscale on
-Brighter, thin shapes get more light), and every brightness setting
-keeps all 16.</li><li><b>Text styles</b>: the stored messages shown in nine animated styles.</li><li><b>Demos</b>: visuals that run on the badge.</li><li><b>Clips</b>: 192 KB for clips you upload yourself, made from a video, a GIF
-or a sprite sheet.</li><li><b>Clocks</b>: clocks with a character in front of the time, who does what a
-script says: jump on every ten seconds, say, or at the press of a button. Comes
-with Cheezy, a wedge of cheese; add more with your own sprites and script.</li><li><b>Live</b>: a video, your camera, your screen or sound, streamed from the web app
-over USB.</li><li><b>Playlist</b>: clips and clocks taking turns by themselves.</li><li><b>Overlay</b>: your own text or a live clock drawn over the demos and clips.</li><li><b>QR codes</b>: rectangular ones, which fit the badge.</li><li><b>Backup</b>: everything on the badge in one file, and back.</li><li><b>Updates from the browser</b>, without opening the badge.</li><li><b>A clock that keeps better time</b>: crystal-accurate while the badge is on, and
-corrected for the time it was off.</li><li><b>The same buttons everywhere</b>, and the badge boots into the mode it was
-last in.</li></ul>
-<p>Tested on two boards: B1144C_240525 (USB-C, 2 buttons) and B1144_221028
-(micro-USB, 2 buttons), with a Mac, and the web app&#x27;s first install on a
-micro-USB badge with Linux.</p>
-<p><code>tools/badgetool.py</code> is the PC side for everything here (see
-<a href="#ov-badgetool">badgetool</a> below), and the <a href="#ov-web-app">web app</a> does the same from
-a browser.</p>
+<h2>4-bit firmware for the 11x44 LED badge</h2>
+<p>New firmware for the Badge Magic kind of badge with a CH582M chip: greys, clips,
+clocks, games, and updates from the browser.</p>
+<p><b>Disclaimer: Most of the code and documentation in this fork was written by Claude.</b></p>
+<p><b>New here?</b> <a href="#ov-flash">Flash</a> puts it on the badge, and <a href="#ov-buttons">Buttons</a> is all you
+need after that. Set it up from the <a href="https://johsoderi.github.io/badgemagic-firmware/" target="_blank" rel="noopener">web app</a>,
+nothing to install, or with <a href="#ov-badgetool">badgetool</a> from a command line.</p>
+<ul><li><b>Text</b> in nine animated <a href="#ov-text-styles">styles</a>, and rectangular <a href="#ov-qr-codes">QR codes</a></li><li><b><a href="#ov-clips">Clips</a></b> from a video, a GIF or sprites</li><li><b><a href="#ov-clocks">Clocks</a></b> with a character that runs, jumps and does what you tell it to</li><li><b><a href="#ov-demos">Demos</a></b>, games, and <a href="#ov-pet-blob">Pet Blob</a>, who needs looking after</li><li><b>Live</b>: a video, your camera, screen or sound on the badge, from the <a href="#ov-web-app">web app</a></li><li><b><a href="#ov-overlay">Overlay</a></b>: a text or the time on top of clips and demos</li><li><b><a href="#ov-playlist">Playlist</a></b>: clips and clocks taking turns</li><li><b><a href="#ov-backup">Backup</a></b>: everything on the badge in one file</li><li><b>A clock that <a href="#ov-keeping-time">keeps time</a></b>, also while the badge is off</li></ul>
+<details><summary>More about it: what it&#x27;s based on, and where it&#x27;s tested</summary>
+<ul><li>The branch is <code>4bit-fw</code>, based on upstream <code>b2137f0</code> (the last single-image version,
+before the dual-slot OTA layout) plus the
+<a href="https://github.com/Timon-sys/badgemagic-toolkit" target="_blank" rel="noopener">badgemagic-toolkit</a> 1.7.1 patches.
+The toolkit&#x27;s Clock Mode, with its stopwatch, is left out.</li><li><b>16 grey levels</b> per pixel at the same ~91 Hz refresh, in even steps for the eye,
+from 1 % of full light and up. Every brightness setting keeps all 16.</li><li><b>USB works on macOS.</b> Descriptor replies were longer than the host asked for, which
+macOS rejects (babble error, enumeration fails).</li><li><b>Tested on two boards:</b> B1144C_240525 (USB-C, 2 buttons) and B1144_221028
+(micro-USB, 2 buttons), with a Mac, and the web app&#x27;s first install on a micro-USB
+badge with Linux.</li></ul>
+</details>
+<p class="toc"><a href="#ov-menu">Menu</a> <a href="#ov-clips">Clips</a> <a href="#ov-clocks">Clocks</a> <a href="#ov-sprites-and-scripts">Sprites and scripts</a> <a href="#ov-clip-and-clock-files">Clip and clock files</a> <a href="#ov-content-repos">Content repos</a> <a href="#ov-overlay">Overlay</a> <a href="#ov-playlist">Playlist</a> <a href="#ov-keeping-time">Keeping time</a> <a href="#ov-backup">Backup</a> <a href="#ov-the-startup-animation">The startup animation</a> <a href="#ov-the-charging-screen">The charging screen</a> <a href="#ov-the-plug-in-animation">The plug-in animation</a> <a href="#ov-the-first-messages">The first messages</a> <a href="#ov-reading-the-messages-back">Reading the messages back</a> <a href="#ov-qr-codes">QR codes</a> <a href="#ov-fonts">Fonts</a> <a href="#ov-flash">Flash</a> <a href="#ov-badgetool">badgetool</a> <a href="#ov-web-app">Web app</a> <a href="#ov-video-player">Video player</a> <a href="#ov-build">Build</a> <a href="#ov-streaming-protocol-usb-hid-toolkit-ng-frames">Streaming protocol (USB HID, toolkit &quot;ng&quot; frames)</a></p>
 <h3 id="ov-menu">Menu</h3>
-<p>The line in the middle is the one you open. Above and below are half of the lines
-before and after it, and it rolls when you move on; from v108. The lists inside
-look the same, most without pictures.</p>
-<p>The menu uses a 3x5 font, proportional, in title case. It is dimmer than what
-you pick from it (<code>MENU_LEVEL</code> in <code>src/main.c</code>), and follows the brightness.</p>
 <p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/menu.gif" alt="The menu rolls from line to line, each with its picture"></p>
-<div class="wide"><table><tr><th>Entry</th><th>What&#x27;s in it</th></tr><tr><td>Classic</td><td>the stored messages with their own animation (as stock)</td></tr><tr><td>FancyTxt</td><td>the text styles below</td></tr><tr><td>Clips</td><td>the clips you uploaded</td></tr><tr><td>Clocks</td><td>clocks with a character in front: the built-in Cheezy, then yours</td></tr><tr><td>Demos</td><td>Mandel, Fire, Starfield, Lissajous, Life, Matrix, Lava Lamp, see <a href="#ov-demos">below</a></td></tr><tr><td>Games</td><td><a href="#ov-pet-blob">Pet Blob</a>, Snake, Flappy, Pong</td></tr><tr><td>Playlist</td><td>clips and clocks taking turns by themselves, see <a href="#ov-playlist">below</a></td></tr><tr><td>Connect</td><td>BT Pairing, USB-Send and Security, see below</td></tr><tr><td>Off</td><td>switches the badge off</td></tr></table></div>
-<p>In Connect:</p>
+<p>The line in the middle is the one you open. Leaving something takes you back to the
+list it&#x27;s in.</p>
+<div class="wide"><table><tr><th>Entry</th><th>What&#x27;s in it</th></tr><tr><td>Classic</td><td>your messages with their own animation, as in the original firmware</td></tr><tr><td>FancyTxt</td><td>your messages in the <a href="#ov-text-styles">text styles</a></td></tr><tr><td>Clips</td><td>the clips you uploaded: <a href="#ov-clips">Clips</a></td></tr><tr><td>Clocks</td><td>the built-in Cheezy, then yours: <a href="#ov-clocks">Clocks</a></td></tr><tr><td>Demos</td><td>seven <a href="#ov-demos">demos</a></td></tr><tr><td>Games</td><td><a href="#ov-pet-blob">Pet Blob</a>, Snake, Flappy, Pong</td></tr><tr><td>Playlist</td><td>clips and clocks <a href="#ov-playlist">taking turns</a></td></tr><tr><td>Connect</td><td>BT Pairing, USB-Send and Security</td></tr><tr><td>Off</td><td>switches the badge off</td></tr></table></div>
+<details><summary>What&#x27;s in Connect</summary>
 <div class="wide"><table><tr><th>Entry</th><th>What&#x27;s in it</th></tr><tr><td>BT Pairing</td><td>makes the badge visible over Bluetooth. With Security on it shows the PIN, and holding the top button lets the next device in without it</td></tr><tr><td>USB-Send</td><td>sends a clip or your own clock to another badge over a USB cable; the other one needs this firmware too (experimental: tested on two emulated badges, not yet on two real ones)</td></tr><tr><td>Security</td><td>on: Bluetooth devices have to pair with a 6-digit PIN, see <a href="https://github.com/johsoderi/badgemagic-firmware/blob/4bit-fw/src/BLEsecurity.md" target="_blank" rel="noopener">src/BLEsecurity.md</a></td></tr></table></div>
-<p>Leaving something takes you back to the list it&#x27;s in.</p>
-<p>How greys are lit is under Settings in the web app, or <code>badgetool.py grayscale
-better|brighter</code> (until v103 it was in the menu too). Better: a grey looks the same
-however many LEDs are lit. Brighter: thin shapes get up to 1.7 times the light, so
-greys are less even. It&#x27;s for everything with greys.</p>
-<p>The toolkit&#x27;s Clock Mode, with its stopwatch, is left out.</p>
+</details>
+<details><summary>How the menu looks</summary>
+<p>Above and below the middle are half of the lines before and after it, and it rolls when you
+move on (from v108). The lists inside look the same, most without pictures. The font is 3x5,
+proportional. The menu is dimmer than what you pick from it (<code>MENU_LEVEL</code> in <code>src/main.c</code>), and
+follows the brightness.</p>
+</details>
+<h4 id="ov-buttons">Buttons</h4>
+<p>The same everywhere but in the games:</p>
+<div class="wide"><table><tr><th></th><th>short press</th><th>hold</th></tr><tr><td>top button (away from USB)</td><td>back to the list it&#x27;s in, or the main menu</td><td>brightness (4 levels)</td></tr><tr><td>bottom button (next to USB)</td><td>next message; in the playlist: the next one; in demos and clips: overlay on/off; in a clock: its <code>on press</code>, if it has one</td><td>switch off</td></tr></table></div>
+<p>In the menu:</p>
+<div class="wide"><table><tr><th></th><th>short press</th><th>hold</th></tr><tr><td>top button</td><td>up</td><td>open the line in the middle</td></tr><tr><td>bottom button</td><td>down</td><td>back to the main menu</td></tr></table></div>
+<p>Holding both for a second switches the badge off from anywhere, games too. The
+top button switches it on again.</p>
+<p>The badge remembers what it was showing, and starts with that next time. Presses while it
+starts don&#x27;t count.</p>
 <h4 id="ov-text-styles">Text styles</h4>
 <div class="wide"><table><tr><th>Style</th><th></th><th></th></tr><tr><td>Glide</td><td>smooth sub-pixel scrolling</td><td><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/style-glide.gif" alt="Glide"></td></tr><tr><td>Wave</td><td>scrolls along a sine wave</td><td><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/style-wave.gif" alt="Wave"></td></tr><tr><td>Shine</td><td>a light sweeps across the letters</td><td><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/style-shine.gif" alt="Shine"></td></tr><tr><td>Glitch</td><td>scrolls with glitches and flicker</td><td><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/style-glitch.gif" alt="Glitch"></td></tr><tr><td>Burn</td><td>the text burns: flames rise off the letters</td><td><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/style-burn.gif" alt="Burn"></td></tr><tr><td>Decode</td><td>random characters settle into the text</td><td><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/style-decode.gif" alt="Decode"></td></tr><tr><td>Type</td><td>typed out letter by letter, with a cursor</td><td><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/style-type.gif" alt="Type"></td></tr><tr><td>Pulse</td><td>the text breathes in brightness</td><td><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/style-pulse.gif" alt="Pulse"></td></tr><tr><td>Fade</td><td>each page melts into the next</td><td><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/style-fade.gif" alt="Fade"></td></tr></table></div>
+<details><summary>When they scroll, and how fast</summary>
 <ul><li>Scrolling styles run continuously, with a 24 px gap between messages, at the
 stock animation&#x27;s speed for the message&#x27;s speed setting
 (px/s = 40 / (8 - speed)).</li><li>Shine, Glitch and Burn stay still and centred when the message fits on the
 screen, and scroll when it doesn&#x27;t.</li><li>Decode, Type, Pulse and Fade never scroll: a long message is shown a page at
 a time, broken between words. The speed setting sets their tempo.</li></ul>
+</details>
 <h4 id="ov-demos">Demos</h4>
 <div class="wide"><table><tr><td>Mandel<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/demo-mandel.gif" alt="Mandel"></td><td>Fire<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/demo-fire.gif" alt="Fire"></td></tr><tr><td>Starfield<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/demo-starfield.gif" alt="Starfield"></td><td>Lissajous<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/demo-lissajous.gif" alt="Lissajous"></td></tr><tr><td>Life<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/demo-life.gif" alt="Life"></td><td>Matrix<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/demo-matrix.gif" alt="Matrix"></td></tr><tr><td>Lava Lamp<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/demo-lava.gif" alt="Lava Lamp"></td><td></td></tr></table></div>
 <h4 id="ov-pet-blob">Pet Blob</h4>
-<p>A pet to look after, from v78, in Games. It lives in the badge, whatever else the badge shows, and
-also while it&#x27;s switched off.</p>
+<p>A pet to look after, in Games. It lives on whatever else the badge shows, also while it&#x27;s
+switched off.</p>
 <div class="wide"><table><tr><td>It hatches after three minutes, or at once when you help<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-egg.gif" alt="An egg cracks and a baby hops out"></td><td>The menu<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-menu.gif" alt="Feed, Cards, Slots, Tickle, Clean, Sleep and Shop next to the pet"></td></tr><tr><td>Blackjack, and the pet deals<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-blackjack.gif" alt="The pet goes bust with 25: $5 won"></td><td>Slots, and a treasure<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-slots.gif" alt="Three crowns"></td></tr><tr><td>The shop<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-shop.gif" alt="A steak for $3, and a ring sold for $40"></td><td>Out of money: somebody wants to help<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-shark.gif" alt="A shark with a hat comes up and offers $20"></td></tr><tr><td>Neglected<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-neglect.gif" alt="Pale, sweating, next to its droppings"></td><td>Tickled<br><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/pet-tickle.gif" alt="A finger comes in and tickles the pet, which laughs: Ha Ha"></td></tr></table></div>
 <div class="wide"><table><tr><th></th><th>short press</th><th>hold</th></tr><tr><td>top button</td><td>the menu, and the next line in it: what the pet needs most comes first</td><td>back to the badge&#x27;s menu</td></tr><tr><td>bottom button</td><td>does it; without the menu: how the pet is (food, fun, energy, then its age and treasures, then the money)</td><td>switch off</td></tr></table></div>
+<ul><li>It gets hungry in about 20 hours, and makes a mess every eight. Feed it, clean up, and
+play with it to cheer it up.</li><li>It starts with $10 and gets $3 a day. Cleaning, cards and treasures bring in more.</li><li>It sleeps from 22 to 7, is grown up after five days, and can die if it&#x27;s left alone for
+about three.</li></ul>
+<details><summary>Everything about food, cards, slots, the shop and the shark</summary>
 <p>From v94 the right edge shows what the two buttons do, next to them: the two corners that
 follow each other are for the next choice, and the tick does it. At the table it&#x27;s <code>H</code> and <code>s</code>
 (hit, stay), and the shark gets a tick for yes or an X for no.</p>
@@ -600,184 +610,81 @@ half an hour. Pay it.</li><li><b>Sleep</b>: it sleeps by itself from 22 to 7, if
 looked after.</li><li>It can die: left alone, after about three days. A weekend is fine if it was fed before.
 The four ways to go aren&#x27;t pretty.</li><li>When the clock isn&#x27;t to be trusted (<code>--:--:--</code>), only the time it&#x27;s on show counts,
 until the clock is set.</li></ul>
-<p>The code is <code>src/pet.c</code>.</p>
-<h4 id="ov-buttons">Buttons</h4>
-<p>The same in Classic, every text style, demo, clip and clock, and the playlist
-(the games have their own):</p>
-<div class="wide"><table><tr><th></th><th>short press</th><th>hold</th></tr><tr><td>top button (away from USB)</td><td>back to the list it&#x27;s in, or the main menu</td><td>brightness (4 levels)</td></tr><tr><td>bottom button (next to USB)</td><td>next message; in the playlist: the next one; in demos and clips: overlay on/off; in a clock: its <code>on press</code>, if it has one</td><td>switch off</td></tr></table></div>
-<p>In the menu:</p>
-<div class="wide"><table><tr><th></th><th>short press</th><th>hold</th></tr><tr><td>top button</td><td>up</td><td>open the line in the middle</td></tr><tr><td>bottom button</td><td>down</td><td>back to the main menu</td></tr></table></div>
-<p>Holding both for a second switches the badge off from anywhere, games too. The
-top button switches it on again.</p>
-<p>Presses made during boot are dropped. The badge remembers the mode it was in
-(a text style, a demo, a clip, a clock, the playlist, the pet) and boots straight back into it.</p>
-<h3 id="ov-clock">Clock</h3>
-<p>The badge&#x27;s RTC runs on the internal 32 kHz RC oscillator, which measured up
-to 15 % off. This branch keeps the time differently:</p>
-<ul><li><b>While on</b>, the time comes from the 32 MHz crystal (SysTick), and the RTC
-is put back on time from it every 10 minutes when it&#x27;s off by more than a
-quarter second (TMOS runs on the RTC, so it isn&#x27;t rewritten more often).</li><li><b>While off</b>, only the RTC runs, less exact than the crystal: it&#x27;s calibrated at
-every start. When the clock is set after 10 minutes off or more, the badge learns
-how far out it was, and corrects for that from then on. Until it has, the time is
-shown after up to about 50 minutes off (from v76).</li><li><b>Setting the time</b>: badgetool sets it, to the millisecond, at the start of
-every command, so plugging in and running anything puts the clock right. The
-web app does the same on connecting, and after flashing. (Before v73, a time
-sent in the first seconds after switching on was lost.)</li><li>Until the time can be trusted (never set, or off for longer than that before
-the off-speed was learned) the clock shows <code>--:--:--</code>. <code>badgetool.py status</code>
-tells how it went at the last start. The details, and what was measured:
-<a href="https://github.com/johsoderi/badgemagic-firmware/blob/4bit-fw/src/CLOCK.md" target="_blank" rel="noopener">src/CLOCK.md</a>.</li><li><code>RTC_InitTime()</code> could hang the badge when called from the USB interrupt;
-the time is now loaded with interrupts off and bounded retries
-(<code>src/rtc.c</code>).</li></ul>
-<h3 id="ov-overlay">Overlay</h3>
-<p>Text or a live clock on top of the demos and clips. Not in Classic and FancyTxt,
-where the bottom button goes to the next message, and from v113 not in the clocks:</p>
-<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/overlay.gif" alt="A live clock with an outline, over the Lava Lamp"></p>
-<pre>python badgetool.py overlay "{time}"
-python badgetool.py overlay "{time}" --x 17 --y 7 --outline
-python badgetool.py overlay "Hello" "{time}" --x 0 17 --y 0 7 --outline 2 --every 5
-python badgetool.py overlay "Hej!" --font dandy --x -2 --preview
-python badgetool.py overlay --show
-python badgetool.py overlay --off</pre>
-<p><code>{time}</code> is a live HH:MM:SS clock. With several texts they take turns,
-<code>--every</code> seconds each. <code>--x</code> and <code>--y</code> put a text&#x27;s top-left corner
-anywhere, partly off the screen too: give them once for all texts, or once
-per text. <code>--outline</code> draws a dark ring round the pixels, for every text, or
-only the ones numbered (<code>--outline 2</code>). <code>--preview</code> shows them on the 44x11
-screen without sending.</p>
-<p>A badge that never had an overlay comes with <code>qr.ax/badge</code>, hidden until
-the bottom button shows it. <code>--off</code> removes that one too.</p>
-<p>Sending an overlay shows it. The bottom button hides and shows it, and the
-badge remembers which across power-off. It&#x27;s stored in EEPROM, up to 224
-bytes, as pixels; badgetool and the web app also keep the texts it was made
-from (in their own 4 KB of flash at 0x3E000), so <code>--show</code> and the web app
-read it back as text.</p>
-<h3 id="ov-playlist">Playlist</h3>
-<p>Clips, then Clocks, each for 30 seconds, round and round; or a list of your own, 3 seconds to an hour each. <b>Playlist</b> in the badge&#x27;s menu
-starts it, and it&#x27;s remembered over power-off like everything else. A clip
-always plays to its end before the change. The bottom button goes to the next
-one, the top button to the menu.</p>
-<p>Set it up on the Playlist tab in the web app:</p>
-<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/web-playlist.png" alt="The Playlist tab"></p>
-<p>or with badgetool:</p>
-<pre>python badgetool.py playlist                             # show it
-python badgetool.py playlist Parrot Cheezy --every 20    # these two, in this order
-python badgetool.py playlist --all --start               # everything, now</pre>
-<p>A clip that&#x27;s removed goes off the list; one that&#x27;s replaced or renamed in the
-web app keeps its place.</p>
-<h3 id="ov-backup">Backup</h3>
-<p>Everything you put on the badge in one file: clips, clocks, playlist, messages,
-overlay, settings and, from v80, Pet Blob (from v85 with its money). <b>Backup</b> on the web app&#x27;s Badge tab, or:</p>
-<pre>python badgetool.py backup my-badge.json
-python badgetool.py restore my-badge.json     # --only clips messages overlay settings pet</pre>
-<p>Both write the same file. Restoring makes the badge as in the backup, so clips
-that aren&#x27;t in it are removed (it asks first). The Bluetooth PIN is in the file
-when it&#x27;s made over USB, so keep it to yourself. The highscore and paired
-devices aren&#x27;t.</p>
-<p>A restored pet goes on from where it was when the backup was made, however long
-ago that is, and takes the place of the one on the badge (badgetool asks first).
-A backup without a pet leaves the badge&#x27;s alone. A pet from a v80 backup has no money
-in it, and starts with $10.</p>
-<h3 id="ov-the-startup-animation">The startup animation</h3>
-<p>From v73, first of all when the badge boots: sixteen beams of light, one per grey level,
-drift about, glide into place as an even gradient, and 4-BIT stands on it after a
-flash. It takes 3.7 s, and a button skips it. <b>Startup animation</b> on the web
-app&#x27;s Badge tab switches it off and on, or <code>badgetool.py splash off</code> / <code>on</code>.
-It&#x27;s on by default, and an update from an earlier version switches it on once.</p>
-<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/startup.gif" alt="The startup animation"></p>
-<h3 id="ov-the-charging-screen">The charging screen</h3>
-<p>Shown at boot after the startup animation, for as long as it&#x27;s set to in the web app or with
-<code>badgetool.py charging-screen</code> (2 s unless changed, 0 = off). It shows the battery,
-its voltage and the firmware&#x27;s version (<code>FW:4b113</code> is v113). The battery pulses
-while charging, and shows full from 4.17 V. A button skips it, but not the press
-that switched the badge on.</p>
-<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/charging.gif" alt="The charging screen, with the battery pulsing"></p>
-<h3 id="ov-the-plug-in-animation">The plug-in animation</h3>
-<p>From v103. Plug in power while the badge is on, and light floods in from the left,
-washes away what was showing, and settles at the battery&#x27;s level with the percentage
-on it. After 3.5 seconds the badge goes on with what it was doing.</p>
-<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/plug-in.gif" alt="Light floods over a message and settles at 68%"></p>
-<ul><li>Any button ends it early, and does nothing else. Games and Pet Blob wait meanwhile.</li><li>It doesn&#x27;t come during Live, on the badge that sends with USB-Send, or when a badge
-that&#x27;s off is plugged in: that one starts as usual.</li><li>The percentage is from before you plugged it in: the charger makes the battery
-read too high. From v111 it&#x27;s an average, and stays the same when the cable is only
-out or in for a moment: the voltage takes a while to settle.</li><li>It&#x27;s an estimate, from the voltage alone: 3.3 V is 0 % and 4.17 V is 100 %.</li><li>The badge can&#x27;t feel the cable itself. It goes by the charging, a computer that talks to
-it, or a charger that joins the two USB data wires, as many do. With a full battery it
-doesn&#x27;t come on a charger or power bank that leaves them apart. A computer that wakes up
-can set it off when the battery is full.</li><li>Switch it off under Settings in the web app, or with <code>badgetool.py plug-in off</code>.</li></ul>
-<h3 id="ov-the-first-messages">The first messages</h3>
-<p>A badge that never had messages (after a clean install, say) starts with two
-of its own, in FancyTxt&#x27;s Wave: &quot;4-bit FW by johsoderi&quot; and
-&quot;https://qr.ax/badge&quot;. They are stored like any others, so an app reads them
-back, changes them or removes them. They are made by <code>tools/default_msgs.py</code>.</p>
-<h3 id="ov-reading-the-messages-back">Reading the messages back</h3>
-<p>The badge stores the 8 messages as pixels, so reading them back gives
-pictures. To get the words back too, badgetool (and the web app) also keep
-the texts they send on the badge, with the font and a checksum of each
-message&#x27;s pixels:</p>
-<pre>python badgetool.py read
-python badgetool.py read --toml mine.toml     # and 'upload mine.toml' later</pre>
-<p>A slot whose pixels still match comes back as its text; one changed since by
-another app (the phone app, say) comes back as pixels. <code>--toml</code> writes both
-kinds as a <code>config.toml</code> for <code>upload</code>: text with its font, or the exact
-pixels (<code>center = false</code>). The texts live in their own 4 KB of flash
-(0x3F000), apart from the messages, so no other app overwrites them.</p>
-<h3 id="ov-qr-codes">QR codes</h3>
-<p>A normal QR code has at least 21 rows and the badge has 11, but there&#x27;s a rectangular kind, rMQR,
-that fits. Type a text or an address under <b>QR code</b> on the web app&#x27;s Messages tab, put it in a slot
-and send. It&#x27;s an ordinary message that stands still, so it works with any firmware; watch it in
-Classic, as the text styles move it.</p>
-<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/qr.png" alt="A rectangular QR code that says http://qr.ax/badge"></p>
-<p>There&#x27;s room for 18 characters, 26 in capitals or 42 digits. An address needs <code>http://</code> or <code>https://</code>
-in front to open as a link, and <code>http://</code> is the shorter, if the site takes that. When it&#x27;s still too
-long, the name after it is written in capitals, which take less room and lead to the same place. <code>http</code>
-itself is only put in capitals when nothing else helps, as some apps then show a text, not a link.</p>
-<p><b>The cameras in iPhones and most Android phones can&#x27;t read rMQR.</b> It takes an app that can: on iPhone
-<a href="https://apps.apple.com/us/app/qrqr-qr-code-reader/id911719423" target="_blank" rel="noopener">QRQR</a> does, and on Android
-try an app that lists rMQR. The code is lit on a dark background, and not every app takes it that
-way round. The other way round there would have to be lit rows around the code, and there&#x27;s no room for
-them. Try the app on the picture in the web app first.</p>
+<p>Pet Blob came in v78; the code is <code>src/pet.c</code>.</p>
+</details>
 <h3 id="ov-clips">Clips</h3>
-<p>The badge has 192 KB for clips (0x40000-0x6FFFF, in 4 KB blocks; the firmware
-is limited to 248 KB by <code>src/badge.ld</code>), and they survive a firmware update.
-How many fit depends on what&#x27;s in them: a few seconds usually take 4 to 12 KB.
-Each shows up in Clips under its name (up to 11 characters). One with the
-same name is replaced; a new name is added. When there&#x27;s room but in pieces,
-the clips are moved together first. A power cut in the middle of that can cost
-the clip being moved, never the others.</p>
-<p>From a video or GIF:</p>
+<p>A clip is a short animation that plays over and over. Yours are under Clips in the
+menu.</p>
+<h4 id="ov-from-a-video-or-gif">From a video or GIF</h4>
+<p>In the web app: <b>New clip</b> on the Clips tab. Drag the frame to what should show;
+below it is how that looks on the badge.</p>
+<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/web-clip-editor.png" alt="Making a clip in the web app"></p>
+<details><summary>With badgetool</summary>
 <pre>python badgetool.py clip video.mp4 --name "Waves" --start 3 --seconds 8 --fps 15
 python badgetool.py clip video.mp4 --name "Face" --zoom 2.5 --center 0.4,0.3
-python badgetool.py clip tall.mp4 --name "Tall" --rotate 90     # badge held on its side
-python badgetool.py clip clips/waves.h        # one made with tools/mkclip.py
-python badgetool.py clip --list               # what's there, sizes, free space
+python badgetool.py clip tall.mp4 --name "Tall" --rotate 90     # badge held on its side</pre>
+<p><code>tools/mkclip.py</code> makes a <a href="#ov-clip-and-clock-files">file</a> from a video instead, to
+upload later:</p>
+<pre>python tools/mkclip.py clip.mp4 --name "Waves" --start 3 --seconds 8 --fps 20
+python badgetool.py clip clips/waves.h</pre>
+<p>It writes to <code>clips/</code>, which is ignored by git: clips may be copyrighted, so
+none are included. <code>tools/muybridge.py</code> makes one from Muybridge&#x27;s
+public-domain <i>The Horse in Motion</i>.</p>
+</details>
+<h4 id="ov-from-sprites">From sprites</h4>
+<p>Little pictures that a script moves about: <a href="#ov-sprites-and-scripts">Sprites and scripts</a>.
+With the time behind them it&#x27;s a <a href="#ov-clocks">clock</a>, and goes to Clocks.</p>
+<details><summary>With badgetool</summary>
+<pre>python badgetool.py sprite sheet.png --name "Runner" --script runner.txt --rotate 90 --negative</pre>
+</details>
+<h4 id="ov-room-on-the-badge">Room on the badge</h4>
+<p>Clips and clocks share 192 KB. A few seconds of video usually take 4 to 12 KB, a clock 4
+to 8. They stay when the firmware is updated.</p>
+<details><summary>Names, what&#x27;s replaced, and badgetool</summary>
+<pre>python badgetool.py clip --list               # what's there, sizes, free space
 python badgetool.py clip --remove "Waves"</pre>
-<p>From sprites (a sheet, single pictures, or the frames of an animated GIF), with a
-<a href="#ov-scripts">script</a> that says what they do:</p>
-<pre>python badgetool.py sprite sheet.png --list
-python badgetool.py sprite sheet.png --name "Runner" --script runner.txt --rotate 90 --negative</pre>
-<ul><li><code>--list</code> shows the sprites it found, numbered from 1.</li><li><code>--split 11x11</code> cuts the sheet up in tiles of that many pixels, for sprites
-side by side; <code>--split whole</code> takes each picture as one sprite. Several
-pictures are numbered on, in the order given.</li><li><code>--rotate 90/270</code> turns the stage on its side (11 wide, 44 tall), for
-sprites taller than 11 px.</li><li><code>--invert</code> flips the sprites&#x27; shades; <code>--negative</code> gives a lit background
-with dark sprites.</li><li><code>--shades even</code> spreads the sheet&#x27;s shades evenly from dark to bright: for
-sheets with a few close shades (a Game Boy sheet whose two greys are both
-light, say), it gets the contrast back. A sheet with more than 15 shades is
-brought down to 15.</li></ul>
-<p>The web app has the same, with a preview that can jump to any time of the day.</p>
-<p>In the web app, drag the frame to what should show; below it is how that looks
-on the badge:</p>
-<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/web-clip-editor.png" alt="Making a clip in the web app"></p>
-<h4 id="ov-the-clock-behind-the-sprites">The clock behind the sprites</h4>
-<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/sprite-clock.gif" alt="A sprite clip with the clock behind it, as the web app previews it"></p>
+<ul><li>A name has up to 11 characters. One with the same name is replaced; a new name is added.</li><li>When there&#x27;s room but in pieces, the clips are moved together first. A power cut in the
+middle of that can cost the clip being moved, never the others.</li><li>They&#x27;re at 0x40000-0x6FFFF, in 4 KB blocks; the firmware is limited to 248 KB by
+<code>src/badge.ld</code>.</li></ul>
+</details>
+<h3 id="ov-clocks">Clocks</h3>
+<p>The time, with a character in front of it. The built-in one is Cheezy, a wedge of cheese
+who jumps on every ten seconds, and when you press the bottom button. The badge is held
+on its side:</p>
+<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/cheezy.gif" alt="Cheezy running, jumping on 12:59:50, and landing with a thud at 13:00:00"></p>
+<h4 id="ov-your-own-clock">Your own clock</h4>
+<p>You need a <a href="#ov-sprite-sheets">sprite sheet</a> and a <a href="#ov-scripts">script</a>. In the web app, <b>New
+clock</b> on the Clocks tab opens the editor, with Cheezy to start from.</p>
+<details><summary>With badgetool</summary>
+<pre>python badgetool.py clock                     # what's on the badge
+python badgetool.py clock --show Cheezy       # its settings and script (--sprites: those too)
+python badgetool.py clock sheet.png --name Robot --script robot.txt
+python badgetool.py clock --name Robot --clock-top 2 --no-negative    # change it
+python badgetool.py clock --name Night --from Robot --no-invert       # a new one like it
+python badgetool.py clock --remove Robot</pre>
+<p>Only what you give changes. The rest comes from the clock itself, or for a new one
+from the one named with <code>--from</code>, or else from Cheezy: on its side (<code>--rotate 270</code>),
+dark on a lit background, with seconds. On/off settings are switched off with
+<code>--no-...</code>.</p>
+<p><code>sprite --clock</code> makes a clock too, but starts from its own defaults instead of
+Cheezy&#x27;s.</p>
+<p>The script and the sprites it uses are kept on the badge. The sheet&#x27;s other
+sprites aren&#x27;t, and show as <code>?</code>: give the sheet again to use one of those.</p>
+</details>
+<h4 id="ov-how-the-time-looks">How the time looks</h4>
+<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/sprite-clock.gif" alt="A clock with your own sprites, as the web app previews it"></p>
 <p><i>This is just an example, you provide your own sprite sheet.</i></p>
-<p>With <code>--clock</code> there is a live clock behind them, and it goes to
-<a href="#ov-clocks">Clocks</a>:</p>
-<ul><li><b>Layout:</b> hours over minutes, and seconds under them with
-<code>--clock-seconds</code>, two digits a line, centred across the stage. On a badge
-held on its side (<code>--rotate 90/270</code>) that&#x27;s a column of digits down the long
-side; the clock is turned with the sprites, so it reads upright too.</li><li><b>Behind the sprites:</b> they pass in front of the digits, which are the
+<p>Hours over minutes, and seconds under them if you want, always behind the sprites. It
+shows dashes until the badge <a href="#ov-keeping-time">knows the time</a>.</p>
+<details><summary>Fonts, sizes and settings</summary>
+<ul><li><b>Layout:</b> hours over minutes, and seconds under them if you want, two digits a
+line, centred across the stage. On a badge held on its side that&#x27;s a column of
+digits down the long side; the time is turned with the sprites, so it reads
+upright too.</li><li><b>Behind the sprites:</b> they pass in front of the digits, which are the
 opposite of the background: lit on a dark one, dark on a lit one
-(<code>--negative</code>).</li><li><b>Until the time is known:</b> dashes (<code>--</code> per line). Any badgetool command
-and connecting the web app set the clock.</li></ul>
+(<code>--negative</code>).</li><li><b>Until the time is known:</b> dashes (<code>--</code> per line).</li></ul>
+<p>The defaults here are <code>sprite</code>&#x27;s; a new clock made with <code>clock</code> starts from Cheezy&#x27;s
+settings, as above:</p>
 <div class="wide"><table><tr><th>setting</th><th></th><th>default</th></tr><tr><td><code>--clock</code></td><td>a clock behind the sprites</td><td>off</td></tr><tr><td><code>--clock-seconds</code></td><td>a third line, the seconds</td><td>off</td></tr><tr><td><code>--clock-font</code></td><td><code>dandy</code>, <code>slim</code>, <code>thin</code>, <code>4x6</code> or <code>mini</code></td><td><code>dandy</code></td></tr><tr><td><code>--clock-top</code></td><td>pixels above the clock</td><td>2</td></tr><tr><td><code>--clock-gap</code></td><td>pixels between the lines</td><td>1</td></tr><tr><td><code>--clock-x</code></td><td>moves it across, + = right (it&#x27;s centred)</td><td>0</td></tr></table></div>
 <p>The fonts&#x27; digits, and the room the clock takes (width x height, two lines /
 three lines, with the default gap):</p>
@@ -787,9 +694,81 @@ three lines, with the default gap):</p>
 <code>--clock-top 0</code>, or of <code>mini</code>. A clock that doesn&#x27;t fit says which setting
 to change and what fits. Narrower digits sit at the left of the widest one&#x27;s
 room, so a 1 doesn&#x27;t look shifted.</p>
+</details>
+<h4 id="ov-removing-cheezy">Removing Cheezy</h4>
+<p>Remove it like any other clock (from v109). <b>Bring it back</b> in the web app does that.</p>
+<details><summary>With badgetool, and what happens</summary>
+<pre>python badgetool.py clock --remove Cheezy
+python badgetool.py clock --restore</pre>
+<p>It&#x27;s gone from the menu and the playlist, also after an update. It&#x27;s part of the firmware
+(<code>tools/mkjumpy.py</code> draws it), so removing it frees no space.</p>
+</details>
+<h3 id="ov-sprites-and-scripts">Sprites and scripts</h3>
+<p>Clips made from sprites, and all clocks, are a sprite sheet and a script.</p>
+<h4 id="ov-sprite-sheets">Sprite sheets</h4>
+<p>A sheet, single pictures, or the frames of an animated GIF. The web app numbers the
+sprites it finds, and the script uses those numbers.</p>
+<details><summary>Settings, and badgetool</summary>
+<p>This shows the sprites it finds, numbered from 1:</p>
+<pre>python badgetool.py sprite sheet.png --list</pre>
+<p>Settings for the sprites, in <code>sprite</code>, <code>clock</code> and the web app:</p>
+<ul><li><code>--split 11x11</code> cuts the sheet up in tiles of that many pixels, for sprites
+side by side; <code>--split whole</code> takes each picture as one sprite. Several
+pictures are numbered on, in the order given.</li><li><code>--rotate 90/270</code> turns the stage on its side (11 wide, 44 tall), for
+sprites taller than 11 px.</li><li><code>--invert</code> flips the sprites&#x27; shades; <code>--negative</code> gives a lit background
+with dark sprites.</li><li><code>--shades even</code> spreads the sheet&#x27;s shades evenly from dark to bright: for
+sheets with a few close shades (a Game Boy sheet whose two greys are both
+light, say), it gets the contrast back. A sheet with more than 15 shades is
+brought down to 15.</li></ul>
+</details>
 <h4 id="ov-scripts">Scripts</h4>
-<p>A script is text: which sprite shows, how it moves, and when. This is the
-built-in clock&#x27;s, <code>tools/cheezy.txt</code>, without the explanation at its top:</p>
+<p>A script is text: which sprite shows, how it moves, and when. It works the same in clips and
+clocks. The numbers are sprites, and
+anything after <code>#</code> is a note to yourself. This is a part of Cheezy&#x27;s:</p>
+<pre>run = 1 2 3
+
+always
+  run 100ms
+
+every 10s
+  -2.50  7                 # skids
+  -2.00  5                 # stands
+  -1.00  6                 # ducks
+   0.00  4
+   0.00  hop 29px 0.9s     # takes off on the ten
+  +0.90  end</pre>
+<p>The web app has an editor, with a preview that jumps to any event or time of the day:</p>
+<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/web-clock-editor.png" alt="The script editor in the web app"></p>
+<details><summary>Every word a script can use</summary>
+<p><b>When.</b> <code>always</code> is what goes on the rest of the time. The others take over
+until their <code>end</code>:</p>
+<div class="wide"><table><tr><td><code>every 10s</code></td><td>on :00, :10, :20 ... Any time from 0.1 s to 24 h: <code>60s</code>, <code>5m</code>, <code>1h</code></td></tr><tr><td><code>every 10s after 5s</code></td><td>on :05, :15, :25 ...</td></tr><tr><td><code>at 13:37</code></td><td>once a day (<code>at 13:37:30</code> too)</td></tr><tr><td><code>on press</code></td><td>when the bottom button is pressed. A clip that has it doesn&#x27;t show the overlay</td></tr><tr><td><code>... chance 30%</code></td><td>after any of them: only that often</td></tr><tr><td><code>... pick</code></td><td>after any of them: one of several, at random. Each starts with a dash and a name, <code>- wave</code>, with its lines under it</td></tr><tr><td><code>... priority 5</code></td><td>after <code>every</code> or <code>at</code>: who wins when two fall together, the highest number (0 without)</td></tr></table></div>
+<p>Without a priority, <code>at</code> wins over <code>every</code>, and a longer interval over a
+shorter one. The button comes last: a press while something else is on does
+nothing.</p>
+<p><b>The lines under it</b> start with a time in seconds, from the time above:
+<code>-1.00</code> is a second before it. Their order doesn&#x27;t matter. Under <code>always</code> the
+time can be left out. Then what happens:</p>
+<div class="wide"><table><tr><td><code>3</code></td><td>shows sprite 3, until another one</td></tr><tr><td><code>5 6 7 6 120ms</code></td><td>shows them in turn, 120 ms each, over and over; with <code>once</code> after it, it stops on the last. <code>10-15</code> is 10 to 15</td></tr><tr><td><code>hop 5px 0.6s</code></td><td>up in an arc and back down, 0.6 s in all</td></tr><tr><td><code>up 5px 0.3s</code></td><td>slower and slower, and stays there</td></tr><tr><td><code>down 5px 0.3s</code></td><td>faster and faster. <code>up</code> and <code>down</code> with <code>steady</code> after them: at an even speed</td></tr><tr><td><code>left 5px 0.3s</code>, <code>right ...</code></td><td>sideways, at an even speed</td></tr><tr><td><code>move 3px 2px 1s</code></td><td>right and up at the same time; <code>-3px</code> is left, or down</td></tr><tr><td><code>flip</code>, <code>flip off</code></td><td>mirrored, and back</td></tr><tr><td><code>hide</code>, <code>show</code></td><td>out of sight, and back</td></tr><tr><td><code>clock hide</code></td><td>the digits of a clock: <code>clock</code> before <code>hide</code>, <code>show</code> or a movement</td></tr><tr><td><code>end</code></td><td>back to <code>always</code>; under <code>always</code>: start it over</td></tr></table></div>
+<p>A movement without a time is there at once. Movements add up until the <code>end</code>,
+which puts everything back. They only move: the sprite is a line of its own.
+Without an <code>end</code> it&#x27;s over when the last sprite or movement is.</p>
+<p><b>Names of your own.</b> <code>run = 5 6 7 6</code>, then <code>run 120ms</code> shows them.
+<code>shake = left 1px 0.05s, right 1px 0.05s</code> is one movement after another, then
+<code>shake</code> does them.</p>
+<p><b>More than one character</b>, up to four: <code>character cheese</code> starts one, and
+what follows is about that one. The last one is in front. Right under it,
+before <code>always</code>, <code>x 3</code> and <code>y 2</code> say where it stands (from the middle, and up
+from the ground), and <code>flip</code> which way it looks. The same event line in two
+characters (<code>every 60s chance 30%</code>) happens to both at once, so they can act
+together.</p>
+<p>A mistake is told with its line. The badge works out every picture from the
+time of day, so it is always in step with its clock; <code>src/script.h</code> describes
+the bytes it plays, <code>src/script.c</code> plays them.</p>
+</details>
+<details><summary>Cheezy&#x27;s whole script</summary>
+<p>It&#x27;s <code>tools/cheezy.txt</code>, without the explanation at its top. <a href="#ov-clocks">Clocks</a> has a picture
+of what it does, from 12:59:45: jumps on the ten, and leaves and comes back for the minute.</p>
 <pre>run   = 1 2 3
 shake = left 1px 0.05s, right 2px 0.1s, left 1px 0.05s
 
@@ -823,75 +802,15 @@ on press
    0.00  hop 12px 0.6s
   +0.60  5
   +1.00  end</pre>
-<p>And this is what it does, from 12:59:45: jumps on the ten, and leaves and comes
-back for the minute. The badge is held on its side here:</p>
-<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/cheezy.gif" alt="Cheezy running, jumping on 12:59:50, and landing with a thud at 13:00:00"></p>
-<p>The numbers are sprites. Anything after <code>#</code> is a note to yourself.</p>
-<p>The web app has an editor for them, with a preview that jumps to any event:</p>
-<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/web-clock-editor.png" alt="The script editor in the web app"></p>
-<p><b>When.</b> <code>always</code> is what goes on the rest of the time. The others take over
-until their <code>end</code>:</p>
-<div class="wide"><table><tr><td><code>every 10s</code></td><td>on :00, :10, :20 ... Any time from 0.1 s to 24 h: <code>60s</code>, <code>5m</code>, <code>1h</code></td></tr><tr><td><code>every 10s after 5s</code></td><td>on :05, :15, :25 ...</td></tr><tr><td><code>at 13:37</code></td><td>once a day (<code>at 13:37:30</code> too)</td></tr><tr><td><code>on press</code></td><td>when the bottom button is pressed. A clip that has it doesn&#x27;t show the overlay</td></tr><tr><td><code>... chance 30%</code></td><td>after any of them: only that often</td></tr><tr><td><code>... pick</code></td><td>after any of them: one of several, at random. Each starts with a dash and a name, <code>- wave</code>, with its lines under it</td></tr><tr><td><code>... priority 5</code></td><td>after <code>every</code> or <code>at</code>: who wins when two fall together, the highest number (0 without)</td></tr></table></div>
-<p>Without a priority, <code>at</code> wins over <code>every</code>, and a longer interval over a
-shorter one. The button comes last: a press while something else is on does
-nothing.</p>
-<p><b>The lines under it</b> start with a time in seconds, from the time above:
-<code>-1.00</code> is a second before it. Their order doesn&#x27;t matter. Under <code>always</code> the
-time can be left out. Then what happens:</p>
-<div class="wide"><table><tr><td><code>3</code></td><td>shows sprite 3, until another one</td></tr><tr><td><code>5 6 7 6 120ms</code></td><td>shows them in turn, 120 ms each, over and over; with <code>once</code> after it, it stops on the last. <code>10-15</code> is 10 to 15</td></tr><tr><td><code>hop 5px 0.6s</code></td><td>up in an arc and back down, 0.6 s in all</td></tr><tr><td><code>up 5px 0.3s</code></td><td>slower and slower, and stays there</td></tr><tr><td><code>down 5px 0.3s</code></td><td>faster and faster. <code>up</code> and <code>down</code> with <code>steady</code> after them: at an even speed</td></tr><tr><td><code>left 5px 0.3s</code>, <code>right ...</code></td><td>sideways, at an even speed</td></tr><tr><td><code>move 3px 2px 1s</code></td><td>right and up at the same time; <code>-3px</code> is left, or down</td></tr><tr><td><code>flip</code>, <code>flip off</code></td><td>mirrored, and back</td></tr><tr><td><code>hide</code>, <code>show</code></td><td>out of sight, and back</td></tr><tr><td><code>clock hide</code></td><td>the digits: <code>clock</code> before <code>hide</code>, <code>show</code> or a movement</td></tr><tr><td><code>end</code></td><td>back to <code>always</code>; under <code>always</code>: start it over</td></tr></table></div>
-<p>A movement without a time is there at once. Movements add up until the <code>end</code>,
-which puts everything back. They only move: the sprite is a line of its own.
-Without an <code>end</code> it&#x27;s over when the last sprite or movement is.</p>
-<p><b>Names of your own.</b> <code>run = 5 6 7 6</code>, then <code>run 120ms</code> shows them.
-<code>shake = left 1px 0.05s, right 1px 0.05s</code> is one movement after another, then
-<code>shake</code> does them.</p>
-<p><b>More than one character</b>, up to four: <code>character cheese</code> starts one, and
-what follows is about that one. The last one is in front. Right under it,
-before <code>always</code>, <code>x 3</code> and <code>y 2</code> say where it stands (from the middle, and up
-from the ground), and <code>flip</code> which way it looks. The same event line in two
-characters (<code>every 60s chance 30%</code>) happens to both at once, so they can act
-together.</p>
-<p>A mistake is told with its line. The badge works out every picture from the
-time of day, so it is always in step with its clock; <code>src/script.h</code> describes
-the bytes it plays, <code>src/script.c</code> plays them.</p>
-<h3 id="ov-clocks">Clocks</h3>
-<p>Sprites with the clock behind them have their own list in the menu. First comes
-the built-in one: Cheezy, a wedge of cheese who runs, skids, ducks and jumps on
-every ten seconds, and hops when you press the bottom button
-(<code>tools/mkjumpy.py</code> draws it). Yours follow, as many as fit in the 192 KB they
-share with Clips; one takes 4 to 8 KB, usually:</p>
-<pre>python badgetool.py clock                     # what's on the badge
-python badgetool.py clock --show Cheezy       # its settings and script (--sprites: those too)
-python badgetool.py clock sheet.png --name Robot --script robot.txt
-python badgetool.py clock --name Robot --clock-top 2 --no-negative    # change it
-python badgetool.py clock --name Night --from Robot --no-invert       # a new one like it
-python badgetool.py clock --remove Robot
-python badgetool.py clock --restore           # brings Cheezy back</pre>
-<p><code>clock</code> takes every setting <code>sprite</code> has. Only what you give changes: the rest
-comes from the clock itself, for a new one from the one named with <code>--from</code>, or
-else from Cheezy. On/off settings are switched off with <code>--no-...</code>. (<code>sprite</code>
-starts from its own defaults instead.)</p>
-<p>Cheezy can be removed like the others (from v109): in the web app, or with
-<code>--remove Cheezy</code>. It&#x27;s gone from the menu and the playlist then, also after an
-update. It&#x27;s part of the firmware, so that frees no space, and <b>Bring it back</b> in
-the web app or <code>--restore</code> does just that.</p>
-<p>The script and the sprites it uses are kept on the badge. The sheet&#x27;s other
-sprites aren&#x27;t, and show as <code>?</code>: give the sheet again to use one of those.</p>
+</details>
 <h3 id="ov-clip-and-clock-files">Clip and clock files</h3>
-<p>A clip or a clock can be saved from the badge as a file, and uploaded again to
-any badge:</p>
+<p>A clip or a clock can be saved as a file, and put on any badge. In the web app:</p>
+<ul><li><b>Export</b> saves the file, and <b>Copy</b> copies its text, to paste into Pastebin, say.</li><li><b>Import from file</b> in Clips and Clocks puts files on the badge, several at once if you
+like. It asks before replacing one with the same name.</li></ul>
+<details><summary>With badgetool, and what&#x27;s in a file</summary>
 <pre>python badgetool.py clip --export "Waves"     # -&gt; waves.h; without a name, all of them
 python badgetool.py clock --export Robot
 python badgetool.py clip waves.h              # a clock goes to Clocks</pre>
-<p>In the web app, <b>Export</b> saves the file and <b>Copy</b> copies its text, to paste
-into Pastebin, say. <b>Import from file</b> in Clips and Clocks puts such
-files on the badge, several at once if you like, and asks before replacing one
-with the same name.</p>
-<p><code>tools/mkclip.py</code> makes one from a video:</p>
-<pre>python tools/mkclip.py clip.mp4 --name "Waves" --start 3 --seconds 8 --fps 20</pre>
-<p>It writes to <code>clips/</code>, which is ignored by git: clips may be copyrighted, so
-none are included. <code>tools/muybridge.py</code> makes one from Muybridge&#x27;s
-public-domain <i>The Horse in Motion</i>.</p>
 <p>The file is C source; the comments on top say what it is:</p>
 <pre>/* type: clock */
 /* orientation: portrait, turned 270 */
@@ -902,6 +821,7 @@ public-domain <i>The Horse in Motion</i>.</p>
 one they don&#x27;t know.</li><li><b>orientation</b>: <code>landscape</code> or <code>portrait</code>. <code>turned</code> is how many degrees
 clockwise it&#x27;s turned from upright onto the badge; portrait without it means 270.</li><li>The last line is only there when there is a clock or a script. With a script,
 the one frame is a dark one, for firmware that can&#x27;t play it.</li><li>A file without a type is a clip, and one without an orientation is landscape.</li></ul>
+</details>
 <h3 id="ov-content-repos">Content repos</h3>
 <p>The web app&#x27;s <b>Content repo</b> tab lists clips and clocks from the web, each
 playing the right way up, ready to upload. A repo is a text file with links to
@@ -912,57 +832,198 @@ https://pastebin.com/raw/3mgJrCxC</pre>
 <p>Files that are neither a clip nor a clock, or are damaged, are left out, with the reason. Raw
 links from Pastebin, GitHub and Gist work; many other sites don&#x27;t let web pages
 read their files.</p>
+<h3 id="ov-overlay">Overlay</h3>
+<p>A text or a live clock on top of the demos and clips. The bottom button hides and shows it.</p>
+<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/overlay.gif" alt="A live clock with an outline, over the Lava Lamp"></p>
+<p>Make it on the web app&#x27;s <b>Overlay</b> tab: drag each text into place.</p>
+<details><summary>With badgetool, and how it works</summary>
+<p>It isn&#x27;t in Classic and FancyTxt, where the bottom button goes to the next message, and from
+v113 not in the clocks.</p>
+<pre>python badgetool.py overlay "{time}"
+python badgetool.py overlay "{time}" --x 17 --y 7 --outline
+python badgetool.py overlay "Hello" "{time}" --x 0 17 --y 0 7 --outline 2 --every 5
+python badgetool.py overlay "Hej!" --font dandy --x -2 --preview
+python badgetool.py overlay --show
+python badgetool.py overlay --off</pre>
+<p><code>{time}</code> is a live HH:MM:SS clock. With several texts they take turns,
+<code>--every</code> seconds each. <code>--x</code> and <code>--y</code> put a text&#x27;s top-left corner
+anywhere, partly off the screen too: give them once for all texts, or once
+per text. <code>--outline</code> draws a dark ring round the pixels, for every text, or
+only the ones numbered (<code>--outline 2</code>). <code>--preview</code> shows them on the 44x11
+screen without sending.</p>
+<p>A badge that never had an overlay comes with <code>qr.ax/badge</code>, hidden until
+the bottom button shows it. <code>--off</code> removes that one too.</p>
+<p>Sending an overlay shows it. The bottom button hides and shows it, and the
+badge remembers which across power-off. It&#x27;s stored in EEPROM, up to 224
+bytes, as pixels; badgetool and the web app also keep the texts it was made
+from (in their own 4 KB of flash at 0x3E000), so <code>--show</code> and the web app
+read it back as text.</p>
+</details>
+<h3 id="ov-playlist">Playlist</h3>
+<p>Clips, then clocks, 30 seconds each, round and round; or a list of your own, 3 seconds to an
+hour each. The bottom button goes to the next one, the top button to the menu.</p>
+<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/web-playlist.png" alt="The Playlist tab"></p>
+<details><summary>With badgetool, and how it works</summary>
+<pre>python badgetool.py playlist                             # show it
+python badgetool.py playlist Parrot Cheezy --every 20    # these two, in this order
+python badgetool.py playlist --all --start               # everything, now</pre>
+<p>A clip that&#x27;s removed goes off the list; one that&#x27;s replaced or renamed in the
+web app keeps its place.</p>
+<p><b>Playlist</b> in the badge&#x27;s menu starts it. A clip always plays to its end before the change. The badge remembers over power-off that the
+playlist was on, like everything else.</p>
+</details>
+<h3 id="ov-keeping-time">Keeping time</h3>
+<p>The web app sets the badge&#x27;s clock when it connects, and badgetool with every command. While
+the badge is on, it&#x27;s as exact as a crystal. While it&#x27;s off, it&#x27;s less so, and it learns to
+correct for that.</p>
+<p>If the time shows as dashes, the badge doesn&#x27;t trust it: connect it, and it&#x27;s set.</p>
+<details><summary>How it works</summary>
+<p>The badge&#x27;s RTC runs on the internal 32 kHz RC oscillator, which measured up
+to 15 % off. This branch keeps the time differently:</p>
+<ul><li><b>While on</b>, the time comes from the 32 MHz crystal (SysTick), and the RTC
+is put back on time from it every 10 minutes when it&#x27;s off by more than a
+quarter second (TMOS runs on the RTC, so it isn&#x27;t rewritten more often).</li><li><b>While off</b>, only the RTC runs, less exact than the crystal: it&#x27;s calibrated at
+every start. When the clock is set after 10 minutes off or more, the badge learns
+how far out it was, and corrects for that from then on. Until it has, the time is
+shown after up to about 50 minutes off (from v76).</li><li><b>Setting the time</b>: badgetool sets it, to the millisecond, at the start of
+every command, so plugging in and running anything puts the clock right. The
+web app does the same on connecting, and after flashing. (Before v73, a time
+sent in the first seconds after switching on was lost.)</li><li>Until the time can be trusted (never set, or off for longer than that before
+the off-speed was learned) the time shows as dashes: <code>--:--:--</code> in the
+overlay, <code>--</code> per line in a clock. <code>badgetool.py status</code> tells how it went at the last start. The details, and what was measured:
+<a href="https://github.com/johsoderi/badgemagic-firmware/blob/4bit-fw/src/CLOCK.md" target="_blank" rel="noopener">src/CLOCK.md</a>.</li><li><code>RTC_InitTime()</code> could hang the badge when called from the USB interrupt;
+the time is now loaded with interrupts off and bounded retries
+(<code>src/rtc.c</code>).</li></ul>
+</details>
+<h3 id="ov-backup">Backup</h3>
+<p>Everything you put on the badge in one file: clips, clocks, playlist, messages, overlay,
+settings and Pet Blob. <b>Backup</b> is on the web app&#x27;s Badge tab.</p>
+<p>Restoring makes the badge as in the backup, so clips that aren&#x27;t in it are removed. It asks
+first. Keep the file to yourself: the Bluetooth PIN is in it when it&#x27;s made over USB.</p>
+<details><summary>With badgetool, and about the pet</summary>
+<pre>python badgetool.py backup my-badge.json
+python badgetool.py restore my-badge.json     # --only clips messages overlay settings pet</pre>
+<p>Both write the same file. The highscore and paired devices aren&#x27;t in it. Pet Blob is from v80,
+and with its money from v85.</p>
+<p>A restored pet goes on from where it was when the backup was made, however long
+ago that is, and takes the place of the one on the badge (badgetool asks first).
+A backup without a pet leaves the badge&#x27;s alone. A pet from a v80 backup has no money
+in it, and starts with $10.</p>
+</details>
+<h3 id="ov-the-startup-animation">The startup animation</h3>
+<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/startup.gif" alt="The startup animation"></p>
+<p>Beams of light drift about and become 4-BIT. A button skips it, and <b>Startup animation</b>
+on the web app&#x27;s Badge tab switches it off.</p>
+<details><summary>More</summary>
+<p>From v73: first of all when the badge boots, sixteen beams of light, one per grey level,
+drift about, glide into place as an even gradient, and 4-BIT stands on it after a
+flash. It takes 3.7 s, and a button skips it. <b>Startup animation</b> on the web
+app&#x27;s Badge tab switches it off and on, or <code>badgetool.py splash off</code> / <code>on</code>.
+It&#x27;s on by default, and an update from an earlier version switches it on once.</p>
+</details>
+<h3 id="ov-the-charging-screen">The charging screen</h3>
+<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/charging.gif" alt="The charging screen, with the battery pulsing"></p>
+<p>The battery, its voltage and the firmware&#x27;s version (<code>FW:4b113</code> is v113), for 2 seconds when
+the badge starts. The battery pulses while it charges. A button skips it.</p>
+<details><summary>More</summary>
+<ul><li>It comes after the startup animation. How long it&#x27;s shown is set in the web app or with
+<code>badgetool.py charging-screen</code> (0 = off).</li><li>The battery shows full from 4.17 V.</li><li>The press that switched the badge on doesn&#x27;t skip it.</li></ul>
+</details>
+<h3 id="ov-the-plug-in-animation">The plug-in animation</h3>
+<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/plug-in.gif" alt="Light floods over a message and settles at 68%"></p>
+<p>Plug in power while the badge is on, and light floods in and settles at the battery&#x27;s level.
+After 3.5 seconds the badge goes on with what it was doing. Switch it off under Settings in the
+web app.</p>
+<details><summary>When it comes, and how sure the percentage is</summary>
+<p>From v103.</p>
+<ul><li>Any button ends it early, and does nothing else. Games and Pet Blob wait meanwhile.</li><li>It doesn&#x27;t come during Live, on the badge that sends with USB-Send, or when a badge
+that&#x27;s off is plugged in: that one starts as usual.</li><li>The percentage is from before you plugged it in: the charger makes the battery
+read too high. From v111 it&#x27;s an average, and stays the same when the cable is only
+out or in for a moment: the voltage takes a while to settle.</li><li>It&#x27;s an estimate, from the voltage alone: 3.3 V is 0 % and 4.17 V is 100 %.</li><li>The badge can&#x27;t feel the cable itself. It goes by the charging, a computer that talks to
+it, or a charger that joins the two USB data wires, as many do. With a full battery it
+doesn&#x27;t come on a charger or power bank that leaves them apart. A computer that wakes up
+can set it off when the battery is full.</li><li>With badgetool it&#x27;s switched off with <code>badgetool.py plug-in off</code>.</li></ul>
+</details>
+<h3 id="ov-the-first-messages">The first messages</h3>
+<p>A badge that never had messages starts with two of its own: &quot;4-bit FW by johsoderi&quot; and
+&quot;https://qr.ax/badge&quot;. Change or remove them like any others.</p>
+<details><summary>More</summary>
+<p>It&#x27;s so after a clean install, say, and they&#x27;re in FancyTxt&#x27;s Wave. They are stored like any
+others, so an app reads them back too. <code>tools/default_msgs.py</code> makes them.</p>
+</details>
+<h3 id="ov-reading-the-messages-back">Reading the messages back</h3>
+<p>The web app shows the messages that are on the badge when it connects. Those sent from the web
+app or badgetool come back as text, those from other apps as pictures.</p>
+<details><summary>With badgetool, and how it works</summary>
+<p>The badge stores the 8 messages as pixels, so reading them back gives
+pictures. To get the words back too, badgetool (and the web app) also keep
+the texts they send on the badge, with the font and a checksum of each
+message&#x27;s pixels:</p>
+<pre>python badgetool.py read
+python badgetool.py read --toml mine.toml     # and 'upload mine.toml' later</pre>
+<p>A slot whose pixels still match comes back as its text; one changed since by
+another app (the phone app, say) comes back as pixels. <code>--toml</code> writes both
+kinds as a <code>config.toml</code> for <code>upload</code>: text with its font, or the exact
+pixels (<code>center = false</code>). The texts live in their own 4 KB of flash
+(0x3F000), apart from the messages, so no other app overwrites them.</p>
+</details>
+<h3 id="ov-qr-codes">QR codes</h3>
+<p>A normal QR code is too tall for the badge, but there&#x27;s a rectangular kind, rMQR, that fits.
+Type a text or an address under <b>QR code</b> on the web app&#x27;s Messages tab, put it in a slot and
+send. Watch it in Classic, as the text styles move it.</p>
+<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/qr.png" alt="A rectangular QR code that says http://qr.ax/badge"></p>
+<p><b>The cameras in iPhones and most Android phones can&#x27;t read rMQR.</b> It takes an app that can: on iPhone
+<a href="https://apps.apple.com/us/app/qrqr-qr-code-reader/id911719423" target="_blank" rel="noopener">QRQR</a> does, and on Android
+try an app that lists rMQR. Try it on the picture in the web app first.</p>
+<details><summary>How much fits, and why some apps can&#x27;t read it</summary>
+<ul><li>There&#x27;s room for 18 characters, 26 in capitals or 42 digits.</li><li>An address needs <code>http://</code> or <code>https://</code> in front to open as a link, and <code>http://</code> is the
+shorter, if the site takes that. When it&#x27;s still too long, the name after it is written in
+capitals, which take less room and lead to the same place. <code>http</code> itself is only put in
+capitals when nothing else helps, as some apps then show a text, not a link.</li><li>The code is lit on a dark background, and not every app takes it that way round. The other
+way round there would have to be lit rows around the code, and there&#x27;s no room for them:
+a normal QR code has at least 21 rows and the badge has 11.</li><li>It&#x27;s an ordinary message that stands still, so it works with any firmware.</li></ul>
+</details>
 <h3 id="ov-fonts">Fonts</h3>
-<p>badgetool&#x27;s <code>text</code>, <code>overlay</code> and <code>sprite --clock</code> take <code>--font</code>:</p>
+<p>The web app has them in a list; badgetool&#x27;s <code>text</code> and <code>overlay</code> take <code>--font</code>, and clocks
+<code>--clock-font</code>.</p>
 <div class="wide"><table><tr><th>font</th><th></th></tr><tr><td>thin</td><td>badgemagic.exe&#x27;s font (default)</td></tr><tr><td>app</td><td>the Badge Magic app&#x27;s 8x11 font</td></tr><tr><td>blocky</td><td>johsoderi&#x27;s block font: dark letters on lit blocks</td></tr><tr><td>slim</td><td>condensed, 4 px wide</td></tr><tr><td>4x6</td><td>X11 misc-fixed 4x6 (public domain, Janne V. Kujala)</td></tr><tr><td>dandy</td><td>Dandy from Aleksi Eeben&#x27;s Vortex Font Book (shared for use in other projects); 4 and 7 redrawn 3 px wide</td></tr><tr><td>mini</td><td>3x5 minifont, also the menu font</td></tr><tr><td>fit</td><td>thin if the message fits on the screen, else 4x6</td></tr></table></div>
 <p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/fonts.png" alt="Each font, in the same order"></p>
-<h3 id="ov-build">Build</h3>
-<p>Same toolchain as upstream CI (MounRiver <code>riscv-none-embed-</code> GCC). For the
-2-button boards:</p>
-<pre>BUILD_DIR=build KEY_COUNT=2 LED_T_PB6=1 make    # USB-C, B1144C_240525
-BUILD_DIR=build KEY_COUNT=2 make                # micro-USB, B1144_221028</pre>
-<p>On a Mac, the GCC 8 build for macOS from the same
-<a href="https://github.com/ch32-riscv-ug/MounRiver_Studio_Community_miror/releases" target="_blank" rel="noopener">mirror</a>
-(tag <code>1.92-toolchain</code>; it needs Rosetta) gives the same bytes as the Linux one.</p>
-<p><code>LED_T_PB6=1</code> is the toolkit&#x27;s option for boards with LED line T on PB6.
-Without it, those boards show two dark columns and a flickering row; with it,
-boards with line T on PB23 (like the micro-USB one) show the same fault.</p>
-<p>The badge reports its version as <code>4bit-fw v113</code>, say: the web app shows it on
-connecting, <code>badgetool.py status</code> too. Count <code>FW_BUILD</code> in the <code>Makefile</code> up
-for each build that goes onto a badge.</p>
 <h3 id="ov-flash">Flash</h3>
-<p><b>Updating a badge that already has this firmware:</b> open the
-<a href="https://johsoderi.github.io/badgemagic-firmware/" target="_blank" rel="noopener">web app</a> in Chrome, Edge or
-Brave on a computer, or Chrome on Android, connect over USB, and on the <b>Badge</b> tab click
-<b>Update</b>. Pick the badge in the list that opens and keep it plugged in for
-the 10 seconds it takes (longer from a phone). Clips, clocks, messages and settings stay, and the page
-sets the badge&#x27;s clock when it&#x27;s back. It checks
-every byte, and can be tried again if it is interrupted. Should the
-badge not restart into its bootloader by itself, hold the button nearest USB for
-2-3 s, until a single pixel is lit. <b>From a file…</b> flashes a
-build of your own.</p>
+<h4 id="ov-updating">Updating</h4>
+<p>For a badge that already has this firmware:</p>
+<ol><li>Open the <a href="https://johsoderi.github.io/badgemagic-firmware/" target="_blank" rel="noopener">web app</a> in Chrome, Edge or
+Brave on a computer, or Chrome on Android, and connect over USB.</li><li>On the <b>Badge</b> tab, click <b>Update</b> and pick the badge in the list that opens.</li><li>Keep it plugged in for the 10 seconds it takes, longer from a phone.</li></ol>
+<p>Clips, clocks, messages and settings stay. If it&#x27;s interrupted, just try again.</p>
+<h4 id="ov-the-first-time">The first time</h4>
+<p>For a badge with its original firmware: on the <b>Badge</b> tab, open <b>A badge with its original
+firmware?</b> and follow the steps, with pictures of both boards. <b>The original firmware can&#x27;t be
+saved or restored.</b></p>
+<p>It has been done on a factory micro-USB badge. On a USB-C one it has only been tested against the
+chip&#x27;s own bootloader code, in an emulator.</p>
+<h4 id="ov-if-something-goes-wrong">If something goes wrong</h4>
+<ul><li><b>The badge doesn&#x27;t restart into its bootloader:</b> hold the button nearest USB for 2-3 s,
+until a single pixel is lit.</li><li><b>Windows</b> needs the WinUSB driver for the bootloader (4348:55e0), which
+<a href="https://zadig.akeo.ie/" target="_blank" rel="noopener">Zadig</a> installs.</li><li><b>Linux</b> needs udev rules, for the bootloader and for the badge itself: see
+<a href="https://github.com/johsoderi/badgemagic-firmware/blob/4bit-fw/LINUX.md" target="_blank" rel="noopener">The badge on Linux</a>.</li><li><b>A micro-USB badge that keeps restarting</b> after its first install isn&#x27;t broken: follow the
+same steps once more.</li></ul>
+<details><summary>Why a micro-USB badge keeps restarting</summary>
+<p>It drops off USB again and again, and the LEDs only flash now and then. Until 27 December 2026 the page switched on the chip&#x27;s reset pin, which that board also uses for LEDs, and
+<code>wchisp config reset</code> (0.3) still does. Follow the same steps once more with the
+current page: it corrects the setting and flashes again.</p>
+</details>
+<details><summary>Clean install, and a build of your own</summary>
+<p><b>From a file…</b> flashes a build of your own. Every byte is checked, and the page sets the badge&#x27;s
+clock when it&#x27;s back.</p>
 <p><b>Clean install</b>, a tick box under the button, erases everything else on the
 badge too: clips, clocks, messages, overlay, settings, highscore and Bluetooth
 pairings. The settings go first and are read back, while the old firmware still
 works. With wchisp the same is <code>wchisp erase</code> and <code>wchisp eeprom erase</code>, then
 <code>wchisp flash</code>.</p>
-<p>Windows needs the WinUSB driver for the bootloader (4348:55e0), which
-<a href="https://zadig.akeo.ie/" target="_blank" rel="noopener">Zadig</a> installs. Linux needs udev rules, for the bootloader
-and for the badge itself: see <b><a href="https://github.com/johsoderi/badgemagic-firmware/blob/4bit-fw/LINUX.md" target="_blank" rel="noopener">The badge on Linux</a></b>.</p>
-<p>With wchisp instead: <code>badgetool.py bootloader</code> or the button, then
+</details>
+<details><summary>With wchisp</summary>
+<p>To update: <code>badgetool.py bootloader</code> or the button, then
 <code>wchisp flash build/badgemagic-ch582.bin</code>.</p>
-<p><b>The first time</b> (over factory firmware), from the web app: on the <b>Badge</b>
-tab, open <b>A badge with its original firmware?</b> and follow the steps, with
-pictures of both boards. It has been done on a factory micro-USB badge. On a
-USB-C one it has only been tested against the chip&#x27;s own bootloader code, in an
-emulator. The original firmware can&#x27;t be saved or restored.
-When flashing is done, the page shows a short guide to the buttons and the menu.</p>
-<p><b>A micro-USB badge that keeps restarting</b> after its first install (it drops off
-USB again and again, and the LEDs only flash now and then) isn&#x27;t broken. Until 27
-December 2026 the page switched on the chip&#x27;s reset pin, which that board also uses for LEDs, and
-<code>wchisp config reset</code> (0.3) still does. Follow the same steps once more with the
-current page: it corrects the setting and flashes again.</p>
-<p>With wchisp, <b>USB-C badges only</b> (on a micro-USB one, <code>config reset</code> in wchisp 0.3
+<p><b>The first time, USB-C badges only</b> (on a micro-USB one, <code>config reset</code> in wchisp 0.3
 causes the restarts above): power the badge up from nothing with
 the button nearest USB held, by unplugging the battery or briefly shorting C3,
 then within ~10 s:</p>
@@ -973,22 +1034,30 @@ It can&#x27;t be restored. From then on, hold the button nearest USB for 2-3 s t
 get back into ISP mode (a single lit pixel). If the badge stays dark after
 flashing, it is still in the bootloader: short C3 briefly without holding a
 button.</p>
+</details>
 <h3 id="ov-badgetool">badgetool</h3>
+<p>Everything here from a command line. <code>--help</code> lists every command, and <code>COMMAND --help</code> its
+options.</p>
+<pre>pip install hidapi pillow          # and ffmpeg on PATH for clip
+python tools/badgetool.py text "Hello" --font dandy --speed 6
+python tools/badgetool.py time</pre>
+<details><summary>Where it comes from</summary>
 <p><code>tools/badgetool.py</code> comes from
 <a href="https://github.com/Timon-sys/badgemagic-toolkit" target="_blank" rel="noopener">Timon-sys/badgemagic-toolkit</a>
 (Apache-2.0), extended for this branch: the text fonts, <code>overlay</code>, <code>clip</code>,
 <code>sprite</code>, <code>clock</code>, <code>playlist</code>, <code>read</code>, <code>backup</code>, <code>restore</code>, <code>grayscale</code>, <code>plug-in</code>,
 <code>bootloader</code>, setting the time to the millisecond, and the clock sync on every
-command (<code>--no-clock-sync</code> skips it). <code>--help</code> lists every command, and
-<code>COMMAND --help</code> its options.</p>
-<pre>pip install hidapi pillow          # and ffmpeg on PATH for clip
-python tools/badgetool.py text "Hello" --font dandy --speed 6
-python tools/badgetool.py time</pre>
+command (<code>--no-clock-sync</code> skips it).</p>
+</details>
 <h3 id="ov-web-app">Web app</h3>
-<p><b><a href="https://johsoderi.github.io/badgemagic-firmware/" target="_blank" rel="noopener">https://johsoderi.github.io/badgemagic-firmware/</a></b> — no install: open it in
-Chrome, Edge or Brave and connect over USB (desktop and <a href="#ov-usb-from-android">Android</a>) or
-Bluetooth (desktop and Android; some browsers need a setting for it, see below). It is the
-toolkit&#x27;s web panel (<code>web/panel.src.html</code>), extended for this branch:</p>
+<p><b><a href="https://johsoderi.github.io/badgemagic-firmware/" target="_blank" rel="noopener">https://johsoderi.github.io/badgemagic-firmware/</a></b></p>
+<p>Open it in Chrome, Edge or Brave and connect over USB (a computer, or <a href="#ov-usb-from-android">Android</a>) or
+<a href="#ov-bluetooth-in-the-browser">Bluetooth</a>.</p>
+<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/web-clips.png" alt="The Clips tab, playing one of three clips"></p>
+<p><b>Live</b> shows a video or GIF, the camera, a screen or window, or bars that follow the microphone,
+as it happens. It needs USB. Any button on the badge ends it, and <b>Record a clip</b> keeps what&#x27;s shown.</p>
+<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/web-live.png" alt="The Live tab"></p>
+<details><summary>Everything it does</summary>
 <ul><li>every badgetool font, chosen per message</li><li>on connect: the clock set to the millisecond, and the messages and the
 overlay read back (as text where badgetool or the web app sent them)</li><li>an overlay editor: drag each text into place, its own font and outline</li><li>clips from a video or an animated GIF, made in the browser like
 <code>badgetool.py clip</code>: drag a frame over the picture and zoom to choose what
@@ -1007,18 +1076,34 @@ and everything can be changed while it&#x27;s on. It goes on when another tab or
 Any button on the badge ends it, and so does closing the page (after 3 s);
 the badge goes back to what it was showing. <b>Record a clip</b> keeps what&#x27;s shown,
 to trim and upload to Clips</li><li>Playlist: which clips and clocks take turns, in what order and how long</li><li>Backup on the Badge tab: everything on the badge in one file, and back</li><li>sending keeps the texts on the badge, in the same format badgetool uses</li><li><b>Update</b> on the Badge tab: <a href="#ov-flash">flashes the newest firmware</a>, or a file</li></ul>
-<p>Clips:</p>
-<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/web-clips.png" alt="The Clips tab, playing one of three clips"></p>
-<p>Live, playing a GIF on the badge:</p>
-<p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/web-live.png" alt="The Live tab"></p>
-<p><code>python web/firmware.py usbc.bin microusb.bin</code> puts a new build in
-<code>docs/firmware</code>, where that button gets it.</p>
-<p><code>python web/build.py</code> builds <code>web/index.html</code> (and <code>docs/index.html</code>, which
-GitHub Pages serves) with the fonts taken from <code>tools/badgetool.py</code>, so both
-render the same pixels. The <b>Guide</b> tab is this file, put in by the same
-build (<code>web/overview.py</code>): edit it here, then build. Its pictures come from
-GitHub when the tab is opened.</p>
+</details>
+<h4 id="ov-greys">Greys</h4>
+<p>Under Settings, from even to bright: <b>Better</b> makes a grey look the same however many LEDs are
+lit. <b>Brighter</b> gives thin shapes up to 1.7 times the light, so greys are less even. With
+badgetool it&#x27;s <code>badgetool.py grayscale better|brighter</code>.</p>
+<h4 id="ov-usb-from-android">USB from Android</h4>
+<p>Connect the badge with a USB-C or OTG cable, tap <b>USB</b>, pick the badge and answer yes when the
+phone asks. Updating works too, only slower: leave it plugged in until it&#x27;s done.</p>
+<p><b>Chrome before version 140 needs a setting</b>, and Android 9 stops at Chrome 138: open
+<code>chrome://flags/#automatic-usb-detach</code> in a new tab, choose Enabled and restart Chrome.</p>
+<p>If it doesn&#x27;t connect, the web app shows what the browser said, in red. Close other tabs and apps that use the
+badge, unplug it and try again.</p>
+<details><summary>What&#x27;s been tried, and how it works</summary>
+<p>It needs no newer firmware, and is meant for everything USB does on a computer. After unplugging,
+the phone may ask again. Bluetooth still works, for all but Live and flashing.</p>
+<p>Tried on one phone so far, an Android 9 with Chrome 138: connecting, Live, and updating a badge that already
+had this firmware. Installing it over the original firmware hasn&#x27;t been tried from a phone.</p>
+<p>Chrome on Android has no WebHID, and USB Serial&#x27;s list was empty when tried. It has WebUSB, which may not
+touch the HID interface but may use the one the serial port is in, so the web app talks straight to that
+one&#x27;s endpoints.</p>
+</details>
+<h4 id="ov-bluetooth-in-the-browser">Bluetooth in the browser</h4>
+<div class="wide"><table><tr><th>Browser</th><th>Bluetooth from a web page</th></tr><tr><td>Chrome, Edge (Windows, Mac), Chrome (Android)</td><td>on from the start</td></tr><tr><td>Brave</td><td>off: open <code>brave://flags/#brave-web-bluetooth-api</code>, choose Enabled, Relaunch</td></tr><tr><td>Chrome, Chromium, Edge on Linux</td><td>experimental and off: open <code>chrome://flags/#enable-web-bluetooth</code> (<code>edge://…</code> in Edge), choose Enabled, Relaunch</td></tr><tr><td>Opera, Vivaldi on a computer</td><td>reported not to work, with no known setting: use Chrome or Edge</td></tr><tr><td>Firefox, Safari</td><td>not supported</td></tr><tr><td>iPhone, iPad</td><td>not in ordinary browsers; the app Bluefy has it, but the web app isn&#x27;t tested in it</td></tr></table></div>
+<p>The Bluetooth button says what to do when the browser refuses. Only Brave on a
+Mac is tested with this firmware. Flashing, Live and the PIN need USB.</p>
 <h4 id="ov-usb-hid-and-usb-serial">USB HID and USB Serial</h4>
+<p>Use <b>USB HID</b>. USB Serial is a fallback if that doesn&#x27;t work, and is hidden on a Mac.</p>
+<details><summary>Why there are two</summary>
 <p>Two ways to the badge over the same cable. <b>USB HID</b> is the one to use: it
 works with every firmware, and reconnects by itself when the page is loaded
 again. <b>USB Serial</b> uses the badge&#x27;s serial (COM) port instead, as a fallback
@@ -1030,30 +1115,48 @@ for data. The badge has all of it in the first one
 <code>/dev/cu.*</code> port for it (checked with v110). A second interface would probably
 cure it, but changes how the badge shows up on every system, so it would have
 to be tested on Windows and Linux too.</p>
-<h4 id="ov-usb-from-android">USB from Android</h4>
-<p>In Chrome on Android there is one USB button, <b>USB</b>. Connect the badge with a USB-C or OTG cable, tap
-<b>USB</b>, pick the badge and answer yes when the phone asks. After unplugging it may ask again. It&#x27;s meant for
-everything USB does on a computer, and needs no newer firmware. Updating the badge works too, only
-slower: leave it plugged in until it&#x27;s done.</p>
-<p><b>Chrome before version 140 needs a setting</b>, and Android 9 stops at Chrome 138: open
-<code>chrome://flags/#automatic-usb-detach</code> in a new tab, choose Enabled and restart Chrome.</p>
-<p>If it doesn&#x27;t connect, the web app shows what the browser said, in red. Close other tabs and apps that use the
-badge, unplug it and try again. Bluetooth still works, for all but Live and flashing.</p>
-<p>Tried on one phone so far, an Android 9 with Chrome 138: connecting, Live, and updating a badge that already
-had this firmware. Installing it over the original firmware hasn&#x27;t been tried from a phone.</p>
-<p>Chrome on Android has no WebHID, and USB Serial&#x27;s list was empty when tried. It has WebUSB, which may not
-touch the HID interface but may use the one the serial port is in, so the web app talks straight to that
-one&#x27;s endpoints.</p>
-<h4 id="ov-bluetooth-in-the-browser">Bluetooth in the browser</h4>
-<div class="wide"><table><tr><th>Browser</th><th>Bluetooth from a web page</th></tr><tr><td>Chrome, Edge (Windows, Mac), Chrome (Android)</td><td>on from the start</td></tr><tr><td>Brave</td><td>off: open <code>brave://flags/#brave-web-bluetooth-api</code>, choose Enabled, Relaunch</td></tr><tr><td>Chrome, Chromium, Edge on Linux</td><td>experimental and off: open <code>chrome://flags/#enable-web-bluetooth</code> (<code>edge://…</code> in Edge), choose Enabled, Relaunch</td></tr><tr><td>Opera, Vivaldi on a computer</td><td>reported not to work, with no known setting: use Chrome or Edge</td></tr><tr><td>Firefox, Safari</td><td>not supported</td></tr><tr><td>iPhone, iPad</td><td>not in ordinary browsers; the app Bluefy has it, but the web app isn&#x27;t tested in it</td></tr></table></div>
-<p>The Bluetooth button says what to do when the browser refuses. Only Brave on a
-Mac is tested with this firmware. Flashing, Live and the PIN need USB.</p>
+</details>
+<details><summary>For developers: building the page</summary>
+<p>It is the toolkit&#x27;s web panel (<code>web/panel.src.html</code>), extended for this branch.</p>
+<p><code>python web/firmware.py usbc.bin microusb.bin</code> puts a new build in
+<code>docs/firmware</code>, where that button gets it.</p>
+<p><code>python web/build.py</code> builds <code>web/index.html</code> (and <code>docs/index.html</code>, which
+GitHub Pages serves) with the fonts taken from <code>tools/badgetool.py</code>, so both
+render the same pixels. The <b>Guide</b> tab is this file, put in by the same
+build (<code>web/overview.py</code>): edit it here, then build. Its pictures come from
+GitHub when the tab is opened.</p>
+</details>
+<h3 id="ov-video-player">Video player</h3>
+<p><code>tools/badgevid.py</code> plays a video or shows a picture over USB:</p>
+<pre>pip install hidapi pillow          # and ffmpeg on PATH
+python tools/badgevid.py video.mp4 --grey
+python tools/badgevid.py --test-gradient
+python tools/badgevid.py picture.png --grey --fit pad</pre>
+<p><code>--dry-run</code> previews in the terminal without a badge.</p>
+<h3 id="ov-build">Build</h3>
+<p>For developers. Same toolchain as upstream CI (MounRiver <code>riscv-none-embed-</code> GCC). For the
+2-button boards:</p>
+<pre>BUILD_DIR=build KEY_COUNT=2 LED_T_PB6=1 make    # USB-C, B1144C_240525
+BUILD_DIR=build KEY_COUNT=2 make                # micro-USB, B1144_221028</pre>
+<details><summary>On a Mac, LED_T_PB6, and version numbers</summary>
+<p>On a Mac, the GCC 8 build for macOS from the same
+<a href="https://github.com/ch32-riscv-ug/MounRiver_Studio_Community_miror/releases" target="_blank" rel="noopener">mirror</a>
+(tag <code>1.92-toolchain</code>; it needs Rosetta) gives the same bytes as the Linux one.</p>
+<p><code>LED_T_PB6=1</code> is the toolkit&#x27;s option for boards with LED line T on PB6.
+Without it, those boards show two dark columns and a flickering row; with it,
+boards with line T on PB23 (like the micro-USB one) show the same fault.</p>
+<p>The badge reports its version as <code>4bit-fw v113</code>, say: the web app shows it on
+connecting, <code>badgetool.py status</code> too. Count <code>FW_BUILD</code> in the <code>Makefile</code> up
+for each build that goes onto a badge.</p>
+</details>
 <h3 id="ov-streaming-protocol-usb-hid-toolkit-ng-frames">Streaming protocol (USB HID, toolkit &quot;ng&quot; frames)</h3>
-<pre>b"NG" + uint16le(len) + payload, in 64-byte HID OUT reports (report ID 0)</pre>
+<p>For developers: how to draw on the badge from a program of your own.</p>
+<p>b&quot;NG&quot; + uint16le(len) + payload, in 64-byte HID OUT reports (report ID 0)</p>
 <div class="wide"><table><tr><th>payload</th><th>meaning</th></tr><tr><td><code>02 00</code> / <code>02 01</code></td><td>enter / leave streaming mode. <code>02 00 n</code>: leave by itself after n half seconds without a frame, once there was one. Leaving goes back to what was showing, and any button leaves</td></tr><tr><td><code>03</code> + 44 x uint16le</td><td>1-bit frame, one word per column, bit 0 = top row</td></tr><tr><td><code>09</code> + 4 x 44 x uint16le</td><td>16-level frame as 4 bit planes, plane 0 (weight 1) first</td></tr></table></div>
 <p>The levels are even steps for the eye: level L gives about (L/15)^2.2 of full
 light, so a picture&#x27;s ordinary (sRGB) grey, 0-255, is just divided by 17.</p>
 <p><img loading="lazy" src="https://raw.githubusercontent.com/johsoderi/badgemagic-firmware/4bit-fw/pictures/greys.png" alt="The 16 levels, from 0 to 15"></p>
+<details><summary>Commands, and the clip format</summary>
 <p>Misc commands added on this branch:</p>
 <div class="wide"><table><tr><th>misc</th><th>meaning</th></tr><tr><td>2</td><td>the time: year (uint16le), month, day, hour, minute, second, and optionally milliseconds (uint16le)</td></tr><tr><td>12</td><td>overlay: <code>every_s n_items</code>, then per item <code>x y flags w h n_segs</code> (x, y int8; flags bit 0 = outline) and its segments (<code>type x y</code>; type 0: pixel columns, type 1: the live clock)</td></tr><tr><td>13</td><td>the clips: step 0 begin (len, frames, ms, name, extra length, settings length, kind), 1 data (offset, up to 128 bytes, a multiple of 4), 2 end (CRC-32), 3 delete (id), 4 info (nth; 0x80 + nth for the clocks), 5 space, 6 tidy up, 7 read (id, offset, n); details in <code>src/userclip.c</code></td></tr><tr><td>14</td><td>read the messages: <code>off u16, n u8</code> (up to 56), replies the stored bytes (the legacy <code>wang</code> header, then the bitmaps)</td></tr><tr><td>15</td><td>the texts: step 0 begin (len), 1 data (up to 128 bytes), 2 end (CRC-32), 3 read (off, n), 4 info, 5 clear; the content is badgetool&#x27;s format (<code>texts_blob</code> in <code>tools/badgetool.py</code>)</td></tr><tr><td>16</td><td>read the overlay back: <code>off u8, n u8</code>, replies <code>OVL</code>, status, length, then the blob&#x27;s bytes from 8</td></tr><tr><td>17</td><td>the overlay&#x27;s texts: the same steps as 15 (<code>ovtexts_blob</code> in <code>tools/badgetool.py</code>)</td></tr><tr><td>18</td><td><code>GO</code>: restart into the chip&#x27;s bootloader, for an update; USB only, no reply</td></tr><tr><td>19</td><td>the greys: 0 better, 1 brighter</td></tr><tr><td>20</td><td>the playlist: step 0 read, 1 set (seconds u16, n, n clip ids), 2 play; details in <code>src/playlist.c</code></td></tr><tr><td>21</td><td>Pet Blob, for backups: step 0 read, 1 set (32 bytes, and from v85 12 more: its money); details in <code>src/pet.c</code></td></tr><tr><td>22 <code>n</code></td><td>the animation when power is plugged in: 1 = on, 0 = off (v103). Save to keep</td></tr></table></div>
 <p>A command longer than 60 bytes takes several USB packets, and one from another
@@ -1066,13 +1169,7 @@ unchanged; <code>0x80-0xFF</code> = (byte &amp; 0x7F) + 1 new 4-bit levels follo
 byte, high nibble first. After the frames a clip may have a block with a script
 and its sprites (see <code>src/script.h</code>), and one with the text and settings it was made
 from (see <code>SPRITE_CONF</code> in <code>tools/badgetool.py</code>).</p>
-<h3 id="ov-video-player">Video player</h3>
-<p><code>tools/badgevid.py</code> plays a video or shows a picture over USB:</p>
-<pre>pip install hidapi pillow          # and ffmpeg on PATH
-python tools/badgevid.py video.mp4 --grey
-python tools/badgevid.py --test-gradient
-python tools/badgevid.py picture.png --grey --fit pad</pre>
-<p><code>--dry-run</code> previews in the terminal without a badge.</p>
+</details>
   </section>
   <a id="ovTop" href="#ov-top" hidden>To the top</a>
   </div>

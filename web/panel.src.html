@@ -36,7 +36,9 @@ h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--dim);
 .doc pre { padding: 10px 12px; margin: 10px 0; overflow-x: auto; } .doc img { display: block; max-width: 100%; height: auto; border-radius: 8px; margin: 6px 0; }
 .doc .wide { overflow-x: auto; margin: 10px 0; } .doc table { border-collapse: collapse; width: 100%; }
 .doc th, .doc td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); } .doc th { color: var(--dim); font-weight: 500; }
-.doc .toc { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+.doc .toc { margin: 18px 0; } .doc .toc a { display: block; width: fit-content; padding: 3px 0; }
+.doc details { margin: 10px 0; } .doc summary { cursor: pointer; padding: 4px 0; color: var(--dim); } .doc summary:hover, .doc details[open] > summary { color: var(--text); }
+.doc details[open] { border-left: 2px solid var(--line); padding-left: 14px; }
 #ovTop { position: sticky; bottom: 12px; justify-self: end; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: #20232a; color: var(--text); text-decoration: none; font-size: 13px; } #ovTop[hidden] { display: none; }
 footer { margin: 18px 0 6px; text-align: center; font-size: 13px; }
 footer p { margin: 6px 0 0; font-size: 12px; color: var(--dim); } footer a { color: var(--dim); } footer a:hover { color: var(--text); }

@@ -1,6 +1,7 @@
 """The web app's Guide tab, made from 4BIT_FW.md every time the page is built,
 so there is only one text to edit. Knows the Markdown that file uses: headings,
-paragraphs, lists, tables, indented code, links, pictures, bold, italics, code."""
+paragraphs, lists, tables, indented code, links, pictures, bold, italics, code,
+and <details> (a line with its summary, and one that ends it)."""
 import html, re
 
 REPO = "https://github.com/johsoderi/badgemagic-firmware/blob/4bit-fw/"
@@ -52,11 +53,19 @@ def render(md):
         elif m := re.match(r"(#+) (.*)", s):
             n, text = len(m[1]), m[2]
             if n == 1:
-                out.append(f"<h2>{inline(text)}</h2>\0toc")
+                out.append(f"<h2>{inline(text)}</h2>")
             else:
                 if n == 2:
+                    if not toc:
+                        out.append("\0toc")     # the contents: after the introduction
                     toc.append(f'<a href="#ov-{slug(text)}">{inline(text)}</a>')
                 out.append(f'<h{n + 1} id="ov-{slug(text)}">{inline(text)}</h{n + 1}>')
+            i += 1
+        elif m := re.fullmatch(r"<details><summary>(.*)</summary>", s):
+            out.append(f"<details><summary>{inline(m[1])}</summary>")
+            i += 1
+        elif s == "</details>":
+            out.append(s)
             i += 1
         elif s.startswith("    "):
             code = []
@@ -89,4 +98,4 @@ def render(md):
             if not p:
                 raise SystemExit(f"4BIT_FW.md line {i + 1}: web/overview.py doesn't know this: {s}")
             out.append(f"<p>{inline(chr(10).join(p))}</p>")
-    return "\n".join(out).replace("\0toc", '\n<p class="toc">' + " ".join(toc) + "</p>")
+    return "\n".join(out).replace("\0toc", '<p class="toc">' + " ".join(toc) + "</p>")
