@@ -970,11 +970,20 @@ static void home(int t)
 	p.sq = 10 + wave(now, 1500) / 16;
 	p.glow = lim(p.glow + wave(now, 1700) / 50, 0, 16);
 	if (asleep) {
-		static const uint8_t star[] = { 3, 1, 8, 4, 14, 1, 33, 2, 38, 6, 41, 1, 29, 5 };
+		/* x, y. Those above row 8 make way for the clock; the others stay well
+		 * below it, and not under its tens of minutes (10-12, 37-39) */
+		static const uint8_t star[][2] = {
+			{ 3, 1 }, { 8, 4 }, { 14, 1 }, { 19, 3 }, { 24, 1 },
+			{ 29, 5 }, { 33, 2 }, { 38, 4 }, { 41, 1 },
+			{ 2, 9 }, { 7, 8 }, { 34, 8 }, { 42, 9 },
+		};
 		if (!slim)
-			for (int i = 0; i < 14; i += 2)
-				if (star[i + 1] > 5 || (s->left ? star[i] > 18 : star[i] < 26))
-					px(star[i], star[i + 1], 40 + wave(now + i * 370, 2100 + i * 90) / 4, 256);
+			for (int i = 0; i < 13; i++) {
+				int x = star[i][0], y = star[i][1];
+				/* each at its own speed, 1.9 to 3.6 s, so they never go together */
+				if ((y > 7 || (s->left ? x > 18 : x < 26)) && !s->cv[y][x])
+					px(x, y, 40 + wave(now + i * i * 331, 1900 + i * 617 % 1700) / 4, 256);
+			}
 		p.lid = 16;
 		p.mood = 5;
 		p.glow = 3 + wave(now, 3000) / 60;
