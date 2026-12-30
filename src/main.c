@@ -2005,6 +2005,7 @@ int main()
 	PFIC_SetPriority(BLEB_IRQn, 0x80);
 	PFIC_SetPriority(BLEL_IRQn, 0x80);
 	PFIC_SetPriority(USB_IRQn, 0x80);
+	PFIC_SetPriority(TMR3_IRQn, 0x80);	/* the buttons, 100 times a second */
 
 	spawn_tasks();
 	btn_init_task();

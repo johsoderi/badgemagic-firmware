@@ -159,23 +159,30 @@ static void anchor_to_rtc(void)
 	SYS_RecoverIrq(irq);
 }
 
-/* now, in RTC ticks (32768 a second), by the crystal */
+/* now, in RTC ticks (32768 a second), by the crystal. Worked out with the
+ * interrupts on: the division takes 15 us (div64.c), a clock asks a hundred times a
+ * second, and the LEDs that were lit when it began stayed lit until it was done:
+ * a column lit up now and then (v85 to v113). */
 static uint64_t now_ticks(void)
 {
 	if (!anchored)
 		anchor_to_rtc();
 	uint32_t irq;
 	SYS_DisableAllIrq(&irq);
+	uint64_t sys = a_sys, rtc = a_rtc, dsys = systick_now() - sys;
+	SYS_RecoverIrq(irq);
 	uint64_t hz = GetSysClock();
-	uint64_t dsys = systick_now() - a_sys;
-	uint64_t t = a_rtc + dsys * 32768 / hz;
+	uint64_t t = rtc + dsys * 32768 / hz;
 	/* move the reference up once a day so the product above can't
 	 * overflow (it would after ~50 days) */
 	if (dsys > 86400 * hz) {
-		a_sys += dsys;
-		a_rtc = t;
+		SYS_DisableAllIrq(&irq);
+		if (a_sys == sys) {	/* not set from USB meanwhile */
+			a_sys += dsys;
+			a_rtc = t;
+		}
+		SYS_RecoverIrq(irq);
 	}
-	SYS_RecoverIrq(irq);
 	return t;
 }
 

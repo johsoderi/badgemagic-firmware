@@ -84,7 +84,9 @@ clock 0.10 s fast. One start again had the first calibration out (coarse 9), put
 
 ## How it works now
 
-**While on** (`now_ticks()`): a reference (`a_rtc` = RTC ticks, `a_sys` = SysTick
+**While on** (`now_ticks()`, which must not work the time out with the interrupts off: a clock
+asks a hundred times a second, the division takes 15 us, and the lit LEDs stayed lit that long,
+v85 to v113): a reference (`a_rtc` = RTC ticks, `a_sys` = SysTick
 count at that moment) plus the crystal's count since. The RTC itself is written
 only when the time is set, at switch-off, and every 10 minutes if it's more than
 1/4 s out (`rtc_discipline()`), as TMOS uses it for its own timers.
