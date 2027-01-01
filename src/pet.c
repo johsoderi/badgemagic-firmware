@@ -587,6 +587,9 @@ static void draw_pet(const struct look *p)
 	int ey = (base - h * (p->age == BABY ? 128 : 174) / 256) >> 4, k = r >> 4;
 	if (!p->noeye && p->lid < 16) {
 		int far = r > 48 ? 2 : 1;
+		/* a dark edge, or skin and eye are a blur; more eats the head and mouth,
+		 * and there's less of a baby to take from */
+		disc(cx, ey * 16 + 8, r + 16, r + 16, 0, p->age == BABY ? 100 : 200);
 		disc(cx, ey * 16 + 8, r, r, L(15), 256);
 		int qx = p->cx + p->lx * far, qy = ey + p->ly;
 		if (r > 25 && !p->small)
@@ -607,12 +610,19 @@ static void draw_pet(const struct look *p)
 				if (i)
 					px(p->cx + i, (my - 5 - 10 * p->mouth / 16) >> 4, L(14), 256);
 	} else if (p->age != BABY) {
-		int m = mw * 13 / 256;
+		int m = mw * 13 / 256, up = (my >> 4) - 1;
+		if (p->age == CHILD && p->smile) {
+			/* broad, and skin above it: with the eye's dark edge right
+			 * on top it looked like bags under the eye */
+			m++;
+			for (int x = p->cx - m; x <= p->cx + m; x++)
+				px(x, up, SKIN(x * 16 + 8, up * 16 + 8), 256);
+		}
 		for (int x = p->cx - m; x <= p->cx + m; x++)
 			px(x, my >> 4, p->wild && x & 1 ? L(13) : 0, 205);
 		if (p->smile) {
-			px(p->cx - m - 1, (my >> 4) - 1, 0, 200);
-			px(p->cx + m + 1, (my >> 4) - 1, 0, 200);
+			px(p->cx - m - 1, up, 0, 200);
+			px(p->cx + m + 1, up, 0, 200);
 		}
 	}
 	#undef SKIN
