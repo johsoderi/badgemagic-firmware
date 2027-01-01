@@ -886,7 +886,6 @@ static void tickled(int t)
 	struct look p = normal();
 	int on = t > 1000 && t < 4000, k = t - 1000;
 	p.cx = 21;
-	p.wide = 0;
 	p.lx = 1;
 	p.ly = p.lid = p.droop = 0;
 	p.smile = 1;
@@ -909,7 +908,7 @@ static void tickled(int t)
 		}
 	}
 	int in = 256 - ease(t, 0, 700) + ease(t, 4100, 4800);
-	finger(P(21.5) + ages[p.age].w / 2 + in * P(20) / 256 + (on ? wave(k, 300) / 8 : 0),
+	finger(P(21.5) + (ages[p.age].w + p.wide) / 2 + in * P(20) / 256 + (on ? wave(k, 300) / 8 : 0),
 	       P(5.5) + (on ? wave(k + 75, 300) / 6 : 0), W);
 	if (t > 5300) {
 		pet.fun = lim(pet.fun + 10, 0, 100);
